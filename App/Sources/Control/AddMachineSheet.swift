@@ -147,12 +147,10 @@ struct AddMachineSheet: View {
             EmptyView()
         } else if makers.isEmpty {
             HStack(spacing: 10) {
-                Text(control.isAdmin ? Words.noProviders : Words.noProvidersAskAdmin)
+                Text(Words.noProviders)
                     .appText(.supporting).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if control.isAdmin {
-                    Button(Words.addProvider) { step = .addProvider }.buttonStyle(.paper)
-                }
+                Button(Words.addProvider) { step = .addProvider }.buttonStyle(.paper)
             }
         } else {
             HStack(spacing: 10) {
@@ -160,9 +158,7 @@ struct AddMachineSheet: View {
                     ForEach(makers) { Text($0.name).tag(Optional($0.id)) }
                 }
                 .fixedSize()
-                if control.isAdmin {
-                    Button(Words.addProvider) { step = .addProvider }.paperLink()
-                }
+                Button(Words.addProvider) { step = .addProvider }.paperLink()
             }
             existing
         }

@@ -4,6 +4,7 @@
 /// The capabilities that Packages/Wire names, x-capability on each method (#1748), and the
 /// capability of each method and notification. docs/explanation/versions.md says how they decide.
 public enum Capability {
+    public static let agentSettings1 = "agent-settings/1"
     public static let agent1 = "agent/1"
     public static let agentsCharge1 = "agents.charge/1"
     public static let agentsEditQueued1 = "agents.edit-queued/1"
@@ -26,7 +27,6 @@ public enum Capability {
     public static let artifacts1 = "artifacts/1"
     public static let attention1 = "attention/1"
     public static let attention2 = "attention/2"
-    public static let auditSinks1 = "audit.sinks/1"
     public static let autoMachine1 = "auto-machine/1"
     public static let autoContinuation1 = "auto.continuation/1"
     public static let autoWeights1 = "auto.weights/1"
@@ -84,7 +84,6 @@ public enum Capability {
     public static let eventsAudit1 = "events.audit/1"
     public static let eventsBus1 = "events.bus/1"
     public static let eventsProject1 = "events.project/1"
-    public static let eventsTeam1 = "events.team/1"
     public static let events1 = "events/1"
     public static let features1 = "features/1"
     public static let filesComplete1 = "files.complete/1"
@@ -112,8 +111,6 @@ public enum Capability {
     public static let forgeProject1 = "forge.project/1"
     public static let forgeReady1 = "forge.ready/1"
     public static let forge1 = "forge/1"
-    public static let governance1 = "governance/1"
-    public static let groups1 = "groups/1"
     public static let handover1 = "handover/1"
     public static let hostBrowserSettings1 = "host.browser-settings/1"
     public static let hostCommitTrailers1 = "host.commit-trailers/1"
@@ -129,8 +126,6 @@ public enum Capability {
     public static let hostMachineSetup1 = "host.machine-setup/1"
     public static let hostMachineSetup2 = "host.machine-setup/2"
     public static let hostOrgRoutes1 = "host.org-routes/1"
-    public static let hostPolicyLayers1 = "host.policy-layers/1"
-    public static let hostPolicy1 = "host.policy/1"
     public static let hostSecretApproval1 = "host.secret-approval/1"
     public static let hostSecretGrants1 = "host.secret-grants/1"
     public static let hostSecretGrants2 = "host.secret-grants/2"
@@ -141,7 +136,6 @@ public enum Capability {
     public static let hostSessionSecrets1 = "host.session-secrets/1"
     public static let hostSetupOpen1 = "host.setup-open/1"
     public static let hostSetupScriptPull1 = "host.setup-script-pull/1"
-    public static let hostSuspend1 = "host.suspend/1"
     public static let hostTeam1 = "host.team/1"
     public static let hostTerminalPairing1 = "host.terminal-pairing/1"
     public static let hostUpdate1 = "host.update/1"
@@ -209,7 +203,6 @@ public enum Capability {
     public static let personal1 = "personal/1"
     public static let pins1 = "pins/1"
     public static let plugins1 = "plugins/1"
-    public static let policy1 = "policy/1"
     public static let pools1 = "pools/1"
     public static let preferences1 = "preferences/1"
     public static let presence1 = "presence/1"
@@ -291,8 +284,6 @@ public enum Capability {
     public static let skills1 = "skills/1"
     public static let storage1 = "storage/1"
     public static let store1 = "store/1"
-    public static let storesClientSizes1 = "stores.client-sizes/1"
-    public static let storesSizes1 = "stores.sizes/1"
     public static let surface1 = "surface/1"
     public static let time1 = "time/1"
     public static let usageProject1 = "usage-project/1"
@@ -319,6 +310,9 @@ public enum Capability {
     public static let host: [String: String] = [
         "agentConfig/editorFiles": "personal/1",
         "agentConfig/editorSave": "personal/1",
+        "agentSettings/get": "agent-settings/1",
+        "agentSettings/setFolder": "agent-settings/1",
+        "agentSettings/setYours": "agent-settings/1",
         "agents/answerSandbox": "agents/1",
         "agents/archive": "agents/1",
         "agents/branchFrom": "chat.branch/1",
@@ -433,7 +427,6 @@ public enum Capability {
         "daemon/ownerLockPins": "host.lock-pins/1",
         "daemon/ownerLockUnpin": "host.lock-pins/1",
         "daemon/ping": "daemon/1",
-        "daemon/policyState": "host.policy/1",
         "daemon/quit": "daemon/1",
         "daemon/status": "daemon/1",
         "desktopControl/resume": "host.desktop-control/1",
@@ -597,13 +590,6 @@ public enum Capability {
         "pins/write": "pins/1",
         "plugins/approve": "plugins/1",
         "plugins/list": "plugins/1",
-        "policy/applyYours": "host.policy-layers/1",
-        "policy/effective": "host.policy-layers/1",
-        "policy/folder": "host.policy-layers/1",
-        "policy/setFolder": "host.policy-layers/1",
-        "policy/setYours": "host.policy-layers/1",
-        "policy/settleUntrustedYours": "host.policy-layers/1",
-        "policy/yours": "host.policy-layers/1",
         "preferences/get": "preferences/1",
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
@@ -669,7 +655,6 @@ public enum Capability {
         "sessions/adopt": "sessions/1",
         "sessions/delete": "sessions/1",
         "sessions/list": "sessions/1",
-        "settings/passThrough": "host.policy/1",
         "settings/userPart": "host.user-settings/4",
         "setup/approve": "host.machine-setup/1",
         "setup/deliver": "host.machine-setup/2",
@@ -703,7 +688,6 @@ public enum Capability {
         "skills/remove": "skills/1",
         "skills/update-preview": "skills/1",
         "store/notes": "store/1",
-        "stores/list": "stores.sizes/1",
         "surface/identify": "surface/1",
         "time/history": "time/1",
         "usage/history": "usage/1",
@@ -745,6 +729,7 @@ public enum Capability {
         "agent/removed": "agent/1",
         "agent/resuming": "agent/1",
         "agent/showFile": "agent/1",
+        "agentSettings/changed": "agent-settings/1",
         "agents/draftOptions": "agents/1",
         "attention/changed": "attention/1",
         "auto/changed": "auto/1",
@@ -756,7 +741,6 @@ public enum Capability {
         "clientPermissions/changed": "client-permissions/1",
         "clone/changed": "clone/1",
         "cost/changed": "cost/1",
-        "daemon/policyStateChanged": "host.policy/1",
         "desktopControl/liveFrame": "host.desktop-control/1",
         "device/changed": "device/1",
         "disk/changed": "disk/1",
@@ -775,7 +759,6 @@ public enum Capability {
         "person/changed": "person/1",
         "pins/changed": "pins/1",
         "plugins/changed": "plugins/1",
-        "policy/effectiveChanged": "host.policy-layers/1",
         "preferences/changed": "preferences/1",
         "requests/changed": "requests/1",
         "resources/changed": "resources.leases/1",
@@ -815,15 +798,10 @@ public enum Capability {
         "attention/turn": "liveactivity/1",
         "audit/export": "events.audit/1",
         "audit/list": "events.audit/1",
-        "audit/setSinks": "audit.sinks/1",
-        "audit/sinks": "audit.sinks/1",
         "backups/commit": "backups.store/1",
         "backups/download": "backups.store/1",
         "backups/stored": "backups.store/1",
         "backups/upload": "backups.store/1",
-        "bots/make": "bots/1",
-        "bots/setCaps": "bots/1",
-        "bots/stopRun": "bots/1",
         "builds/historyAll": "builds.read/2",
         "builds/runAll": "builds.read/2",
         "builds/sync": "builds.copy/1",
@@ -855,7 +833,6 @@ public enum Capability {
         "console/fleet": "console/1",
         "console/live": "console/1",
         "console/stopAgent": "console/1",
-        "console/teamWorkflows": "console/1",
         "control/capacity": "console/1",
         "control/connectAnother": "control.connect-another/1",
         "control/connectReport": "control.connect-another/1",
@@ -897,17 +874,6 @@ public enum Capability {
         "forge/projectReady": "forge.project/1",
         "forge/projectRequestChanges": "forge.project/1",
         "forge/projectRerun": "forge.project/1",
-        "governance/approvals": "governance/1",
-        "governance/decide": "governance/1",
-        "governance/report": "governance/1",
-        "governance/request": "governance/1",
-        "governance/requests": "governance/1",
-        "governance/revoke": "governance/1",
-        "governance/usage": "governance/1",
-        "groups/list": "groups/1",
-        "groups/remove": "groups/1",
-        "groups/set": "groups/1",
-        "groups/setRole": "org-identity/1",
         "handover/status": "handover/1",
         "lineage/forecastAll": "machines.all/1",
         "lineage/sessionsOn": "lineage.read/2",
@@ -936,7 +902,6 @@ public enum Capability {
         "machine/lockJoinReveal": "host.lock/2",
         "machine/machines": "machine/1",
         "machine/offerSecret": "machine.agent-secrets/1",
-        "machine/policyApplied": "host.policy/1",
         "machine/secretClients": "machine.agent-secrets/1",
         "machine/secretKey": "host.secret-release/1",
         "machine/secretOps": "machine/1",
@@ -1007,17 +972,7 @@ public enum Capability {
         "multiplier/count": "multiplier/1",
         "notices/take": "notices/1",
         "people/forViews": "people/1",
-        "people/invite": "people/1",
-        "people/list": "people/1",
-        "people/remove": "people/1",
-        "people/removePreview": "people/1",
-        "people/removeRequests": "org-identity/1",
         "people/setForgeLogins": "people/1",
-        "people/setRole": "people/1",
-        "policy/get": "policy/1",
-        "policy/mine": "policy/1",
-        "policy/set": "policy/1",
-        "policy/stopAll": "policy/1",
         "pool/claim": "pools/1",
         "pool/delete": "pools/1",
         "pool/list": "pools/1",
@@ -1061,7 +1016,6 @@ public enum Capability {
         "providers/options": "providers/1",
         "providers/refresh": "providers/1",
         "providers/remove": "providers/1",
-        "providers/setGroup": "groups/1",
         "providers/stage": "providers.coder/1",
         "providers/update": "providers/1",
         "reports/changes": "reports.changes/1",
@@ -1071,15 +1025,9 @@ public enum Capability {
         "reports/nodes": "reports.nodes/2",
         "reports/saveView": "reports.views/2",
         "reports/scopes": "reports.scope/1",
-        "reports/sendStoreSizes": "stores.client-sizes/1",
-        "reports/storeSizes": "stores.sizes/1",
         "reports/usage": "reports/2",
         "reports/value": "reports.value/2",
         "reports/views": "reports.views/1",
-        "scim/set": "org-identity/1",
-        "scim/tokens/list": "org-identity/1",
-        "scim/tokens/make": "org-identity/1",
-        "scim/tokens/revoke": "org-identity/1",
         "sealing/add": "sealing/1",
         "sealing/work": "sealing/1",
         "sessions/previewStart": "auto-machine/1",
@@ -1088,23 +1036,10 @@ public enum Capability {
         "signIn/ask": "signin.ask/1",
         "signIn/configure": "signin/1",
         "signIn/deny": "signin/1",
-        "signIn/discover": "org-identity/1",
-        "signIn/domains/check": "org-identity/1",
-        "signIn/domains/claim": "org-identity/1",
-        "signIn/domains/list": "org-identity/1",
-        "signIn/domains/preview": "org-identity/1",
-        "signIn/domains/remove": "org-identity/1",
-        "signIn/domains/set": "org-identity/1",
-        "signIn/orgProviders/check": "org-identity/1",
-        "signIn/orgProviders/list": "org-identity/1",
-        "signIn/orgProviders/remove": "org-identity/1",
-        "signIn/orgProviders/set": "org-identity/1",
-        "signIn/orgStart": "org-identity/1",
         "signIn/pair": "signin/1",
         "signIn/providers": "signin/1",
         "signIn/removeFromMe": "signin/1",
         "signIn/requests": "signin/1",
-        "signIn/ticket": "org-identity/1",
         "usage/rollup": "reports/1",
         "user/dropSecretOffer": "user/5",
         "user/removeSecret": "user/2",
@@ -1113,24 +1048,17 @@ public enum Capability {
         "user/secretOffers": "user/5",
         "user/secretRecipients": "user/2",
         "user/setAgentConfigFile": "user/1",
-        "user/setPolicy": "host.policy-layers/1",
         "user/setSecret": "user/2",
         "user/setSettings": "user/7",
         "user/settings": "user/1",
         "workflows/claimRun": "bots/1",
-        "workflows/fire": "events.team/1",
         "workflows/startProjectRun": "events.project/1",
         "workflows/syncProjectEvents": "events.project/1",
-        "workflows/trigger": "events.team/1",
         "bus/projectDeliver": "events.project/1",
-        "control/capReached": "bots/1",
         "control/capacityChanged": "console/1",
         "control/clientChanged": "control/1",
         "control/connectReported": "control.connect-another/1",
         "control/connectWanted": "control.connect-another/1",
-        "control/cutOff": "org-identity/1",
-        "control/governanceRequested": "governance/1",
-        "control/groupsChanged": "groups/1",
         "control/hostChanged": "control/1",
         "control/installProgress": "control/1",
         "control/joinDecided": "hosts.join/1",
@@ -1148,10 +1076,8 @@ public enum Capability {
         "control/moveChanged": "control.move/1",
         "control/moved": "control/1",
         "control/notice": "org-identity/1",
-        "control/peopleChanged": "people/1",
         "control/planeMoveReported": "control.plane-move/1",
         "control/planeMoveWanted": "control.plane-move/1",
-        "control/policyChanged": "policy/1",
         "control/projectsChanged": "projects/1",
         "control/providersChanged": "control/1",
         "control/sealingWanted": "sealing/1",
@@ -1159,7 +1085,6 @@ public enum Capability {
         "control/signInDecided": "signin/1",
         "control/signInRequested": "signin/1",
         "control/signInWaiting": "signin/1",
-        "control/stopAll": "policy/1",
         "control/thisMacHostChanged": "control/1",
         "control/tunnelChanged": "control/1",
         "control/userSettingsChanged": "user/1",
@@ -1168,7 +1093,6 @@ public enum Capability {
         "machine/installProgress": "machine/1",
         "machine/lock": "host.lock/1",
         "machine/lockJoinChanged": "host.lock/2",
-        "machine/policy": "host.policy/1",
         "machine/projectAdmissionChanged": "sessions.admission/1",
         "machine/projects": "projects/1",
         "machine/release": "host.update/1",
@@ -1176,7 +1100,6 @@ public enum Capability {
         "machine/user": "bots/1",
         "machine/userSettings": "host.user-settings/2",
         "notices/delivered": "notices/1",
-        "user/suspended": "host.suspend/1",
     ]
 
     /// The methods whose `project` says which project the call is made in, or answers for
@@ -1184,6 +1107,7 @@ public enum Capability {
     public static let projectScoped: Set<String> = [
         "agentConfig/editorFiles",
         "agentConfig/editorSave",
+        "agentSettings/setFolder",
         "agents/answerSandbox",
         "agents/archive",
         "agents/branchFrom",
@@ -1407,9 +1331,6 @@ public enum Capability {
         "pins/write",
         "plugins/approve",
         "plugins/list",
-        "policy/effective",
-        "policy/folder",
-        "policy/setFolder",
         "projects/actionGrants",
         "projects/connectors",
         "projects/ownerLock",
@@ -1454,12 +1375,10 @@ public enum Capability {
         "workflows/deny",
         "workflows/enable",
         "workflows/endBroadcast",
-        "workflows/fire",
         "workflows/list",
         "workflows/mcpTrigger/clearMissed",
         "workflows/run",
         "workflows/settings",
-        "workflows/trigger",
         "worktrees/all",
         "worktrees/check",
         "worktrees/list",
@@ -1495,9 +1414,6 @@ public enum Capability {
             "host.wire/1",
             "agents.move-worktree/1",
             "host.team/1",
-            "host.suspend/1",
-            "host.session-environments/1",
-            "host.policy-layers/1",
             "host.browser-settings/1",
             "host.secret-approval/1",
             "host.secret-grants/1",

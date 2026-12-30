@@ -12,7 +12,7 @@ it, and how that agent runs.
 A workflow is one Markdown file in the folder's `.agents/workflows` folder. A workflow
 of your own, in `~/.agents/workflows`, is in every folder: its page says **Your workflow:
 in every folder**. Create, edit and delete those in **Settings ▸ Agent Configuration ▸
-Workflows**, on the Mac, the iPhone, the iPad and the web. The file
+Workflows**, on the Mac, the iPhone and the iPad. The file
 name, without `.md`, is the workflow's id. The file starts with front matter between two
 `---` lines, and everything under it is the prompt, sent to the agent as it is written:
 
@@ -42,7 +42,7 @@ Check the build and say whether it is green.
 | `on:` `- type:` an event's type, with keys beside it | `provider:`, `topic:`, `subject:`, `debounce:`, and the event's own filters | The same trigger, written by its type, such as `- type: pr.merged` with `provider: github` and `topic: alexec/agents` under it (#4730). `name:` is read as `type:` for one release. With `provider`, `topic` or `subject`, it also runs on events from your other machines, on the bus; `debounce: 30s` runs it once for a burst on one subject and type, with the last event, and its prompt says how many came. The keys work under a name too (`- pr.merged:` with `provider: github`). See [Subscribe by provider, topic and subject](events.md#subscribe-by-provider-topic-and-subject). |
 | `agent:` `new` | The default | Each run starts a new agent. |
 | `agent:` `standing` | | Each run goes to the workflow's own agent, which keeps its conversation from run to run. |
-| `on:` `once` | `at:`, and optionally `time-zone:` and `grace:` | An alarm (#4966): runs once, at a set time, then archives itself. **At** is a date and a time, such as `"2026-11-13T09:15"`, in **time-zone** (an IANA name such as `Europe/London`), else in your time zone; a time with an offset, such as `"2026-11-13T09:15:00+01:00"`, is that instant. **Grace** is how late it may still run, from `1m` to `7d`; without it, an hour. When the time comes while the Mac is off or asleep or Dragon Rider is stopped, it runs on wake or restart if it is still inside its grace; past it, it does not run: it is archived as missed (`workflow.refused`, `missed_while_closed`). Archived, the file stays, and its page keeps when it ran, what it started and how late. An alarm still waits for your approval, but it is on as soon as you approve it (Alex, 2026-11-12): approved after its time but inside its grace, it runs at once. `manage_workflows` refuses an alarm already past its grace. Its page shows the time it is due, and after it ran, "by its one-time alarm, 12 minutes late". It runs on each machine that runs the folder's workflows, as a schedule does, and is not sent to a bot's machines (`runs-on:` with a bot's name). |
+| `on:` `once` | `at:`, and optionally `time-zone:` and `grace:` | An alarm (#4966): runs once, at a set time, then archives itself. **At** is a date and a time, such as `"2026-11-13T09:15"`, in **time-zone** (an IANA name such as `Europe/London`), else in your time zone; a time with an offset, such as `"2026-11-13T09:15:00+01:00"`, is that instant. **Grace** is how late it may still run, from `1m` to `7d`; without it, an hour. When the time comes while the Mac is off or asleep or Dragon Rider is stopped, it runs on wake or restart if it is still inside its grace; past it, it does not run: it is archived as missed (`workflow.refused`, `missed_while_closed`). Archived, the file stays, and its page keeps when it ran, what it started and how late. An alarm still waits for your approval, but it is on as soon as you approve it (Alex, 2026-11-12): approved after its time but inside its grace, it runs at once. `manage_workflows` refuses an alarm already past its grace. Its page shows the time it is due, and after it ran, "by its one-time alarm, 12 minutes late". It runs on each machine that runs the folder's workflows, as a schedule does. |
 | `agent:` `triggering` | | Each run goes to the agent that set it off. For an event, it is the agent the event is about. A schedule, or an event with no agent, has no such agent, so it does not run. |
 | `agent:` `labelled` | `to:`, and optionally `deliver:` | Each run starts no agent: it sends the file's words to the sessions of the folder that match `to:`. See [Send to labelled sessions](#send-to-labelled-sessions). |
 | `to:` | `runtime:`, `account:` or `event-credential:` | For `agent: labelled` only, and it needs it: a file with `agent: labelled` and no `to:` stops the workflow, and its page says why. A session in the folder matches when it ran on `runtime:` (the runtime Auto picked, on Auto) and is on `account:`, an account profile's id, or `default` for the runtime's own sign-in. Its `labels:` and `not-labels:` went with session labels (#9848, #9859): a file that has them stops the workflow, and its page says why. |
@@ -65,7 +65,7 @@ Check the build and say whether it is green.
 | `archived:` | `true` or `false` | Whether it is archived. **Archive** adds `archived: true` and **Unarchive** takes the line out, so it is archived wherever the file goes. See [Off and archived](#off-and-archived). Anything else stops the workflow running, and its page says what is wrong. |
 | `hours:` | `working`, `not-working`, or `between:`, `days:` and `time-zone:` | When the workflow can start, for all its triggers. See [Hours](#hours). A value that is not correct stops the workflow running, and its page says what is wrong. |
 | `cooldown:` | A length of time in minutes, hours or days, such as `15m`, `2h`, `1h30m` or `1d`; at least a minute | The least time from the start of one run to the start of the next. See [Cooldown](#cooldown). A value that is not a length of time stops the workflow running, and its page says what is wrong. |
-| `runs-on:` | A list of labels | Which machines run it (#1761; it replaced `hosts:`, which is no longer read). Without it, or with an empty list, every machine of yours that has the folder runs it and lists it, as before. With labels, only a machine that has every one of them runs it, on a schedule, on an event, or from **Run now**, except machine ids: a machine has one id, so with several ids each of those machines runs it (#2064). `runs-on: [<Studio's id>, <box-1's id>]` runs on Studio and on box-1; `runs-on: [<box-1's id>, linux]` runs on box-1 only while it is Linux. A machine's labels are its id (a Mac's hardware UUID, or on Linux the contents of `/etc/machine-id`), its os (`macos` or `linux`), its machine provider's id, and its user's or bot's name. The workflow's page offers the computers it knows by the names already on screen and writes the id, so renaming a computer does not unpin the workflow. Its **Runs on** section shows a label that is no computer (a bot's name, an os, a provider) as **Also needs**, and keeps it when the computers change. With a bot's name, such as `runs-on: [review-bot]`, the bot's machines run it, once per trigger. A server's event (such as `github`'s or a channel's) and a schedule go to the control plane, which sends each once, to one of the bot's machines that has the workflow (#2011). When none of the bot's machines is online, the control plane starts one of its stopped workspaces, from a provider of the bot's group with **Start when used** on, and sends the trigger when it joins (#2011). It starts one machine per bot at a time and makes none; at most 20 triggers wait for it, and it tries no other start for 15 minutes. A machine of a person in the bot's group sends the bot's schedules too, so a schedule reaches the control plane while the bot's machines are stopped. It can hear the bot's server events too (#2027): the workflow is listed there as heard for the bot and waits for that person's approval on that machine. Once it is approved, that machine's own servers hear its server triggers, and each match goes only to the control plane, never to a run on that machine. A server's event is one trigger by its server, event and id, so when several machines hear it, it still runs once. A machine event (`machine.*`, `dropbox.*`) runs on the machine that heard it. Any other event is claimed: the first of the bot's machines to claim it runs it. A value that is not a list stops the workflow running, and its page says what is wrong. |
+| `runs-on:` | A list of labels | Which machines run it (#1761; it replaced `hosts:`, which is no longer read). Without it, or with an empty list, every machine of yours that has the folder runs it and lists it, as before. With labels, only a machine that has every one of them runs it, on a schedule, on an event, or from **Run now**, except machine ids: a machine has one id, so with several ids each of those machines runs it (#2064). `runs-on: [<Studio's id>, <box-1's id>]` runs on Studio and on box-1; `runs-on: [<box-1's id>, linux]` runs on box-1 only while it is Linux. A machine's labels are its id (a Mac's hardware UUID, or on Linux the contents of `/etc/machine-id`), its os (`macos` or `linux`), its machine provider's id, and its user's name. The workflow's page offers the computers it knows by the names already on screen and writes the id, so renaming a computer does not unpin the workflow. Its **Runs on** section shows a label that is no computer (an os, a provider) as **Also needs**, and keeps it when the computers change. A server's event is one trigger by its server, event and id, so when several machines hear it, it still runs once. A machine event (`machine.*`, `dropbox.*`) runs on the machine that heard it. A value that is not a list stops the workflow running, and its page says what is wrong. |
 | `continue-when-back:` | `true` or `false` | A run's turn refused for a spent allowance waits for it, and carries on when it is back, as if you had chosen **Continue**. Without it, off: the run stops until somebody chooses. See [Keep going when a runtime runs out](../how-to/keep-going-when-a-runtime-runs-out.md). |
 | `when-done:` | `keep`, `archive-allowed` or `archive` | What a run may do with its session when it is done. Without it, `keep`: every run stays in the list. `park`, the word before #584, is read as `keep`. See [When a run is done](#when-a-run-is-done). Anything else stops the workflow running, and its page says what is wrong. |
 | `priority:` | `high`, `medium` or `low` | The priority of each session a run starts (#8047), on the same scale as a session's priority. It is set on the session as `start_session` sets one, so it wins over the priority the session would take from its issue, and the session goes in that order for a lease, the `ci` lease and a running place. `set_session_priority` on the session still overrides it. Without it, or `none`, the session follows its issue. Not for a `triggering` or labelled workflow, which starts no session of its own. **Fix main** is `high`. Set it on the workflow's page with the **Priority** menu. Anything else stops the workflow running, and its page says what is wrong. |
@@ -169,7 +169,7 @@ draft marked ready for review, by the repo's own people. The **Review pull reque
 workflow (`.agents/workflows/review-pull-requests.md`) starts a new agent on it that reads
 the diff and leaves one comment, and never pushes, approves or merges. It comes with
 `enabled: false`; turn it on with **Turn On** on the Mac, or its **Enabled** switch on the
-iPhone, the iPad and the web page.
+iPhone and the iPad.
 
 Under **Triggers**, the workflow's page shows a line for each server a trigger hears: when
 the server was last asked and when the last event came, or why not. See
@@ -223,7 +223,7 @@ A workflow does not run, and its page says why, when:
   still runs it. A workflow that is off says why first, unless you turned it off on
   this Mac or server: **Off: its file says enabled: false** (checked in that way, or
   turned off on another clone), **Off: written by an agent** (see below), or **Off: an
-  agent turned it off**. The Mac, the phone and the web page say the same. While one
+  agent turned it off**. The Mac and the phone say the same. While one
   that started off is still waiting for your OK, its page says both, so approving it is
   not mistaken for turning it on;
 - its file is new, or has changed since you approved it, and you have not approved it.
@@ -254,7 +254,7 @@ A workflow does not run, and its page says why, when:
 On the Mac, each workflow on the folder page has **Open**, **Run now** (**Approve** and
 **Deny on This Host** while it is waiting for your OK), **Turn Off** (**Turn On** once off), **Archive**
 (**Unarchive** once archived) and **Show in Finder**. Its page has **Run now** and **Turn
-Off** (**Turn On** once off) in its toolbar; on the iPhone, the iPad and the web page it has
+Off** (**Turn On** once off) in its toolbar; on the iPhone and the iPad it has
 an **Enabled** switch instead. It has a **Triggers** section listing each trigger on its own line: the
 filters on it, whether it listens in this folder or on the whole Mac or server, which
 agent a `triggering` run resumes, when a schedule is next due, and a trigger this
@@ -460,7 +460,7 @@ cooldown: 15m
 
 The **Triggers** section of the workflow's page says the cooldown, when it ends, and
 whether a trigger is held for then. Its menu changes the cooldown by rewriting
-`cooldown:` in the file. The folder page's row, the phone and the web page say "at most
+`cooldown:` in the file. The folder page's row and the phone say "at most
 once every 15 minutes" after the triggers.
 
 ## Hours
@@ -499,7 +499,7 @@ hours:
 - A schedule runs only at a time that its own `between:` and `days:` and the `hours:`
   both let it. A schedule time outside the hours is not held.
 - **Run now** always runs, also outside the hours.
-- **On the workflow's page,** on the Mac and the web page, Configuration has an **Hours**
+- **On the workflow's page,** on the Mac, Configuration has an **Hours**
   menu under the cooldown. **Some hours** writes working hours (09:00-17:00, Monday to
   Friday). Then set **From** and **to** (each half hour, or **All day**), the days, and
   the **Time zone** (**Your time zone** leaves `time-zone:` out). Each change writes
@@ -507,7 +507,7 @@ hours:
 
 ### Working hours
 
-A project's working hours are one setting, so when a team's hours change, you change one
+A project's working hours are one setting, so when your hours change, you change one
 setting and not every workflow (#4821):
 
 ```markdown
@@ -521,7 +521,7 @@ hours: not-working
 
 - **`hours: working`** is the project's working hours. **`hours: not-working`** is all the
   time outside them: evenings, nights and the days that are not working days.
-- Set them in **Project Settings ▸ General ▸ Working hours**, on the Mac and the web page:
+- Set them in **Project Settings ▸ General ▸ Working hours**, on the Mac:
   **From**, **to**, the **Time zone** and the days. They are kept in the project's
   `.agents/folder.json` as `workingHours`, so commit `.agents` and every folder of the
   project gets them. Without the setting, working hours are 09:00-17:00, Monday to Friday.
@@ -550,8 +550,7 @@ ones take no place among the ones that run.
 
 ## Approve, Deny and Archive
 
-A workflow waiting for your OK offers three answers, on the Mac, the phone and the web
-page:
+A workflow waiting for your OK offers three answers, on the Mac and the phone:
 
 | | Meaning | Where it is kept |
 | --- | --- | --- |
@@ -578,8 +577,6 @@ Studio, 2026-11-14**.
   on another machine; archive the file, or change it, to stop it everywhere.
 - **No control plane, no shared approval.** A machine with no control plane or no machine
   lock asks, as before.
-- **A bot's machines** (`runs-on:` a bot's name) do not take your approvals. A workflow heard
-  here for a bot waits for you on that machine, as above (#2027).
 - **Connectors work the same way:** an entry of `.agents/mcp.json` that you approved on
   another of your machines, with the same content, is approved here. See
   [Add a connector by hand](../how-to/add-a-connector-by-hand.md).

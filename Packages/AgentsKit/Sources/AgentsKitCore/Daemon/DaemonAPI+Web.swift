@@ -101,19 +101,6 @@ public extension DaemonAPI {
                     kind: .hostRequest),
                 Row(Method.clientPermissionsSet, params: ClientPermissionSettings.self, result: ClientPermissionSettings.self,
                     kind: .hostRequest),
-                // The organisation's policy as the host follows it, for the red strip and the
-                // composer, and the person's pass-through names, marked (#998).
-                Row(Method.daemonPolicyState, params: Empty.self, result: PolicyState.self, kind: .hostRequest),
-                Row(Method.settingsPassThrough, params: Empty.self, result: PassThroughState.self, kind: .hostRequest),
-                // Policy layers (#2957): the effective policy, and the person's own layer.
-                Row(Method.policyEffective, params: PolicyEffectiveRequest.self, result: EffectivePolicy.self, kind: .hostRequest),
-                Row(Notification.policyEffectiveChanged, params: PolicyEffectiveRequest.self, result: Empty.self, kind: .hostNotification),
-                Row(Method.policyYours, params: Empty.self, result: YourPolicyState.self, kind: .hostRequest),
-                Row(Method.policySetYours, params: SetYourPolicyRequest.self, result: YourPolicy.self, kind: .hostRequest),
-                Row(Method.policySettleUntrustedYours, params: SettleUntrustedYourPolicyRequest.self, result: YourPolicyState.self,
-                    kind: .hostRequest),
-                Row(Method.policyFolder, params: PolicyFolderRequest.self, result: PolicyFolderState.self, kind: .hostRequest),
-                Row(Method.policySetFolder, params: SetFolderPolicyRequest.self, result: PolicyRules.self, kind: .hostRequest),
                 Row(Method.optionsRemembered, params: RememberedOptionsRequest.self, result: [ConfigOption].self,
                     kind: .hostRequest),
                 Row(Method.modesRemembered, params: Empty.self, result: RememberedModes.self, kind: .hostRequest),
@@ -157,7 +144,6 @@ public extension DaemonAPI {
                 // Reports ▸ Features (#2165).
                 Row(Method.reportsFeatures, params: Empty.self, result: FeatureUsage.self, kind: .hostRequest),
                 // How large each declared store is (#6906): Reports ▸ Store sizes.
-                Row(Method.storesList, params: StoreSizesQuery.self, result: StoreSizes.self, kind: .hostRequest),
                 Row(Method.reportsProblem, params: ProblemReportRequest.self, result: ProblemReport.self, kind: .hostRequest),
                 Row(Method.multiplierState, params: Empty.self, result: Multiplier.self, kind: .hostRequest),
                 Row(Method.eventsList, params: EventsListRequest.self, result: EventsPage.self, kind: .hostRequest),
@@ -644,9 +630,6 @@ public extension DaemonAPI {
                 Row(Method.auditList, params: AuditQuery.self, result: AuditList.self, kind: .controlRequest),
                 Row(Method.auditExport, params: AuditQuery.self, result: AuditExport.self, kind: .controlRequest),
                 Row(Method.controlSetAuditDays, params: AuditDays.self, result: AuditDays.self, kind: .controlRequest),
-                // Where the audit is sent (#1001): Console ▸ Audit ▸ Sinks.
-                Row(Method.auditSinks, params: Empty.self, result: AuditSinksState.self, kind: .controlRequest),
-                Row(Method.auditSetSinks, params: AuditSinks.self, result: AuditSinksState.self, kind: .controlRequest),
                 // Rotate Control Key… in Settings ▸ People (#997).
                 Row(Method.controlRotate, params: Empty.self, result: Empty.self, kind: .controlRequest),
                 // Settings ▸ Control plane ▸ Overview on the page this Mac serves (#4252).
@@ -670,9 +653,7 @@ public extension DaemonAPI {
                 Row(Method.reportsNodes, params: ReportNodesQuery.self, result: ReportNodes.self, kind: .controlRequest),
                 // The figures changed since a cursor, for Work's local cache (#6350).
                 Row(Method.reportsChanges, params: ReportChangesQuery.self, result: ReportChanges.self, kind: .controlRequest),
-                Row(Method.reportsStoreSizes, params: StoreSizesQuery.self, result: StoreSizes.self, kind: .controlRequest),
                 // A client's own store sizes (#7204).
-                Row(Method.reportsSendStoreSizes, params: ClientStoreSizes.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.reportsScopes, params: Empty.self, result: ReportScopes.self, kind: .controlRequest),
                 // Lineage over every machine's copy (#4276): the sessions on lineage nodes.
                 Row(Method.lineageWalkAll, params: LineageWalkAllRequest.self, result: LineageGraph.self, kind: .controlRequest),
@@ -687,40 +668,8 @@ public extension DaemonAPI {
                 // The Console (#1804): the admins' app on the web page.
                 Row(Method.controlCapacity, params: Empty.self, result: ControlCapacityBoard.self, kind: .controlRequest),
                 Row(Method.consoleFleet, params: Empty.self, result: FleetBoard.self, kind: .controlRequest),
-                Row(Method.consoleTeamWorkflows, params: Empty.self, result: TeamWorkflows.self, kind: .controlRequest),
                 Row(Method.consoleLive, params: Empty.self, result: LiveBoard.self, kind: .controlRequest),
                 Row(Method.consoleStopAgent, params: ConsoleStopAgent.self, result: Empty.self, kind: .controlRequest),
-                // Console ▸ Sign-In and the SCIM groups' admin role (#1002, slice 4): the web page's only, so
-                // no Swift types; the shapes are Packages/Wire's.
-                Row("groups/setRole", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("people/removeRequests", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                // Catalogue governance (#2019, M5): a person's ask in Settings ▸ Policy, on all three
-                // (#2335); the rest are the Console's and the web page's only, so no Swift types.
-                Row(Method.governanceRequest, params: CatalogAsk.self, result: CatalogRequest.self, kind: .controlRequest),
-                Row(Method.governanceRequests, params: Empty.self, result: CatalogRequestList.self, kind: .controlRequest),
-                Row("governance/approvals", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("governance/decide", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("governance/revoke", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("governance/usage", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("scim/set", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("scim/tokens/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("scim/tokens/make", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("scim/tokens/revoke", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/domains/check", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/domains/claim", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/domains/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/domains/preview", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/domains/remove", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/domains/set", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/orgProviders/check", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/orgProviders/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/orgProviders/remove", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/orgProviders/set", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                // The organisation's policy (#998): Console ▸ Policy, and Settings ▸ Policy on every client.
-                Row(Method.policyMine, params: Empty.self, result: PolicyView.self, kind: .controlRequest),
-                Row(Method.policyGet, params: Empty.self, result: PolicyKept.self, kind: .controlRequest),
-                Row(Method.policySet, params: PolicySet.self, result: PolicyKept.self, kind: .controlRequest),
-                Row(Method.policyStopAll, params: PolicyStopAllRequest.self, result: PolicyKept.self, kind: .controlRequest),
                 // Client sealing (#3397): who a secret is sealed to, and what waits.
                 Row(Method.sealingWork, params: Empty.self, result: SealingWork.self, kind: .controlRequest),
                 Row(Method.sealingAdd, params: SealingAdd.self, result: Empty.self, kind: .controlRequest),
@@ -743,22 +692,10 @@ public extension DaemonAPI {
                 Row(Method.userSetSecret, params: UserSecretSet.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.userRemoveSecret, params: UserSecretRequest.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.userSecretNames, params: Empty.self, result: UserSecretNames.self, kind: .controlRequest),
-                // People and the machines that belong to them (#994): Settings ▸ People.
-                Row(Method.peopleList, params: Empty.self, result: PeopleList.self, kind: .controlRequest),
-                Row(Method.peopleInvite, params: PersonInvite.self, result: PersonInvited.self, kind: .controlRequest),
-                Row(Method.peopleSetRole, params: PersonRoleRequest.self, result: Empty.self, kind: .controlRequest),
-                Row(Method.peopleRemove, params: PersonRequest.self, result: Empty.self, kind: .controlRequest),
-                Row(Method.peopleRemovePreview, params: PersonRequest.self, result: PersonRemovePreview.self,
-                    kind: .controlRequest),
                 // The control plane's people (#2951): the github, gitlab and linear servers' Team
                 // section, and Settings ▸ Account's GitHub, GitLab and Linear login fields.
                 Row(Method.peopleForViews, params: Empty.self, result: PeopleForViews.self, kind: .controlRequest),
                 Row(Method.peopleSetForgeLogins, params: ForgeLogins.self, result: Empty.self, kind: .controlRequest),
-                // Groups own machine providers (#1761): Settings ▸ Groups.
-                Row(Method.groupsList, params: Empty.self, result: GroupList.self, kind: .controlRequest),
-                Row(Method.groupsSet, params: GroupSet.self, result: Group.self, kind: .controlRequest),
-                Row(Method.groupsRemove, params: GroupRequest.self, result: Empty.self, kind: .controlRequest),
-                Row(Method.providersSetGroup, params: ProviderGroup.self, result: Empty.self, kind: .controlRequest),
                 // Projects, the record that folders join (#2317): a folder's Project.
                 Row("artifacts/get", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("artifacts/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
@@ -777,11 +714,6 @@ public extension DaemonAPI {
                 Row(Method.projectsSetBoards, params: ProjectBoardsSet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsSetRepository, params: ProjectRepositorySet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsRemove, params: ProjectRequest.self, result: Empty.self, kind: .controlRequest),
-                // Bots run the team's workflows (#1761): in Settings ▸ People.
-                Row(Method.botsMake, params: BotMake.self, result: BotMade.self, kind: .controlRequest),
-                Row(Method.botsSetCaps, params: BotCaps.self, result: Empty.self, kind: .controlRequest),
-                Row(Method.botsStopRun, params: BotStopRun.self, result: Empty.self, kind: .controlRequest),
-                // A host code, the page's for a bot's machine (#1761).
                 Row(Method.hostsStartEnroll, params: MachineEnroll.self, result: ControlCodeShown.self, kind: .controlRequest),
                 // A machine that asks to join, approved on a card (#994).
                 Row(Method.hostsJoinRequests, params: Empty.self, result: [JoinRequest].self, kind: .controlRequest),
@@ -807,8 +739,6 @@ public extension DaemonAPI {
                 Row(Notification.clientPermissionsChanged, params: ClientPermissionSettings.self, result: Empty.self,
                     kind: .hostNotification),
                 Row(Notification.autoChanged, params: AutoSettings.self, result: Empty.self, kind: .hostNotification),
-                Row(Notification.daemonPolicyStateChanged, params: PolicyState.self, result: Empty.self,
-                    kind: .hostNotification),
                 Row(Notification.runtimesAccountProfilesChanged, params: [AccountProfile].self, result: Empty.self,
                     kind: .hostNotification),
                 Row(Notification.agentEntry, params: EntryNotification.self, result: Empty.self, kind: .hostNotification),
@@ -897,31 +827,19 @@ public extension DaemonAPI {
                     kind: .controlNotification),
                 Row(Notification.controlLockJoinDecided, params: LockJoinDecided.self, result: Empty.self,
                     kind: .controlNotification),
-                Row(Notification.controlGroupsChanged, params: GroupsChanged.self, result: Empty.self,
-                    kind: .controlNotification),
                 Row(Notification.controlProjectsChanged, params: ProjectsChanged.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlLineageChanged, params: LineageChanged.self, result: Empty.self,
                     kind: .controlNotification),
-                Row(Notification.controlCapReached, params: CapReached.self, result: Empty.self,
-                    kind: .controlNotification),
-                Row(Notification.controlPeopleChanged, params: PeopleChanged.self, result: Empty.self,
-                    kind: .controlNotification),
                 Row(Notification.controlUserSettingsChanged, params: UserSettingsChanged.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlSecretsLeft, params: SecretsLeft.self, result: Empty.self,
-                    kind: .controlNotification),
-                Row(Notification.controlPolicyChanged, params: PolicyView.self, result: Empty.self,
-                    kind: .controlNotification),
-                Row(Notification.controlStopAll, params: PolicyView.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlSealingWanted, params: Empty.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlConnectReported, params: ConnectAnother.Report.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlPlaneMoveReported, params: PlaneMove.Report.self, result: Empty.self,
-                    kind: .controlNotification),
-                Row(Notification.controlGovernanceRequested, params: CatalogRequest.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlCapacityChanged, params: ControlCapacityCopy.self, result: Empty.self,
                     kind: .controlNotification),

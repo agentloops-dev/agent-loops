@@ -53,14 +53,10 @@ type workflowState struct {
 	// ApprovedFrom says whose approval this machine took for the file it has approved, "Approved
 	// by you on Studio, 2026-11-14" (#5462): the person's approval of the same content, made
 	// on another of their machines. A person's own Approve here clears it.
-	ApprovedFrom *string `json:"approvedFrom,omitempty"`
-	// HeardDigest is the file a person approved to be heard here for a bot (#2027). It is
-	// apart from ApprovedDigest, which every file gets at the first start: hearing a bot's
-	// workflow with this machine's servers waits for the person, always.
-	HeardDigest *string    `json:"heardDigest,omitempty"`
-	HeldFire    *heldFire  `json:"heldFire,omitempty"`
-	QueuedFires []heldFire `json:"queuedFires,omitempty"`
-	GoneSince   *wire.Date `json:"goneSince,omitempty"`
+	ApprovedFrom *string    `json:"approvedFrom,omitempty"`
+	HeldFire     *heldFire  `json:"heldFire,omitempty"`
+	QueuedFires  []heldFire `json:"queuedFires,omitempty"`
+	GoneSince    *wire.Date `json:"goneSince,omitempty"`
 	// DismissedFailure is the failure the person dismissed from Needs You (#989): its key.
 	// A new failure has a new key, and an outcome that is not the same refusal again clears it.
 	DismissedFailure *string `json:"dismissedFailure,omitempty"`
@@ -436,9 +432,6 @@ func (d *Daemon) approvalOf(folder, id string, f *workflowFile) (awaiting, denie
 		return nil, nil
 	}
 	approved := func(st *workflowState) *string { return st.ApprovedDigest }
-	if d.hearsFor(&f.wf) != "" {
-		approved = func(st *workflowState) *string { return st.HeardDigest }
-	}
 	if st != nil && st.DeniedDigest != nil && *st.DeniedDigest == f.digest {
 		return nil, &wire.WorkflowApproval{Digest: f.digest, IsNew: approved(st) == nil}
 	}
@@ -448,41 +441,36 @@ func (d *Daemon) approvalOf(folder, id string, f *workflowFile) (awaiting, denie
 	return &wire.WorkflowApproval{Digest: f.digest, IsNew: st == nil || approved(st) == nil}, nil
 }
 
-// workflowTotal is the effective workflows.mostOn rule (#2957, FR-002's new rule for your
-// layer, moved from workflow-limit.json on the first start, FR-012), or today's default.
+// workflowLimitFile is the person's limit on workflows turned on in each folder, a plain
+// setting (#10659: no longer in the policy's You layer).
+const workflowLimitFile = "workflow-limit.json"
+
+// workflowTotal is the person's limit, or today's default.
 func (d *Daemon) workflowTotal() int64 {
-	if w := d.yourPolicyRules().Workflows; w != nil && w.MostOn != nil && *w.MostOn >= 1 && *w.MostOn <= workflowsTotalMax {
-		return *w.MostOn
+	if s := d.workflowLimitSettings(); s.Total != nil {
+		return *s.Total
 	}
 	return workflowsTotalDefault
 }
 
-// workflowLimitSettings is workflows/limit: your layer's workflows.mostOn (#2957), moved
-// from workflow-limit.json on the first start (FR-012). No total is the default.
+// workflowLimitSettings is workflows/limit. No total is the default.
 func (d *Daemon) workflowLimitSettings() wire.WorkflowLimitSettings {
-	if w := d.yourPolicyRules().Workflows; w != nil && w.MostOn != nil && *w.MostOn >= 1 && *w.MostOn <= workflowsTotalMax {
-		return wire.WorkflowLimitSettings{Total: w.MostOn}
+	var s wire.WorkflowLimitSettings
+	d.readSetting(workflowLimitFile, &s)
+	if s.Total != nil && (*s.Total < 1 || *s.Total > workflowsTotalMax) {
+		return wire.WorkflowLimitSettings{}
 	}
-	return wire.WorkflowLimitSettings{}
+	return s
 }
 
 // setWorkflowLimit is workflows/setLimit. A total outside 1 to 100 is refused in the
-// words the window already shows. It writes your layer (#2957); workflow-limit.json is not
-// read again (FR-012). Kept so an older client, or the window before slice 4 ships
-// Agents ▸ Policy, still changes the limit it shows.
+// words the window already shows.
 func (d *Daemon) setWorkflowLimit(s wire.WorkflowLimitSettings) (wire.WorkflowLimitSettings, error) {
 	if s.Total != nil && (*s.Total < 1 || *s.Total > workflowsTotalMax) {
 		return wire.WorkflowLimitSettings{}, Invalid("Workflows turned on must be between 1 and 100.")
 	}
-	err := d.editYoursLocked(func(rules *wire.PolicyRules) error {
-		rules.Workflows = nil
-		if s.Total != nil {
-			rules.Workflows = &wire.PolicyWorkflows{MostOn: s.Total}
-		}
-		return nil
-	})
-	if err != nil {
-		return wire.WorkflowLimitSettings{}, &Error{Code: wire.FailureCouldNotSave, Message: "your policy: " + err.Error()}
+	if err := d.writeSetting(workflowLimitFile, s); err != nil {
+		return wire.WorkflowLimitSettings{}, &Error{Code: wire.FailureCouldNotSave, Message: workflowLimitFile + ": " + err.Error()}
 	}
 	return d.workflowLimitSettings(), nil
 }
@@ -508,7 +496,7 @@ func (d *Daemon) ceilingsLocked() map[string]wire.WorkflowLimit {
 		approved := 0
 		for _, id := range ids {
 			f := d.workflowFiles[folder][id]
-			if isArchived(&f.wf) || !d.listedHere(&f.wf) {
+			if isArchived(&f.wf) || !d.runsHere(&f.wf) {
 				continue
 			}
 			awaiting, denied := d.approvalOf(folder, id, f)
@@ -553,9 +541,6 @@ func (d *Daemon) summaryLocked(folder, id string, over map[string]wire.WorkflowL
 	}
 	d.summaryApprovalLocked(&s, folder, id, f)
 	s.IsRunning = d.runningLocked(folder, id)
-	if bot := d.hearsFor(&f.wf); bot != "" {
-		s.HearsFor = &bot
-	}
 	s.McpTriggers = d.mcpTriggerStatuses(folder, id)
 	if isLabelled(&f.wf) {
 		d.setBroadcastStatuses(&s, folder, id, *f.wf.To)
@@ -742,7 +727,7 @@ func (d *Daemon) workflowSummariesWhere(keep func(folder string) bool) []wire.Wo
 			continue
 		}
 		for id, wf := range ws {
-			if f == d.personalHome() || d.listedHere(&wf.wf) {
+			if f == d.personalHome() || d.runsHere(&wf.wf) {
 				out = append(out, d.summaryLocked(f, id, over))
 			}
 		}
@@ -854,7 +839,7 @@ func (d *Daemon) listedWorkflow(folder, id string) []wire.WorkflowSummary {
 	d.workflowMu.Lock()
 	defer d.workflowMu.Unlock()
 	f := d.fileLocked(folder, id)
-	if f == nil || folder != d.personalHome() && !d.listedHere(&f.wf) {
+	if f == nil || folder != d.personalHome() && !d.runsHere(&f.wf) {
 		return []wire.WorkflowSummary{}
 	}
 	return []wire.WorkflowSummary{d.summaryLocked(folder, id, d.ceilingsLocked())}
@@ -944,7 +929,7 @@ func (d *Daemon) enableWorkflowLimitLocked(folder, workflowID string, f *workflo
 	}
 	approved := 0
 	for id, g := range d.workflowFiles[folder] {
-		if a, dd := d.approvalOf(folder, id, g); a == nil && dd == nil && !isOff(&g.wf) && !isArchived(&g.wf) && d.listedHere(&g.wf) {
+		if a, dd := d.approvalOf(folder, id, g); a == nil && dd == nil && !isOff(&g.wf) && !isArchived(&g.wf) && d.runsHere(&g.wf) {
 			approved++
 		}
 	}
@@ -1242,7 +1227,7 @@ func (d *Daemon) approveWorkflow(r wire.WorkflowApproveRequest, approve bool) (w
 		d.workflowMu.Unlock()
 		return wire.WorkflowSummary{}, err
 	}
-	if approve && d.hearsFor(&f.wf) == "" && !d.copiesFit(f) {
+	if approve && !d.copiesFit(f) {
 		d.workflowMu.Unlock()
 		return wire.WorkflowSummary{}, &Error{Code: wire.FailureCouldNotSave, Message: workflowCopiesNoRoom}
 	}
@@ -1255,13 +1240,7 @@ func (d *Daemon) approveWorkflow(r wire.WorkflowApproveRequest, approve bool) (w
 			t := now()
 			d.workflowRecs.ApprovalsBegan = &t
 		}
-		digest := f.digest
-		if d.hearsFor(&f.wf) != "" {
-			// Heard here for a bot (#2027): approved to hear, not to run.
-			st.HeardDigest = &digest
-		} else {
-			d.keepCopyLocked(st, f)
-		}
+		d.keepCopyLocked(st, f)
 		st.DeniedDigest = nil
 		if o := here.LastOutcome; o != nil && o.Refused != nil && (o.Refused.Value.AwaitingApproval != nil || o.Refused.Value.DeniedHere != nil) {
 			here.LastOutcome = nil
@@ -1272,9 +1251,6 @@ func (d *Daemon) approveWorkflow(r wire.WorkflowApproveRequest, approve bool) (w
 		if st.ApprovedDigest != nil && *st.ApprovedDigest == digest {
 			st.ApprovedDigest, st.ApprovedCopy = nil, nil
 		}
-		if st.HeardDigest != nil && *st.HeardDigest == digest {
-			st.HeardDigest = nil
-		}
 		if o := here.LastOutcome; o != nil && o.Refused != nil && o.Refused.Value.AwaitingApproval != nil {
 			here.LastOutcome = nil
 		}
@@ -1284,9 +1260,8 @@ func (d *Daemon) approveWorkflow(r wire.WorkflowApproveRequest, approve bool) (w
 	if name == "" {
 		name = r.WorkflowID
 	}
-	heard := d.hearsFor(&f.wf) != ""
 	d.workflowMu.Unlock()
-	if approve && !heard {
+	if approve {
 		d.sharePersonApproval(approvalKindWorkflow, r.Digest, name)
 	}
 	d.tellEveryWorkflow()

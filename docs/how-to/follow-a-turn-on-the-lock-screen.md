@@ -12,8 +12,8 @@ Live Activity in total, for all the turns you sent from this device. You can put
 the phone down and see when the agent asks you something or ends, without opening the
 app.
 
-Only a turn you send from this device shows. A turn sent from the Mac window, the web
-page or a workflow does not, because you did not ask for it here.
+Only a turn you send from this device shows. A turn sent from the Mac window or a
+workflow does not, because you did not ask for it here.
 
 ## Before you start
 

@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Start a session on Auto, choose which runtimes Auto uses and in what order, and read or change what each value is on each runtime.
 ---
 
@@ -43,13 +43,11 @@ without a named runtime uses Auto too.
 
 ## Choose the runtimes and their order
 
-1. Open **Settings ▸ Agent Runtimes ▸ Auto** (on the web page: **Settings ▸ Agent Runtimes ▸
-   Auto**, under Machines).
+1. Open **Settings ▸ Agent Runtimes ▸ Auto**.
 2. Under **Runtimes**, turn **Include** off for a runtime that Auto must not use. Each row
    says the state of the runtime now: **Available**, **Rate limited**, **Out**, **Not signed
    in** or **Not installed**.
-3. Drag a runtime to a new place (on iPhone, tap **Edit**; on the web page, use **↑** and
-   **↓**; on the Mac, **Move Up** and **Move Down** are also in its menu). Auto tries the
+3. Drag a runtime to a new place (on iPhone, tap **Edit**; on the Mac, **Move Up** and **Move Down** are also in its menu). Auto tries the
    runtimes from the top.
 
 On the Mac, set **Method** to **Weighted** to set each runtime's weight.

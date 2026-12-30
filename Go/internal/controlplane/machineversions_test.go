@@ -13,14 +13,13 @@ import (
 )
 
 // #5272: a machine's machine/hello at a new version keeps a change, newest first;
-// machines/versions answers the version now to the machine's person only.
+// machines/versions answers the version now.
 func TestMachineVersionsKeepEachChange(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	box := p.host("OWNERS-MAC")
 	host := box.member.Host
 	_, owner := p.client("Owner's window")
-	bea := p.invite(owner, "Bea", wire.UserRoleMember)
 	hello := func(version string) {
 		t.Helper()
 		params, _ := json.Marshal(wire.MachineHello{Version: version, Platform: "macOS", MachineID: "OWNERS-MAC"})
@@ -67,10 +66,6 @@ func TestMachineVersionsKeepEachChange(t *testing.T) {
 		t.Fatalf("one change: %+v %+v", after, all)
 	}
 
-	// Someone else's machine is no machine of theirs.
-	if e := callError(t, bea.window, "", "machines/versions", wire.MachineRequest{Host: wire.MachineRef(host)}); e == "" {
-		t.Fatal("Bea read the owner's machine")
-	}
 	// A removed machine's versions go with it.
 	if gone, err := p.s.methods.removeHost(context.Background(), host, Caller{}); err != nil || !gone {
 		t.Fatal(gone, err)

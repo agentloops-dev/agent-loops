@@ -1,6 +1,6 @@
 ---
 diataxis: explanation
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: "Every outside company that gets data when you use Dragon Rider, what it gets, and whether a self-hosted set-up can leave it out."
 ---
 
@@ -8,7 +8,7 @@ description: "Every outside company that gets data when you use Dragon Rider, wh
 
 A sub-processor here is an outside company that gets your data when you use Dragon Rider. The
 people who make Dragon Rider run none of these for you, except the hosted service. In a
-self-hosted set-up, your organisation holds the account with each one, under that
+self-hosted set-up, you hold the account with each one, under that
 company's own terms.
 
 Dragon Rider itself has no analytics, no tracking and no advertising ([Privacy](../../privacy.md)).
@@ -36,8 +36,8 @@ traffic and does not copy it ([Privacy](../../privacy.md)).
 | Cursor | Anysphere (Cursor) | Signs in with Cursor. |
 | OpenCode | The model provider you sign it in to | Signed out, it uses OpenCode Zen's free models. Sharing is off. |
 
-The model gateways that the Claude row names (Bedrock, Vertex) are your organisation's
-accounts, so the data goes to that cloud and not to Anthropic directly.
+The model gateways that the Claude row names (Bedrock, Vertex) are your own
+cloud accounts, so the data goes to that cloud and not to Anthropic directly.
 
 ## Only when you turn it on
 
@@ -50,11 +50,11 @@ accounts, so the data goes to that cloud and not to Anthropic directly.
 | GitLab (gitlab.com or your own) | The gitlab server, GitLab sign-in | Issues, merge requests and pipelines of the folders you connect | Yes. A self-managed GitLab keeps it in your organisation. |
 | Linear | The linear server, Linear sign-in | The issues you read and change | Yes, if you do not connect Linear. |
 | Your mail provider | Email over IMAP | Reads one mailbox. Dragon Rider never sends mail. | Yes, if you do not connect a mailbox. |
-| Each MCP server's maker | Connectors | What your agents send to its tools | Yes. Add only the servers your organisation allows. |
+| Each MCP server's maker | Connectors | What your agents send to its tools | Yes. Add only the servers you trust. |
 | Docker, AWS, Google Cloud, DigitalOcean, GitHub Codespaces, Coder | Machine providers | The calls that start, stop and make machines, with the credentials you give | Yes. A control plane with no provider calls none. |
 | Google, Apple, GitHub | Sign-in of a person to the control plane | An ID token or a device-flow token, once per sign-in | Yes. The local owner signs in with codes and needs no outside account. |
 | nodejs.org, npm, GitHub releases, Google, each runtime's maker | Downloads of runtimes | The download requests | Partly. A machine downloads only the runtimes you install. |
-| skills.sh, the MCP registries, GitHub | Marketplaces and catalogues | Search and download requests | Partly. An organisation's policy will allow only some marketplaces (T5, #998). |
+| skills.sh, the MCP registries, GitHub | Marketplaces and catalogues | Search and download requests | Partly. A person chooses the marketplaces to use. |
 
 ## A control plane that the makers of Dragon Rider run
 

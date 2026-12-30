@@ -85,11 +85,11 @@ until you archive it.
 - **A card at the end of the chat** says **The agent asks to archive this session**, in the
   attention colour, with why the agent asks (#6067), or what it said last when it gave no
   reason. **Approve** archives it; **Keep Session**
-  keeps it. It is drawn as a permission question is, on the Mac, iPhone, iPad and web page
+  keeps it. It is drawn as a permission question is, on the Mac, iPhone and iPad
   (#827).
-- **The mark's tooltip** on the Mac and the web page says why, as the line on an iPhone or
+- **The mark's tooltip** on the Mac says why, as the line on an iPhone or
   iPad card does.
-- **Approve** is also beside the mark on the Mac's row. On the Remote and the web page,
+- **Approve** is also beside the mark on the Mac's row. On the Remote,
   **Archive** is in the row's menu and its swipe.
 - **Needs You** lists every session waiting for approval, across every folder and host
   (#773). Each row is approved on its own; there is no Approve All (#704).

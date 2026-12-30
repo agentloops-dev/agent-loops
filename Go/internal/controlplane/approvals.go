@@ -123,12 +123,6 @@ func (s *Service) putApprovals(ctx context.Context, host string, p wire.PersonAp
 	return s.listApprovals(ctx, person)
 }
 
-// forgetApprovals deletes a removed person's approvals (#6970).
-func forgetApprovals(ctx context.Context, s store.Store, person string) error {
-	_, err := store.DeleteAll(ctx, store.NewPrefixed(s, approvalsOf(person)))
-	return err
-}
-
 // sweepApprovalsOfGone deletes, at most most, the approvals of people who are gone (#6970):
 // those removed before their approvals went with them, and one a machine sent as its person
 // was removed. A folder names its person only by a hash, so it stays when it is the hash of

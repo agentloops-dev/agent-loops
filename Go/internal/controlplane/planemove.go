@@ -22,9 +22,6 @@ func (m *Methods) planeMoveMethod(method string, params json.RawMessage, from Ca
 		if err != nil {
 			return nil, err
 		}
-		if !m.s.isAdmin(person) {
-			return nil, fail(notPermitted, "Only an admin can move the control plane.")
-		}
 		if m.router.TellPersonClients(person, wire.NotifyControlPlaneMoveWanted.Name, ask, m.isMacWindow) == 0 {
 			return nil, fail(hostOffline, "Dragon Rider isn’t open on the Mac that moves the control plane. Open it, then try again.")
 		}

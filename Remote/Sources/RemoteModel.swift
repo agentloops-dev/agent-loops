@@ -304,7 +304,10 @@ final class RemoteModel {
     /// as a Mac window does. Kept on this device; `shownProject` is the one drawn.
     var pickedProject: ProjectWindowKey? = WindowDefaults.store.string(forKey: RemoteModel.pickedProjectKey)
         .flatMap(ProjectWindowKey.init(stored:))
-    /// All Projects was pressed (#9241): the view with no project shows until a project is picked.
+    /// Every live folder on the paired Mac, from `folders/list` with no project (#10700): the
+    /// project menu's choices. The catch-up sends only the shown project's folders, so the menu
+    /// cannot be made from those. Nil until read, and from a host that does not scope by project.
+    var macPickerFolders: [DaemonAPI.FolderSummary]?
     /// The project ID the clients send now, and `presence/report` names: nil until the folders
     /// say which project is shown, and for a folder in no project.
     @ObservationIgnored var sentProject: String?
@@ -725,16 +728,9 @@ final class RemoteModel {
     /// The Mac-wide permission choice for Cursor, Grok and OpenCode (061).
     var clientPermissions = ClientPermissionSettings()
 
-    /// The organisation's policy as the Mac's host follows it (#998): the red strip on every
-    /// page and the composer's reason while the kill switch is on. Nil from an older Mac.
-    var policyState: DaemonAPI.PolicyState?
-
-    /// Moves when the Mac's host says a policy layer changed (#2957, `policy/effectiveChanged`):
-    /// Settings ▸ Agents ▸ Policy reads the layers again.
-    var policyRevision = 0
-
-    /// The person's own pass-through names on the Mac, each marked when the policy refuses it (#998).
-    var passThrough = DaemonAPI.PassThroughState()
+    /// Moves when the Mac's host says your or a folder's agent settings changed (#10659,
+    /// `agentSettings/changed`): Settings ▸ Agents ▸ Agent Settings reads them again.
+    var agentSettingsRevision = 0
 
     var startChoicesState: StartChoicesState = .loading
 

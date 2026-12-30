@@ -8,8 +8,10 @@ description: Why the app works the way it does.
 Why the app works the way it does: the ideas behind it and the trade-offs it makes.
 Nothing here needs doing; it is for understanding.
 
+- [What Dragon Rider is](what-dragon-rider-is.md): the product after the removals of
+  December 2026, its parts, and a table of the removed features and their issues.
 - [Direction](direction.md): what Dragon Rider is for, the three ways to run it, how one
-  organisation's data is kept apart, and where data lives and is backed up.
+  account's data is kept apart, and where data lives and is backed up.
 - [Planning](planning.md): what to do next, what it will cost and when it lands, and what
   it delivered, and how estimates and forecasts earn trust.
 - [Why Dragon Rider](why-agents.md): why you would run your coding agents here, alongside the
@@ -18,16 +20,10 @@ Nothing here needs doing; it is for understanding.
   kinds of store, where each limit is enforced, and how the limits are kept true.
 - [The control plane](control-plane.md): hosts, clients, copies and the store, where to
   run it, and what happens when it is down.
-- [Org identity](org-identity.md): how an organisation's own sign-in provider, its
-  tickets and its claimed domains work, and what they do not protect against.
-- [People and machines](people-and-machines.md): why each client is a person's and each
-  machine one user's, what an admin sees, and why machines are not shared.
-- [Compliance pack](compliance/index.md): for an organisation's IT and security team: the
+- [People and machines](people-and-machines.md): why a control plane has one person, how
+  a machine becomes theirs, and why machines are not shared.
+- [Compliance pack](compliance/index.md): for an IT and security team: the
   data flow, the sub-processors, a security overview, and data and retention.
-- [Organisation policy on a machine](organisation-policy.md): how each machine follows the
-  organisation's policy as a ceiling, offline too, and what it does not protect against.
-- [Policy layers](policy-layers.md): how the Organisation, You and Folder layers decide what
-  agents may do, and why each layer can only make a rule tighter.
 - [The window and the host](window-and-daemon.md): why agents keep working when the
   window is closed, what this Mac's host does, and what happens when the Mac restarts.
 - [Why agents' own tools are taken away](scoped-tools.md): what a runtime loses in the

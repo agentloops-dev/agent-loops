@@ -129,7 +129,7 @@ func (m *Methods) setLabels(ctx context.Context, request *wire.MachineLabelsRequ
 	// A label is what a workflow's runs-on picks a machine by, and a control-only machine
 	// runs no work (#7310): a call that names one changes nothing.
 	for _, id := range request.Machines {
-		if m.owns(from, string(id)) {
+		if m.records.Host(string(id)) != nil {
 			if err := m.refuseControlOnly(string(id)); err != nil {
 				return wire.MachineLabelsResult{}, err
 			}
@@ -139,7 +139,7 @@ func (m *Methods) setLabels(ctx context.Context, request *wire.MachineLabelsRequ
 	changed := 0
 	for _, id := range request.Machines {
 		host := string(id)
-		if m.records.Host(host) == nil || !m.owns(from, host) {
+		if m.records.Host(host) == nil {
 			continue
 		}
 		var failure error

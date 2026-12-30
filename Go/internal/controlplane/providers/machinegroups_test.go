@@ -79,19 +79,3 @@ func TestGroupDiscoveryChecksAStaleProviderAgain(t *testing.T) {
 		t.Fatal("a provider with groups was checked again")
 	}
 }
-
-// A person who can no longer use the provider lists none of its pools.
-func TestGroupCallsRefuseAPersonWhoCannotUseTheProvider(t *testing.T) {
-	h := newHarness(t)
-	provider := &groupStandIn{standIn: h.provider, groups: true}
-	h.providers.hooks.Connect = func(ProviderRecord, map[string]string) (Provider, error) { return provider, nil }
-	id := h.add()
-	h.providers.hooks.IsAdmin = func(person string) bool { return person == "admin" }
-	if _, err := h.providers.ListGroups(context.Background(), "someone", wire.ProviderID(id), ""); err == nil ||
-		!strings.Contains(err.Error(), "can no longer use") {
-		t.Fatalf("a person without the provider listed its pools: %v", err)
-	}
-	if _, err := h.providers.ListGroups(context.Background(), "admin", wire.ProviderID(id), ""); err != nil {
-		t.Fatal(err)
-	}
-}

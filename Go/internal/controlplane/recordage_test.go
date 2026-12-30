@@ -2,7 +2,6 @@ package controlplane
 
 import (
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -34,104 +33,6 @@ func keptKeys(t *testing.T, st store.Store, want map[string]bool) {
 }
 
 const ageDay = 24 * time.Hour
-
-// #6765: a version goes 90 days after the next one replaced it; the one in force stays,
-// however old, and the count holds.
-func TestPolicyVersionsAgeOut(t *testing.T) {
-	t.Parallel()
-	st := store.NewMemory()
-	p := startPlane(t, st, controllink.NewPrivateKey())
-	now := time.Now()
-	key := func(v int64) string { return fmt.Sprintf("%s%010d.json", policyVersionsKey, v) }
-	put := func(v int64, age time.Duration) {
-		keepJSON(t, st, key(v), wire.OrgPolicy{Version: v, Issued: wire.DateOf(now.Add(-age)), Requires: []string{}})
-	}
-	put(1, 300*ageDay)
-	put(2, 200*ageDay) // in force for 120 days, replaced 80 days ago
-	put(3, 80*ageDay)
-	must(t, p.s.sweepPolicyVersions(t.Context(), now))
-	keptKeys(t, st, map[string]bool{key(1): false, key(2): true, key(3): true})
-	must(t, p.s.sweepPolicyVersions(t.Context(), now.Add(400*ageDay)))
-	keptKeys(t, st, map[string]bool{key(2): false, key(3): true})
-
-	for v := int64(4); v <= policyVersionsKept+5; v++ {
-		put(v, 0)
-	}
-	must(t, p.s.sweepPolicyVersions(t.Context(), now))
-	keptKeys(t, st, map[string]bool{key(5): false, key(6): true, key(policyVersionsKept + 5): true})
-}
-
-// #6766: a live SCIM token stays, however old; one revoked or ended 90 days ago goes, and
-// so do a removed provider's.
-func TestSCIMTokensAgeOut(t *testing.T) {
-	t.Parallel()
-	p, owner, _, token, base := scimPlane(t, wire.OrgProviderJoinScim)
-	st, now := p.store, time.Now()
-	stamp := func(age time.Duration) wire.OrgRouteStamp {
-		return wire.OrgRouteStamp{At: wire.DateOf(now.Add(-age))}
-	}
-	put := func(hash string, revoked, ends time.Duration) {
-		r := scimTokenRecord{ID: hash, SHA256: hash, Provider: "acme-okta", Made: stamp(400 * ageDay)}
-		if revoked > 0 {
-			r.Revoked = new(stamp(revoked))
-		}
-		if ends != 0 {
-			r.Ends = new(wire.DateOf(now.Add(-ends)))
-		}
-		keepJSON(t, st, scimTokenKey(hash), r)
-	}
-	put("live", 0, 0)
-	put("ends-later", 0, -ageDay)
-	put("revoked-now", ageDay, 0)
-	put("revoked-old", 91*ageDay, 0)
-	put("ended-old", 0, 91*ageDay)
-	must(t, p.s.scimTokens.sweep(t.Context(), now))
-	want := map[string]bool{scimTokenKey("live"): true, scimTokenKey("ends-later"): true,
-		scimTokenKey("revoked-now"): true, scimTokenKey("revoked-old"): false, scimTokenKey("ended-old"): false}
-	keptKeys(t, st, want)
-	for n := range mostSCIMTokens + 5 {
-		put(fmt.Sprintf("more-%02d", n), time.Hour, 0)
-	}
-	must(t, p.s.scimTokens.sweep(t.Context(), now))
-	if keys, _ := st.List(t.Context(), scimTokensPrefix); len(keys) > mostSCIMTokens {
-		t.Fatalf("%d tokens", len(keys))
-	}
-	keptKeys(t, st, map[string]bool{scimTokenKey("live"): true})
-	if status, _ := scimDo(t, base, token, "GET", "/Users", nil); status != 200 {
-		t.Fatal(status)
-	}
-
-	call(t, owner, "", "signIn/orgProviders/remove", wire.OrgProviderRequest{ID: "acme-okta"})
-	must(t, p.s.scimTokens.sweep(t.Context(), now))
-	if keys, _ := st.List(t.Context(), scimTokensPrefix); len(keys) != 0 {
-		t.Fatalf("a removed provider's tokens stayed: %v", keys)
-	}
-}
-
-// #6764: an approval in force has no age and a record over its largest size is refused; a
-// request nobody answered goes at 90 days.
-func TestGovernanceAgesOutRequestsAndNotApprovals(t *testing.T) {
-	t.Parallel()
-	st := store.NewMemory()
-	p := startPlane(t, st, controllink.NewPrivateKey())
-	now := time.Now()
-	user := p.s.localOwner()
-	a := wire.CatalogApproval{Kind: wire.CatalogKindMCP, Name: "server", User: &user, By: "admin", At: dateOf(now.Add(-400 * ageDay))}
-	must(t, p.s.keepApproval(t.Context(), &a))
-	must(t, p.s.sweepApprovals(t.Context()))
-	keptKeys(t, st, map[string]bool{governanceApprovalKey(a.Kind, a.Name, "", user): true})
-	a.Name, a.By = "large", strings.Repeat("x", governanceRecordBytes)
-	if err := p.s.keepApproval(t.Context(), &a); err == nil || !strings.Contains(err.Error(), "too large") {
-		t.Fatal(err)
-	}
-	for id, age := range map[string]time.Duration{"old": 91 * ageDay, "new": 89 * ageDay} {
-		keepJSON(t, st, governanceRequestKey(id), wire.CatalogRequest{ID: id, Kind: wire.CatalogKindMCP, Name: "server",
-			User: user, State: wire.CatalogRequestStateWaiting, At: dateOf(now.Add(-age))})
-	}
-	_, err := p.s.governanceRequests(t.Context(), now)
-	must(t, err)
-	keptKeys(t, st, map[string]bool{governanceRequestKey("old"): false, governanceRequestKey("new"): true})
-}
 
 // #6768: a machine that sends no more loses its nodes at 90 days, in the sweep; a node over
 // its largest size is not kept, and the rest of its send is.

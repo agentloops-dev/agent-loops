@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Find words in the open chat with Find in Chat, or find a session by what was said in it.
 ---
 
@@ -24,9 +24,6 @@ long chat or remember a session's title.
    - On the Mac, press **⌘F** (Command-F), or choose **View ▸ Find in Chat**.
    - On iPhone and iPad, open the **Actions** menu at the top of the chat and choose
      **Find in Chat**. With a keyboard on an iPad, you can also press **⌘F**.
-   - On the web page, press **⌘F** (Command-F) or Ctrl+F, or open the chat's
-     **···** menu and choose **Find in Chat**. In the chat, **⌘F** opens this bar in
-     place of the browser's own find.
 3. Type the words in the **Find in Chat** field. Capitals do not matter. After a short
    pause, the host searches the whole chat, also the turns that are not loaded yet.
 4. The chat goes to the newest match. The bar shows where you are, for example
@@ -54,7 +51,7 @@ long chat or remember a session's title.
   a chat in a window of its own, **⌘F** is **Find Session**.
 - On iPhone and iPad, a chat in a window of its own has no **Find in Chat**.
 - A host that is too old to search shows **Find in Chat** greyed, and asks you to update
-  it. On the web page, **⌘F** is then the browser's own find.
+  it.
 - If the host cannot be reached, the bar says **Couldn't search this chat**.
 
 ## Find a session
@@ -63,7 +60,6 @@ long chat or remember a session's title.
    - On the Mac, press **⌥⌘F** (Option-Command-F) while a chat is open, or **⌘F**
      (Command-F) when no chat is open. Or choose **View ▸ Find Session**.
    - On iPhone and iPad, tap the **Search** field at the top of the sidebar.
-   - On the web page, click the **Search** field at the top of the sidebar.
 2. Type the words. The sidebar shows the sessions whose title, last report or labels
    match, and the sessions where you or the agent said the words.
 3. When a session matches by what was said, its row shows the matching line in place of

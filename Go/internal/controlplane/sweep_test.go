@@ -173,9 +173,8 @@ func TestTheSweepRemovesRemovedProjects(t *testing.T) {
 	}
 }
 
-// #3126: a removed group goes a week on, as a project does; a removed person goes once
-// every code they made has run out, or 90 days on when a sign-in of theirs is refused (#6756).
-func TestTheSweepRemovesRemovedGroupsAndPeople(t *testing.T) {
+// #3126: a removed person goes once every code they made has run out, or 90 days on when a sign-in of theirs is refused (#6756).
+func TestTheSweepRemovesRemovedPeople(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s := store.NewMemory()
@@ -184,20 +183,6 @@ func TestTheSweepRemovesRemovedGroupsAndPeople(t *testing.T) {
 		t.Fatal(err)
 	}
 	yes, now := true, records.Now()
-	for _, id := range []string{"g-live", "g-gone"} {
-		if _, err := rs.ChangeGroup(ctx, id, func(*records.Group) (*records.Group, error) {
-			return &records.Group{ID: id, Name: id}, nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := rs.ChangeGroup(ctx, "g-gone", func(g *records.Group) (*records.Group, error) {
-		next := *g
-		next.Removed, next.RemovedAt = &yes, &now
-		return &next, nil
-	}); err != nil {
-		t.Fatal(err)
-	}
 	must(t, rs.ChangePeople(ctx, func(map[string]records.Person) ([]records.Person, error) {
 		return []records.Person{
 			{ID: "u-live", Name: "Live"},
@@ -210,12 +195,9 @@ func TestTheSweepRemovesRemovedGroupsAndPeople(t *testing.T) {
 	if report, err := sweep(ctx, rs, at, mostPerSweep, nil); err != nil || report.tombstones != 0 {
 		t.Fatalf("%+v %v", report, err)
 	}
-	// A week on, the group goes; the person's invite could still be spent.
-	if report, err := sweep(ctx, rs, at.Add(8*24*time.Hour), mostPerSweep, nil); err != nil || report.tombstones != 1 {
+	// A week on, the person's invite could still be spent.
+	if report, err := sweep(ctx, rs, at.Add(8*24*time.Hour), mostPerSweep, nil); err != nil || report.tombstones != 0 {
 		t.Fatalf("%+v %v", report, err)
-	}
-	if o, _ := s.Get(ctx, records.GroupKey("g-gone")); o != nil {
-		t.Fatal("the removed group stayed")
 	}
 	if report, err := sweep(ctx, rs, at.Add(15*24*time.Hour), mostPerSweep, nil); err != nil || report.tombstones != 1 {
 		t.Fatalf("%+v %v", report, err)
@@ -226,7 +208,7 @@ func TestTheSweepRemovesRemovedGroupsAndPeople(t *testing.T) {
 	if o, _ := s.Get(ctx, records.PersonKey("u-refused")); o == nil {
 		t.Fatal("the removed person with a sign-in went, so the sign-in is no longer refused")
 	}
-	// At 90 days it goes too, and the provider's cutoff is there.
+	// At 90 days it goes too.
 	if report, err := sweep(ctx, rs, now.Add(removedSignInsKept), mostPerSweep, nil); err != nil || report.tombstones != 0 {
 		t.Fatalf("%+v %v", report, err)
 	}
@@ -236,10 +218,7 @@ func TestTheSweepRemovesRemovedGroupsAndPeople(t *testing.T) {
 	if rs.Person("u-refused") != nil {
 		t.Fatal("the tombstone is still held")
 	}
-	if o, _ := s.Get(ctx, joinCutoffKey("google")); o == nil {
-		t.Fatal("no cutoff was kept")
-	}
-	if rs.Group("g-live") == nil || rs.Person("u-live") == nil {
+	if rs.Person("u-live") == nil {
 		t.Fatal("the live ones went")
 	}
 }
@@ -439,8 +418,8 @@ func TestTheSweepRemovesOrphans(t *testing.T) {
 	// A removed person's machine names go (#6759), and those of a person with no record. A
 	// live one's stay, as do the owner's and the admin's with no person, and those of one whose
 	// record this copy has not read yet.
-	here := records.Person{ID: records.NewPersonID(), Name: "Here", Role: "member"}
-	removed := records.Person{ID: records.NewPersonID(), Name: "Removed", Role: "member"}
+	here := records.Person{ID: records.NewPersonID(), Name: "Here"}
+	removed := records.Person{ID: records.NewPersonID(), Name: "Removed"}
 	if err := rs.SavePerson(ctx, here); err != nil {
 		t.Fatal(err)
 	}
@@ -601,20 +580,6 @@ func TestLastHeardAllIsOneList(t *testing.T) {
 	heard := lastHeardAll(t, window)
 	if heard.NotAsked != 0 || !heard.has(offline.member.Host) || heard.has(live.member.Host) {
 		t.Fatalf("%+v", heard.hosts())
-	}
-	sam := p.invite(window, "Sam", wire.UserRoleMember)
-	samBox := p.machine(sam, "MACHINE-SAM")
-	samBox.stop()
-	p.waitFor(func() bool {
-		s, _ := p.s.Router().State(samBox.member.Host)
-		return !s.online()
-	}, "Sam's machine offline")
-	if lastHeardAll(t, window).has(samBox.member.Host) {
-		t.Fatal("another person's machine was listed")
-	}
-	sams := lastHeardAll(t, sam.window)
-	if !sams.has(samBox.member.Host) || sams.has(offline.member.Host) {
-		t.Fatalf("Sam's list: %+v", sams.hosts())
 	}
 }
 

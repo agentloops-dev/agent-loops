@@ -40,10 +40,3 @@ func (k *keyLocks) lock(key string) func() {
 		k.mu.Unlock()
 	}
 }
-
-// inUse is how many keys are held or waited for.
-func (k *keyLocks) inUse() int {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return len(k.held)
-}

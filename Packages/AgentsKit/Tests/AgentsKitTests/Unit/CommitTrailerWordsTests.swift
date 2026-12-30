@@ -2,12 +2,9 @@ import Foundation
 import Testing
 import AgentsKitCore
 
-/// The Commit trailers group of Agents ▸ Policy (#6373), always shown since #8896.
+/// The Commit trailers group of Agents ▸ Agent Settings (#6373, #10659).
 @Suite("Commit trailers words")
 struct CommitTrailerWordsTests {
-    private let you = DaemonAPI.PolicyLayerRef(kind: "you", name: "You")
-    private let folder = DaemonAPI.PolicyLayerRef(kind: "folder", name: "agent-loops", folder: "/src/agent-loops")
-
     private func trailer(_ key: String) throws -> CommitTrailerWords.Trailer {
         try #require(CommitTrailerWords.trailers.first { $0.key == key })
     }
@@ -26,30 +23,18 @@ struct CommitTrailerWordsTests {
         #expect(!keys.contains("Made-by"))
     }
 
-    @Test func aRuleNoLayerSetsHasItsDefault() throws {
+    @Test func theFolderComesBeforeYoursAndYoursBeforeTheDefault() throws {
         let cost = try trailer("Cost")
-        let unset = DaemonAPI.EffectiveRule(rule: cost.rule, value: .bool(false), words: "Off")
-        #expect(!CommitTrailerWords.isOn(cost, unset))
-        #expect(!CommitTrailerWords.isOn(cost, nil))
-        let set = DaemonAPI.EffectiveRule(rule: cost.rule, value: .bool(true), words: "On", decides: you)
-        #expect(CommitTrailerWords.isOn(cost, set))
-    }
-
-    @Test func onlyTheTightValueAboveCapsYourSwitch() throws {
-        let runtime = try trailer("Runtime"), tokens = try trailer("Tokens")
-        let required = DaemonAPI.EffectiveRule(rule: runtime.rule, value: .bool(true), words: "On", decides: folder,
-                                               cap: .bool(true), capLine: "This folder (agent-loops): Runtime is required")
-        #expect(CommitTrailerWords.isCapped(runtime, required))
-        let offAbove = DaemonAPI.EffectiveRule(rule: runtime.rule, value: .bool(false), words: "Off", decides: folder, cap: .bool(false))
-        #expect(!CommitTrailerWords.isCapped(runtime, offAbove))
-        let keptOut = DaemonAPI.EffectiveRule(rule: tokens.rule, value: .bool(false), words: "Off", decides: folder, cap: .bool(false))
-        #expect(CommitTrailerWords.isCapped(tokens, keptOut))
-        #expect(!CommitTrailerWords.isCapped(tokens, nil))
+        #expect(!CommitTrailerWords.isOn(cost, yours: nil))
+        let yours = DaemonAPI.AgentSettings(commitTrailers: ["Cost": .on])
+        #expect(CommitTrailerWords.isOn(cost, yours: yours))
+        #expect(!CommitTrailerWords.isOn(cost, yours: yours, folder: DaemonAPI.AgentSettings(commitTrailers: ["Cost": .off])))
+        #expect(CommitTrailerWords.isOn(cost, yours: yours, folder: DaemonAPI.AgentSettings()))
     }
 
     @Test func settingATrailerKeepsTheKeysThisBuildDoesNotKnow() throws {
         let json = #"{"commitTrailers":{"Signed-off":"on","Cost":"off"}}"#
-        let rules = try JSONDecoder().decode(DaemonAPI.PolicyRules.self, from: Data(json.utf8))
+        let rules = try JSONDecoder().decode(DaemonAPI.AgentSettings.self, from: Data(json.utf8))
         let next = CommitTrailerWords.setting(rules, try trailer("Cost"), on: true)
         #expect(next.commitTrailers == ["Signed-off": .on, "Cost": .on])
         #expect(CommitTrailerWords.yours(try trailer("Cost"), in: next) == true)
@@ -75,39 +60,8 @@ struct CommitTrailerWordsTests {
         #expect(lines.contains("Duration: 47m"))
     }
 
-    @Test func aMachineThatDoesNotSayTheRuleDoesNotFollowIt() {
-        #expect(!CommitTrailerWords.isFollowed(DaemonAPI.EffectivePolicy(rules: [DaemonAPI.EffectiveRule(rule: "sandbox", words: "On")])))
-        #expect(CommitTrailerWords.isFollowed(DaemonAPI.EffectivePolicy(rules: [DaemonAPI.EffectiveRule(rule: "commitTrailers.Cost", words: "Off")])))
-        #expect(CommitTrailerWords.behindLine([]) == nil)
-        #expect(CommitTrailerWords.behindLine(["Studio Mac"])
-            == "Studio Mac does not follow Commit trailers yet. Its agents’ commits get no trailers until it updates.")
-    }
-
     @Test func aFailedSaveSaysTheSwitchIsBack() throws {
         #expect(CommitTrailerWords.failed(try trailer("Requested-by"), wasOn: true, reason: "The Mac did not answer.")
             == "Not saved: The Mac did not answer. Requested-by is On again.")
-    }
-
-    /// #6534: this repo sets Cost on, so its commits get Cost while the pane says Off.
-    @Test func aFolderLineSaysWhatItsRuleChanges() throws {
-        let cost = try trailer("Cost"), runtime = try trailer("Runtime"), tokens = try trailer("Tokens")
-        let outside = DaemonAPI.EffectivePolicy(rules: [
-            DaemonAPI.EffectiveRule(rule: cost.rule, value: .bool(false), words: "Off"),
-            DaemonAPI.EffectiveRule(rule: runtime.rule, value: .bool(true), words: "On", decides: you),
-        ])
-        let inFolder = DaemonAPI.EffectivePolicy(folder: "/src/agents", rules: [
-            DaemonAPI.EffectiveRule(rule: cost.rule, value: .bool(true), words: "On", decides: folder),
-            DaemonAPI.EffectiveRule(rule: runtime.rule, value: .bool(true), words: "On", decides: folder),
-            DaemonAPI.EffectiveRule(rule: tokens.rule, value: .bool(false), words: "Off", decides: folder),
-        ])
-        let change = CommitTrailerWords.folderChange(folder: "/src/agents", name: "Agents", inFolder: inFolder, outside: outside)
-        #expect(change == CommitTrailerWords.FolderChange(folder: "/src/agents", name: "Agents", changes: "Cost on, Tokens off"))
-        // A folder whose rule sets only what applies outside it changes nothing.
-        #expect(CommitTrailerWords.folderChange(folder: "/src/x", name: "x", inFolder: outside, outside: outside) == nil)
-        // Attested is no trailer since #6545: a folder that still turns it off changes no commit.
-        let offAttested = DaemonAPI.EffectivePolicy(rules: [DaemonAPI.EffectiveRule(rule: "commitTrailers.Attested", value: .bool(false),
-                                                                                     words: "Off", decides: folder)])
-        #expect(CommitTrailerWords.folderChange(folder: "/src/x", name: "x", inFolder: offAttested, outside: outside) == nil)
-        #expect(CommitTrailerWords.trailers.map(\.key).contains("Attested") == false)
     }
 }

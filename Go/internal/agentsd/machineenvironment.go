@@ -2,15 +2,12 @@ package agentsd
 
 import (
 	"encoding/json"
-	"fmt"
 	"log"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -39,7 +36,10 @@ func (d *Daemon) environmentHere() wire.MachineEnvironment {
 }
 
 func (d *Daemon) setMachineEnvironment(environment wire.MachineEnvironment) {
-	if policylayers.ValidateSessionEnvironments([]wire.MachineEnvironment{environment}) != nil {
+	switch environment {
+	case wire.MachineEnvironmentDevelopment, wire.MachineEnvironmentTest,
+		wire.MachineEnvironmentStaging, wire.MachineEnvironmentProduction:
+	default:
 		environment = "unknown"
 	}
 	before := d.environmentHere()
@@ -55,28 +55,29 @@ func (d *Daemon) setMachineEnvironment(environment wire.MachineEnvironment) {
 	d.stopEnvironmentTurns()
 }
 
-func (d *Daemon) stopEnvironmentTurns() {
-	d.stopMatchingTurns(func(id wire.UUID) string {
-		if agent := d.Store.Agent(id); agent != nil {
-			if err := d.sessionEnvironmentRefusal(folderPath(agent)); err != nil {
-				return "Stopped. " + err.Error()
-			}
-		}
-		return ""
-	})
+// sessionsRunIn says whether sessions run on a machine in environment (#7968, #8086): in
+// development and test only. It was the default of the policy's sessionEnvironments, and
+// stays as a fixed rule with no setting (#10659).
+func sessionsRunIn(environment wire.MachineEnvironment) bool {
+	return environment == wire.MachineEnvironmentDevelopment || environment == wire.MachineEnvironmentTest
 }
 
-func (d *Daemon) sessionEnvironmentRefusal(folder string) error {
-	rule := policylayers.SessionEnvironments(d.policyLayers(d.orgPolicy(), folder))
-	var allowed []wire.MachineEnvironment
-	_ = json.Unmarshal(rule.Value, &allowed)
+// sessionEnvironmentRefusal refuses work on a machine whose environment runs no sessions.
+func (d *Daemon) sessionEnvironmentRefusal() error {
 	environment := d.environmentHere()
-	if slices.Contains(allowed, environment) {
+	if sessionsRunIn(environment) {
 		return nil
 	}
-	words := fmt.Sprintf("Sessions cannot run in %s. The effective policy allows %s.", environment, rule.Words)
-	if rule.Decides != nil {
-		return policyRefusal("policy", string(rule.Rule), words, nil, *rule.Decides)
+	return &Error{Code: wire.FailureNotAllowed, Message: "Sessions cannot run on a machine in " + string(environment) +
+		". They run only on machines in development or test."}
+}
+
+// stopEnvironmentTurns stops the turns that run here when the machine moves to an
+// environment that runs no sessions.
+func (d *Daemon) stopEnvironmentTurns() {
+	err := d.sessionEnvironmentRefusal()
+	if err == nil {
+		return
 	}
-	return policyRefusal("sessionEnvironment", string(rule.Rule), words, nil)
+	d.stopMatchingTurns(func(wire.UUID) string { return "Stopped. " + err.Error() })
 }

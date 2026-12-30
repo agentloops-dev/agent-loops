@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, web]
+devices: [mac]
 description: Connect Forgejo with an access token and add the forgejo connector, so that agents read and comment on pull requests, checks and issues on Codeberg or your own Forgejo or Gitea, a workflow or a wait starts on their events, the Work pages list them, and the connector's own pages show them.
 ---
 
@@ -15,7 +15,7 @@ It has tools to read pull requests, their checks and issues, and a failed job's 
 comment on them, and it has events that start a workflow or a wait. With the Forgejo
 connection, the Work pages list a Forgejo repository's issues and pull requests too (#3753).
 It also has three pages of its own (#3838): **Pull requests**, **Issues** and a pull
-request's page. The Mac window, the Remote on iPhone and iPad, and the web page show the same
+request's page. The Mac window and the Remote on iPhone and iPad show the same
 pages.
 
 ## Before you start
@@ -31,8 +31,7 @@ Forgejo has no sign-in page for Dragon Rider, so you connect it with an access t
 1. On your Forgejo, open **Settings ▸ Applications** and make an access token with
    **Read and write** on **repository** and **issue**, and **Read** on **user** and
    **organization**.
-2. In Dragon Rider, open **Settings ▸ You ▸ Connectors** and choose **Connect… ▸ Forgejo** (on the web
-   page, **Connect Forgejo…** on Connections). Or, on a folder whose remote is on a Forgejo,
+2. In Dragon Rider, open **Settings ▸ You ▸ Connectors** and choose **Connect… ▸ Forgejo**. Or, on a folder whose remote is on a Forgejo,
    choose **Connect Forgejo…** on its Connectors page.
 3. Fill in the **Forgejo address**: leave it empty for Codeberg, or give your own Forgejo's
    or Gitea's, such as `https://git.example.com`. **Make a Token on Forgejo** opens that
@@ -110,10 +109,9 @@ pull requests on Forgejo".
 
 Each list is in sections: **Needs you** (asked to review it, assigned to you, or your own pull
 request with failed checks, a conflict or changes requested), **Yours**, **Team** and
-**Others**. With a control plane, **Team** is its people and bots, by their Forgejo login
-(see [Your Forgejo login](#your-forgejo-login)), and a row shows the name the control plane
-knows them by. With no control plane, **Team** is the repository's collaborators with write
-access or more, and bots. Your own rows say **An agent is on it** when a session on this
+**Others**. **Team** is the repository's collaborators with write access or more, and bots.
+Your Forgejo login (see [Your Forgejo login](#your-forgejo-login)) tells the server which rows
+are yours. Your own rows say **An agent is on it** when a session on this
 machine, in a folder that pushes to the same repository, is labelled with its number (`#7`
 for an issue, `P#8` for a pull request).
 
@@ -151,17 +149,16 @@ open the page again.
 
 ### Your Forgejo login
 
-With a control plane, **Settings ▸ Account** on the Mac (**Settings ▸ Control plane** on the
-web page) keeps your **Forgejo login**, your user name on the connected Forgejo, beside your
-GitHub, GitLab, Linear, Jira, Bitbucket and Azure DevOps logins. The control plane gives the
-logins of all its people to the servers that draw a Team section. A Forgejo login is your user name on the connected
+With a control plane, **Settings ▸ Account** on the Mac keeps your **Forgejo login**, your user name on the connected Forgejo, beside your
+GitHub, GitLab, Linear, Jira, Bitbucket and Azure DevOps logins. The control plane gives your
+login to the servers that draw these lists. A Forgejo login is your user name on the connected
 Forgejo. A machine that has Forgejo connected fills in your
 login from the connection, so you give it only when that machine is not connected.
 
 ### Blockers and features
 
 Forgejo has no sub-issues. An issue's blockers are the issues it **depends on** (Forgejo's
-issue dependencies, *This issue depends on*): Work ▸ Next shows an issue with an open blocker
+issue dependencies, *This issue depends on*): `forge/next` takes an issue with an open blocker
 as not ready (#10151). A `feature:<name>` label is the issue's feature. Forgejo keeps an issue
 with open dependencies from being closed.
 

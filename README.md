@@ -1,9 +1,12 @@
 # Dragon Rider SEP
 
-Dragon Rider SEP is a software engineering platform for agentic delivery: agents take the work from idea to epic, from epic
-to merged pull request, and through deployment and rollback, and a person is not necessary
-for each step. Keep your editor and your coding agent. Dragon Rider runs several agents at
-once, shows which one needs you, and lets you answer them from your phone.
+Dragon Rider SEP lets one person run many coding agents at the same time, on their own
+machines, and follow them from a Mac, an iPhone or an iPad. Agents take the work from an
+issue to a merged pull request, and a person is not necessary for each step. Keep your editor
+and your coding agent. Dragon Rider runs several agents at once, shows which one needs you,
+and lets you answer them from your phone. There are two clients, the Mac app and the Remote
+on iPhone and iPad, and one sign-up page for the hosted service.
+[What Dragon Rider is](https://docs.agentloops.dev/explanation/what-dragon-rider-is/) ·
 [Why Dragon Rider](https://docs.agentloops.dev/explanation/why-agents/)
 
 A Mac app, rebuilt one feature at a time against a written spec.
@@ -22,9 +25,9 @@ by themselves on a schedule or when something happens.
 
 ## Setting it up
 
-The way in is [agentloops.dev](https://agentloops.dev): sign up in a browser with Apple,
-Google or GitHub, and get a control plane of your own, with nothing to install. A person on
-their own is an account with one person. A Mac then joins it as a machine for its local
+The way in is [agentloops.dev](https://agentloops.dev): sign up on its sign-up page with Apple,
+Google or GitHub, and get a control plane of your own, with nothing to install. Each account
+has one person. A Mac then joins it as a machine for its local
 folders: in Dragon Rider, **Settings ▸ Control plane ▸ Connect to Another… ▸ Sign In to
 agentloops.dev**.
 

@@ -48,7 +48,7 @@ func TestTheControlPlaneWritesTheActor(t *testing.T) {
 		must(t, json.Unmarshal(call(t, window, "", "audit/list", wire.AuditQuery{}), &list))
 		return len(list.Entries) == 2
 	}, "two entries")
-	if !list.Admin || list.Days != 30 || list.More {
+	if list.Days != 30 || list.More {
 		t.Fatalf("%+v", list)
 	}
 	setDays, stop := list.Entries[0], list.Entries[1]

@@ -173,21 +173,6 @@ func busLogExpired(key string, cutoff time.Time) bool {
 	return err != nil || !at.After(cutoff)
 }
 
-// deleteBus removes all state scoped to a person's bus, including its log, dedupe ids,
-// and producer leases.
-func deleteBus(ctx context.Context, st store.Store, bus string) error {
-	keys, err := st.List(ctx, busPrefix+bus+"/")
-	if err != nil {
-		return err
-	}
-	for _, key := range keys {
-		if err := st.Delete(ctx, key.Key); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 const (
 	// busLogPage and busLogPageMost are bus/log's page, as the wire says.
 	busLogPage     = 100
@@ -457,7 +442,7 @@ func (s *Service) readEventProject(ctx context.Context, projectID string) (*reco
 
 func (s *Service) canHearProjectEvents(host string, project *records.Project, organisation string) bool {
 	owner := s.ownerOf(host)
-	return owner != "" && !s.suspended(owner) && project != nil && project.Owner == owner &&
+	return owner != "" && project != nil && project.Owner == owner &&
 		project.Events != nil && project.Events.Organisation == organisation
 }
 

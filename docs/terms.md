@@ -1,6 +1,6 @@
 ---
 diataxis: legal
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: The terms for using Dragon Rider, its docs site, the hosted service and its videos.
 ---
 
@@ -8,8 +8,8 @@ description: The terms for using Dragon Rider, its docs site, the hosted service
 
 Last changed: 4 November 2026.
 
-These terms are for the Dragon Rider apps (the Mac app, the Remote on iPhone and
-iPad, and the web page), this docs site, the hosted service, and the videos of Dragon Rider on
+These terms are for the Dragon Rider apps (the Mac app, and the Remote on iPhone and
+iPad), this docs site, the hosted service and its sign-up page, and the videos of Dragon Rider on
 YouTube. If you use them, you agree to these terms.
 
 ## The software

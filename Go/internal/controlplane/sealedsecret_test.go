@@ -41,8 +41,8 @@ func openSealed(t *testing.T, user string, member *controllink.ClientMembership,
 
 // #5114 (specs/5112-view-copy-secrets-accounts/wireframes.md, sections 9 and 10): a
 // person's own client gets its own sealed copy of a secret, to reveal or copy; each call
-// is in the audit with the name and the client, never the value; another person, a client
-// with no copy yet and a machine get nothing.
+// is in the audit with the name and the client, never the value; a client with no copy yet
+// and a machine get nothing.
 func TestAPersonsClientGetsItsOwnCopyOfASecretWithAnAuditEntry(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
@@ -104,12 +104,6 @@ func TestAPersonsClientGetsItsOwnCopyOfASecretWithAnAuditEntry(t *testing.T) {
 	// A client paired after the secret was set has no copy yet.
 	_, later := p.client("Alex's iPad")
 	if e := callError(t, later, "", "user/sealedSecret", wire.UserSealedSecretRequest{Name: "GITHUB_TOKEN", Purpose: wire.UserSealedSecretPurposeReveal}); !strings.Contains(e, "-32108") {
-		t.Fatal(e)
-	}
-
-	// Another person, an admin's secret: there is none of theirs by that name.
-	sam := p.invite(window, "Sam", wire.UserRoleMember)
-	if e := callError(t, sam.window, "", "user/sealedSecret", wire.UserSealedSecretRequest{Name: "GITHUB_TOKEN", Purpose: wire.UserSealedSecretPurposeReveal}); !strings.Contains(e, "-32107") {
 		t.Fatal(e)
 	}
 

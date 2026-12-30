@@ -7,30 +7,13 @@ import Foundation
 /// client trusts and the hello's nonce, never taken from the control plane, so a token made
 /// for one control plane is no good at another (R2, FR-011).
 public enum ControlSignIn {
-    /// Signs in with a provider, given the providers turned on, the nonce to sign in with, and
-    /// what it may ask on the connection: a built-in provider's token (an ID token, or a GitHub
-    /// user token), or an org provider's ticket (#1002).
-    public typealias Provider = @Sendable (_ providers: DaemonAPI.SignInProviders, _ nonce: String, _ ask: Asking) async throws
-        -> Answer
+    /// Signs in with a provider, given the providers turned on and the nonce to sign in with:
+    /// the provider's token (an ID token, or a GitHub user token).
+    public typealias Provider = @Sendable (_ providers: DaemonAPI.SignInProviders, _ nonce: String) async throws -> Answer
 
-    /// What a sign-in gives: a built-in provider's token, or the ticket an org provider's
-    /// flow came back with (#1002, D3).
+    /// What a sign-in gives: the provider and its token.
     public enum Answer: Sendable, Equatable {
         case token(provider: String, token: String)
-        case ticket(String)
-    }
-
-    /// What a sign-in screen asks on the connection that will pair (#1002): an org
-    /// provider's flow to open in a browser, and the provider of a typed email.
-    public struct Asking: Sendable {
-        public let orgStart: @Sendable (_ provider: String, _ loginHint: String?) async throws -> URL
-        public let discover: @Sendable (_ email: String) async throws -> DaemonAPI.SignInDiscovered
-
-        public init(orgStart: @escaping @Sendable (String, String?) async throws -> URL,
-                    discover: @escaping @Sendable (String) async throws -> DaemonAPI.SignInDiscovered) {
-            self.orgStart = orgStart
-            self.discover = discover
-        }
     }
 
     public struct Failure: Error, Sendable, CustomStringConvertible, Equatable {
@@ -82,20 +65,8 @@ public enum ControlSignIn {
         let line = Line(session.reader)
         let providers = try await line.call(DaemonAPI.Method.signInProviders, .object([:]), within: 15, waiting: nil)
             .decode(DaemonAPI.SignInProviders.self)
-        let asking = Asking(orgStart: { provider, hint in
-            let start = DaemonAPI.SignInOrgStart(provider: provider, purpose: .pair, returnTo: .app, loginHint: hint)
-            let started = try await line.call(DaemonAPI.Method.signInOrgStart, try JSONValue.encoding(start), within: 30,
-                                              waiting: nil).decode(DaemonAPI.SignInOrgStarted.self)
-            guard let address = URL(string: started.url), ["https", "http"].contains(address.scheme?.lowercased()) else {
-                throw Failure("the control plane gave no address to sign in at")
-            }
-            return address
-        }, discover: { email in
-            try await line.call(DaemonAPI.Method.signInDiscover, try JSONValue.encoding(DaemonAPI.SignInDiscover(email: email)),
-                                within: 15, waiting: nil).decode(DaemonAPI.SignInDiscovered.self)
-        })
         let paired: UUID?
-        switch try await signIn(providers, nonce(controlKey: session.controlKey, challenge: session.helloNonce), asking) {
+        switch try await signIn(providers, nonce(controlKey: session.controlKey, challenge: session.helloNonce)) {
         case .token(let provider, let token):
             let request = DaemonAPI.SignInPair(provider: provider, token: token, name: name, kind: kind)
             let code = approvalCode(clientPublicKey: try ControlAgreement.publicKey(privateKey: privateKey),
@@ -107,10 +78,6 @@ public enum ControlSignIn {
             // Long enough for another client to approve a GitHub sign-in (10 minutes there).
             paired = try await line.call(DaemonAPI.Method.signInPair, try JSONValue.encoding(request), within: 11 * 60,
                                          waiting: shown).decode(DaemonAPI.Admitted.self).client
-        case .ticket(let ticket):
-            let request = DaemonAPI.SignInTicket(ticket: ticket, name: name, kind: kind)
-            paired = try await line.call(DaemonAPI.Method.signInTicket, try JSONValue.encoding(request), within: 30,
-                                         waiting: nil).decode(DaemonAPI.SignInTicketResult.self).client
         }
         guard paired == id else { throw Failure("the control plane paired another client") }
         return ControlMembership(client: id, controlKey: session.controlKey, addresses: [], name: session.name,

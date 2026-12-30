@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: Make anything that can start and stop a machine a machine provider - a preset, or your own commands.
 ---
 
@@ -132,18 +132,15 @@ provider looks for it beside its `agentsd`, then where `AGENTS_WORKSPACE_COMMAND
 on its `PATH`. Its configuration is described in full in
 [Machine providers](../reference/machine-providers.md#the-command-provider).
 
-## On the iPhone, the iPad and the web page
+## On the iPhone and the iPad
 
-The Remote and the web page add, edit and remove the API presets: DigitalOcean Droplets,
+The Remote adds, edits and removes the API presets: DigitalOcean Droplets,
 GitHub Codespaces, Coder machines, Google Compute Engine VMs and AWS EC2 instances.
 
-- **iPhone and iPad:** open **Settings**, tap **Machine providers**, then tap
-  **Add Provider…**.
-- **Web page:** open **Settings**, go to **Machine providers**, then click **Add
-  Provider…**.
+Open **Settings**, tap **Machine providers**, then tap **Add Provider…**.
 
 Each one asks for the same fields and the same token as the Mac. The token goes to the
-machine that carries the provider, and the page never shows it again. **List Again**, **Edit…** and
+machine that carries the provider, and the Remote never shows it again. **List Again**, **Edit…** and
 **Remove…** are on each provider. A provider's machines are under **Machines** in the sidebar:
 **Start** and **Stop** are in a machine's menu, and **Stop when idle** and **Unlink** on its page.
 

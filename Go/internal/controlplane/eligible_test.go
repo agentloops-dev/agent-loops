@@ -38,9 +38,6 @@ func TestEligibleReasons(t *testing.T) {
 		{"a Mac", func(f *eligibleFacts) { f.record.Platform = "macOS 27.0" },
 			[]wire.ControlIneligibility{wire.ControlIneligibilityMacSleeps}},
 		{"a Mac the person says yes to", func(f *eligibleFacts) { f.record.Platform, f.allowSleep = "macOS 27.0", true }, nil},
-		{"a Mac outside single-user, with a yes", func(f *eligibleFacts) {
-			f.record.Platform, f.allowSleep, f.singleUser, f.record.Roles = "macOS 27.0", true, false, control
-		}, []wire.ControlIneligibility{wire.ControlIneligibilityMacSleeps}},
 		{"stops when idle", func(f *eligibleFacts) { f.idleMinutes = 30 },
 			[]wire.ControlIneligibility{wire.ControlIneligibilityStopsWhenIdle}},
 		{"says no usage", func(f *eligibleFacts) { f.usage = nil },
@@ -58,15 +55,13 @@ func TestEligibleReasons(t *testing.T) {
 			[]wire.ControlIneligibility{wire.ControlIneligibilityBelowFloor}},
 		{"full, as it last pushed", func(f *eligibleFacts) { f.usage.Machine.Capacity, f.level = nil, wire.CapacityLevelFull },
 			[]wire.ControlIneligibility{wire.ControlIneligibilityBelowFloor}},
-		{"both roles in a team", func(f *eligibleFacts) { f.singleUser = false },
-			[]wire.ControlIneligibility{wire.ControlIneligibilityBothRoles}},
-		{"control only in a team", func(f *eligibleFacts) { f.singleUser, f.record.Roles = false, control }, nil},
+		{"control only", func(f *eligibleFacts) { f.record.Roles = control }, nil},
 		{"an older version", func(f *eligibleFacts) { f.record.Version = "0.39.0" },
 			[]wire.ControlIneligibility{wire.ControlIneligibilityOlderVersion}},
-		{"several, in order", func(f *eligibleFacts) { f.idleMinutes, f.singleUser, f.record.Version = 30, false, "0.39.0" },
-			[]wire.ControlIneligibility{wire.ControlIneligibilityStopsWhenIdle, wire.ControlIneligibilityBothRoles, wire.ControlIneligibilityOlderVersion}},
+		{"several, in order", func(f *eligibleFacts) { f.idleMinutes, f.record.Version = 30, "0.39.0" },
+			[]wire.ControlIneligibility{wire.ControlIneligibilityStopsWhenIdle, wire.ControlIneligibilityOlderVersion}},
 	} {
-		f := eligibleFacts{record: records.MachineRecord{ID: "h", Platform: "Linux", Version: "0.41.0"}, singleUser: true,
+		f := eligibleFacts{record: records.MachineRecord{ID: "h", Platform: "Linux", Version: "0.41.0"},
 			usage: goodUsage(), planeVersion: "0.41.0"}
 		c.change(&f)
 		reasons := eligibleReasons(&f)
@@ -100,7 +95,7 @@ func TestReleaseVersion(t *testing.T) {
 			t.Errorf("releaseVersion(%q) = %q, want %q", v, got, want)
 		}
 	}
-	f := eligibleFacts{record: records.MachineRecord{ID: "h", Platform: "Linux", Version: "0.19.1-dev.801+g58c77f9db"}, singleUser: true,
+	f := eligibleFacts{record: records.MachineRecord{ID: "h", Platform: "Linux", Version: "0.19.1-dev.801+g58c77f9db"},
 		usage: goodUsage(), planeVersion: "0.20.0-dev.3+gabc"}
 	reasons := eligibleReasons(&f)
 	if len(reasons) != 1 || reasons[0].Text != "It runs version 0.19.1, older than this control plane (0.20.0). Update it first." {
@@ -145,14 +140,6 @@ func TestControlEligible(t *testing.T) {
 	}
 	if e := callError(t, window, "", "control/eligible", map[string]any{"machine": p.s.controlMachineID()}); !strings.Contains(e, "already runs") {
 		t.Fatal(e)
-	}
-	sam := p.invite(window, "Sam", wire.UserRoleMember)
-	if e := callError(t, sam.window, "", "control/eligible", map[string]any{"machine": box.member.Host}); !strings.Contains(e, "Only an admin") {
-		t.Fatal(e)
-	}
-	// With Sam it is a team, and this machine runs agents.
-	if got = ask(box.member.Host); len(got.Reasons) != 2 || got.Reasons[1].Reason != wire.ControlIneligibilityBothRoles {
-		t.Fatalf("%+v", got)
 	}
 	box.stop()
 	p.waitFor(func() bool { s, ok := p.s.Router().State(box.member.Host); return ok && !s.online() }, "the host offline")

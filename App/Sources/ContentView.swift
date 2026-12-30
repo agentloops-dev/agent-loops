@@ -26,16 +26,11 @@ struct ContentView: View {
         }
         // The control plane moving to another machine, or just moved, for an admin (#6614).
         ControlMoveStrip()
-        // The organisation stopped all agent work, or this Mac follows no policy it can trust (#998).
-        OrgPolicyStrip(state: model.policyState)
         Group {
             if model.needsFirstRun {
                 // No control plane yet: the first open sets one up on this Mac and pairs
                 // the window, with no sidebar or toolbar until it has (#4226).
                 FirstOpenView()
-            } else if model.signIn.suspended {
-                // The organisation turned this person's access off: only that (#1002, FR-029).
-                SuspendedPage(device: "Mac")
             } else {
                 // One sidebar for every project (#10019, epic #10005).
                 AllProjectsWindow(requests: requests)

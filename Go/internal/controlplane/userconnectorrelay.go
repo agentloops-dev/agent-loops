@@ -106,7 +106,7 @@ func (s *Service) hostMemberLock(ctx context.Context, host string, request *wire
 	if request.Person == "" || request.Person == project.Owner {
 		return none, fail(invalidParams, "Name a project member other than the owner.")
 	}
-	if person := s.records.Person(request.Person); person == nil || person.IsRemoved() || s.suspended(request.Person) {
+	if person := s.records.Person(request.Person); person == nil || person.IsRemoved() {
 		return none, fail(invalidParams, "That person is not a member.")
 	}
 	chain, err := s.locks.Get(ctx, request.Person)
@@ -120,7 +120,7 @@ func (s *Service) hostMemberLock(ctx context.Context, host string, request *wire
 // grants names it.
 func (s *Service) namedMember(host string, project *records.Project) bool {
 	person := s.ownerOf(host)
-	if person == "" || person == project.Owner || s.suspended(person) {
+	if person == "" || person == project.Owner {
 		return false
 	}
 	return slices.ContainsFunc(project.Events.UserGrants, func(g wire.UserConnectorGrant) bool { return grantNamesMachine(&g, host, person) })
@@ -259,7 +259,7 @@ func (s *Service) canCallProjectConnectors(host string, project *records.Project
 		return true
 	}
 	person := s.ownerOf(host)
-	if person == "" || s.suspended(person) || project.Events == nil || project.Events.Organisation != call.Scope.OrganisationId {
+	if person == "" || project.Events == nil || project.Events.Organisation != call.Scope.OrganisationId {
 		return false
 	}
 	return slices.ContainsFunc(project.Events.UserGrants, func(g wire.UserConnectorGrant) bool {

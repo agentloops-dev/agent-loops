@@ -52,8 +52,8 @@ work than this agent's. An agent in its own worktree has no such note; see
 
 When the agent works in a git folder, a **Changed N files** card comes at the end of each
 turn that changed files. It lists the files that turn added, changed or deleted: also the
-ones a command changed, not only the agent's edits. It is the same on the Mac, on iPhone
-and iPad, and on the web page.
+ones a command changed, not only the agent's edits. It is the same on the Mac and on iPhone
+and iPad.
 
 1. On the card, click **Undo These Changes**. The files go back as they were before that
    turn: a file the turn made is removed, and a file it deleted comes back.

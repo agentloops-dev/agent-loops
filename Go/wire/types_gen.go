@@ -94,9 +94,6 @@ type AccountProfile struct {
 
 	// The runtime's default account for new sessions (Reaches the Model By, #999). When no account says so, the runtime's own sign-in is the default.
 	IsDefault *bool `json:"isDefault,omitzero"`
-
-	// The organisation's policy refuses this account (#999, runtimes.<id>.reach).
-	SetBy *PolicySetBy `json:"setBy,omitzero"`
 }
 
 // How an account reaches the model (#840): a sign-in kept in a folder of its own.
@@ -586,6 +583,37 @@ type AgentSecretOffer struct {
 
 	// By client recipient (c:<CLIENT UUID>).
 	Sealed map[string]SealedEnvelope `json:"sealed"`
+}
+
+// The person's or a folder's settings for agents (#10659), kept plainly: yours in agent-settings.json on this machine, a folder's in its .agents/folder.json. A folder's value comes before yours, and yours before the default. Every field is optional: absent leaves the next one.
+type AgentSettings struct {
+	CommitTrailers CommitTrailers `json:"commitTrailers,omitzero"`
+
+	// The level of each connector's tools, by the connector's name (#4099). A tool nothing names is ask when it writes and allow when it only reads.
+	ConnectorTools map[string]ConnectorToolRule `json:"connectorTools,omitzero"`
+
+	NoticeLimits *NoticeLimitSettings `json:"noticeLimits,omitzero"`
+
+	Helpers *HelperSettings `json:"helpers,omitzero"`
+}
+
+// agentSettings/changed (#10659): your settings changed, or, with folder, that folder's.
+type AgentSettingsChanged struct {
+	Folder *string `json:"folder,omitzero"`
+}
+
+// agentSettings/get (#10659): yours, and a folder's when folder is given.
+type AgentSettingsRequest struct {
+	Folder *URL `json:"folder,omitzero"`
+}
+
+// agentSettings/get's result (#10659): your settings, and the folder's as last approved, with a waiting change of its .agents/folder.json when one is pending.
+type AgentSettingsState struct {
+	Yours AgentSettings `json:"yours"`
+
+	Folder *AgentSettings `json:"folder,omitzero"`
+
+	Pending *GuardedChange `json:"pending,omitzero"`
 }
 
 // A state this build does not know reads as `stopped` (Agent's init(from:)), with endedReason `unrecognised`.
@@ -1532,12 +1560,6 @@ type AuditActor struct {
 	ClientName *string `json:"clientName,omitzero"`
 
 	Event *AuditCause `json:"event,omitzero"`
-
-	// A SCIM write: the user is scim:<provider> (#1002).
-	Scim *AuditSCIM `json:"scim,omitzero"`
-
-	// A suspension by a refused refresh: the user is the suspended person (#1002).
-	Refresh *AuditRefresh `json:"refresh,omitzero"`
 }
 
 // The event that started a bot's action (#996).
@@ -1583,12 +1605,9 @@ type AuditList struct {
 	Days int64 `json:"days"`
 
 	More bool `json:"more"`
-
-	// Whether the caller sees every person's entries.
-	Admin bool `json:"admin"`
 }
 
-// audit/list and audit/export (#996): a time range and, for an admin, one person. A member sees only their own entries, whatever `user` says.
+// audit/list and audit/export (#996): a time range and, if wanted, one person's entries.
 type AuditQuery struct {
 	Since *Date `json:"since,omitzero"`
 
@@ -1598,58 +1617,6 @@ type AuditQuery struct {
 
 	// At most this many, newest first; 200 when absent, never more than 1,000.
 	Limit *int64 `json:"limit,omitzero"`
-}
-
-// A suspension by a refused refresh (#1002, Q1 A): the provider that refused.
-type AuditRefresh struct {
-	Provider string `json:"provider"`
-}
-
-// A SCIM write's actor (#1002, D16): the provider and the id of the token it used, never its value.
-type AuditSCIM struct {
-	Provider string `json:"provider"`
-
-	Token string `json:"token"`
-}
-
-// One audit sink (#1001). `address` is tcp://host:port or tls://host:port for syslog, an https:// URL for HTTP. `token`, for HTTP, is sent as a bearer token; it is only ever sent to the control plane, which answers `hasToken` instead.
-type AuditSink struct {
-	Kind AuditSinkKind `json:"kind"`
-
-	Address string `json:"address"`
-
-	Token *string `json:"token,omitzero"`
-
-	HasToken *bool `json:"hasToken,omitzero"`
-}
-
-// Where an audit sink sends (#1001): syslog (RFC 5424 over TCP or TLS) or HTTP (a POST of JSON lines).
-type AuditSinkKind string
-
-const AuditSinkKindSyslog AuditSinkKind = "syslog"
-const AuditSinkKindHttp AuditSinkKind = "http"
-
-// A sink and how this copy of the control plane is sending to it (#1001): entries waiting (at most 10,000), dropped since it started because the queue was full, the last sent, and the last failure.
-type AuditSinkStatus struct {
-	Sink AuditSink `json:"sink"`
-
-	Queued int64 `json:"queued"`
-
-	Dropped int64 `json:"dropped"`
-
-	SentAt *Date `json:"sentAt,omitzero"`
-
-	LastError *string `json:"lastError,omitzero"`
-}
-
-// audit/sinks and audit/setSinks (#1001): the sinks, at most 4. In audit/setSinks, a sink with no `token` keeps the token it had at the same address.
-type AuditSinks struct {
-	Sinks []AuditSink `json:"sinks"`
-}
-
-// What audit/sinks and audit/setSinks answer (#1001): each sink and how it is sending.
-type AuditSinksState struct {
-	Sinks []AuditSinkStatus `json:"sinks"`
 }
 
 type AuthStatus struct {
@@ -1870,8 +1837,6 @@ type AutoSettings struct {
 
 	// Revision of the Auto part saved by the control plane.
 	SelectionRevision *int64 `json:"selectionRevision,omitzero"`
-
-	SetBy *PolicySetBy `json:"setBy,omitzero"`
 }
 
 // Why Auto did not use a runtime, in short: out, not signed in, not installed, excluded, no Runtime sandbox.
@@ -2122,36 +2087,6 @@ type BlockWakeOn string
 
 const BlockWakeOnAny BlockWakeOn = "any"
 const BlockWakeOnAll BlockWakeOn = "all"
-
-// bots/setCaps (#1761): the bot's caps, and optionally its group.
-type BotCaps struct {
-	User string `json:"user"`
-
-	Caps SpendCaps `json:"caps"`
-
-	Group *string `json:"group,omitzero"`
-}
-
-// bots/make's answer: the bot's user id.
-type BotMade struct {
-	User string `json:"user"`
-}
-
-// bots/make (#1761, FR-030): a bot, in a group, with caps. It has no clients and no sign-in; admins approve its machines.
-type BotMake struct {
-	Name string `json:"name"`
-
-	Group string `json:"group"`
-
-	Caps *SpendCaps `json:"caps,omitzero"`
-}
-
-// bots/stopRun (#1761, FR-031): an admin stops an agent on a bot's machine, the one way a client acts there.
-type BotStopRun struct {
-	Host MachineRef `json:"host"`
-
-	Agent UUID `json:"agent"`
-}
 
 // agents/branchFrom (#1658): a new session that goes on from just before the person's prompt `entryID` in `agentID`.
 type BranchFromRequest struct {
@@ -2789,21 +2724,6 @@ type CancelWaitRequest struct {
 	AgentID UUID `json:"agentID"`
 }
 
-// control/capReached (#1761, FR-033): to admins, a bot stopped starting work at its own or its group's cap.
-type CapReached struct {
-	User string `json:"user"`
-
-	Name string `json:"name"`
-
-	Group *string `json:"group,omitzero"`
-
-	SpentUSD float64 `json:"spentUSD"`
-
-	CapUSD float64 `json:"capUSD"`
-
-	Until Date `json:"until"`
-}
-
 // A machine's capacity (#4578): ok; near (load per core above 1.5, or memory pressure warn); or full (load per core above 2.5, memory pressure critical, or swap more than half used). It rises at once, and falls only after two looks under its line.
 type CapacityLevel string
 
@@ -2838,52 +2758,6 @@ type CapacityState struct {
 
 	// Every reason the machine is near or at capacity now (#8191), the one in reason first; a machine's row names them all. Absent at ok, and from a daemon before #8191 (read reason then).
 	Reasons []CapacityReason `json:"reasons,omitzero"`
-}
-
-// An approval of an MCP server or skill (#2019, M5): for a group, or for one person.
-type CatalogApproval struct {
-	Kind CatalogKind `json:"kind"`
-
-	Name string `json:"name"`
-
-	Source *string `json:"source,omitzero"`
-
-	Group *string `json:"group,omitzero"`
-
-	GroupName *string `json:"groupName,omitzero"`
-
-	User *string `json:"user,omitzero"`
-
-	UserName *string `json:"userName,omitzero"`
-
-	By string `json:"by"`
-
-	At Date `json:"at"`
-}
-
-// governance/approvals (#2019, M5), an admin's: every approval, by item.
-type CatalogApprovalList struct {
-	Approvals []CatalogApproval `json:"approvals"`
-}
-
-// governance/request (#2019, M5): a person asks for an MCP server or skill, with why.
-type CatalogAsk struct {
-	Kind CatalogKind `json:"kind"`
-
-	Name string `json:"name"`
-
-	Source *string `json:"source,omitzero"`
-
-	Why *string `json:"why,omitzero"`
-}
-
-// governance/decide (#2019, M5), an admin's: approve or refuse a request. Approved with a group, the approval holds for each of its members; with none, for the person who asked.
-type CatalogDecide struct {
-	Request string `json:"request"`
-
-	Approve bool `json:"approve"`
-
-	Group *string `json:"group,omitzero"`
 }
 
 type CatalogError struct {
@@ -2942,30 +2816,10 @@ type CatalogErrorFailed struct {
 	Value string `json:"_0"`
 }
 
-// One MCP server or skill a machine has from a catalogue (#2019, M5): its name, the registry name or catalogue it came from, and its version (a server's version, a skill's commit).
-type CatalogItem struct {
-	Kind CatalogKind `json:"kind"`
-
-	Name string `json:"name"`
-
-	Source *string `json:"source,omitzero"`
-
-	Version *string `json:"version,omitzero"`
-
-	ByHand *bool `json:"byHand,omitzero"`
-}
-
 type CatalogKind string
 
 const CatalogKindSkills CatalogKind = "skills"
 const CatalogKindMCP CatalogKind = "mcp"
-
-// A person in the catalogue's rows: their id and name.
-type CatalogPerson struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-}
 
 type CatalogPreviewAnswer struct {
 	Preview *SkillPreview `json:"preview,omitzero"`
@@ -2981,46 +2835,6 @@ type CatalogPreviewRequest struct {
 
 	Destination SkillDestination `json:"destination"`
 }
-
-// A request for an MCP server or skill (#2019, M5). Approved for a group, it is approved at once for every member who asks again.
-type CatalogRequest struct {
-	ID string `json:"id"`
-
-	Kind CatalogKind `json:"kind"`
-
-	Name string `json:"name"`
-
-	Source *string `json:"source,omitzero"`
-
-	Why *string `json:"why,omitzero"`
-
-	User string `json:"user"`
-
-	UserName string `json:"userName"`
-
-	At Date `json:"at"`
-
-	State CatalogRequestState `json:"state"`
-
-	Group *string `json:"group,omitzero"`
-
-	GroupName *string `json:"groupName,omitzero"`
-
-	DecidedBy *string `json:"decidedBy,omitzero"`
-
-	DecidedAt *Date `json:"decidedAt,omitzero"`
-}
-
-// governance/requests (#2019, M5): every request waiting to an admin, and to anyone their own of the last 30 days, oldest first.
-type CatalogRequestList struct {
-	Requests []CatalogRequest `json:"requests"`
-}
-
-type CatalogRequestState string
-
-const CatalogRequestStateWaiting CatalogRequestState = "waiting"
-const CatalogRequestStateApproved CatalogRequestState = "approved"
-const CatalogRequestStateRefused CatalogRequestState = "refused"
 
 type CatalogResult struct {
 	ID string `json:"id"`
@@ -3042,17 +2856,6 @@ type CatalogResult struct {
 	SkillPath *string `json:"skillPath,omitzero"`
 }
 
-// governance/revoke (#2019, M5), an admin's: take back one approval, for a group or for a person.
-type CatalogRevoke struct {
-	Kind CatalogKind `json:"kind"`
-
-	Name string `json:"name"`
-
-	Group *string `json:"group,omitzero"`
-
-	User *string `json:"user,omitzero"`
-}
-
 type CatalogSearchAnswer struct {
 	Results []CatalogResult `json:"results"`
 
@@ -3070,29 +2873,6 @@ type CatalogSearchRequest struct {
 	Marketplace *string `json:"marketplace,omitzero"`
 
 	Destination *SkillDestination `json:"destination,omitzero"`
-}
-
-// governance/usage (#2019, M5), an admin's: who uses each MCP server and skill, at each version, from what each machine last reported.
-type CatalogUsage struct {
-	Rows []CatalogUseRow `json:"rows"`
-
-	// How many machines have reported.
-	Machines int64 `json:"machines"`
-}
-
-// One item at one version in governance/usage: on how many machines, and whose (at most 50 people named).
-type CatalogUseRow struct {
-	Kind CatalogKind `json:"kind"`
-
-	Name string `json:"name"`
-
-	Source *string `json:"source,omitzero"`
-
-	Version string `json:"version"`
-
-	Machines int64 `json:"machines"`
-
-	People []CatalogPerson `json:"people"`
 }
 
 type CatchUpLeases struct {
@@ -3278,14 +3058,12 @@ type ChannelLinkChecked struct {
 	Refused *string `json:"refused,omitzero"`
 }
 
-// links/approve, links/deny (#1762). An admin approving a request that names nobody names the person in for, and the request goes to them.
+// links/approve, links/deny (#1762). Approving a request that names nobody links the identity to the approver, the control plane's one person (#10657).
 type ChannelLinkDecide struct {
 	Request string `json:"request"`
-
-	For *string `json:"for,omitzero"`
 }
 
-// control/linkDecided (#1762): a request ended (approved, denied, expired) or went to another person (sent), so every card for it goes.
+// control/linkDecided (#1762): a request ended (approved, denied, expired), so every card for it goes.
 type ChannelLinkDecided struct {
 	Request string `json:"request"`
 
@@ -3299,7 +3077,7 @@ type ChannelLinkRemove struct {
 	Identity string `json:"identity"`
 }
 
-// links/requests, control/linkRequested (#1762): a channel identity waiting to be linked. for is the person asked; with none, the admins send it on to a person.
+// links/requests, control/linkRequested (#1762): a channel identity waiting to be linked. for is the person asked; with none, the one person decides it.
 type ChannelLinkRequest struct {
 	Request string `json:"request"`
 
@@ -3500,9 +3278,6 @@ type ClientPermissionSettings struct {
 	Grok ClientPermissionMode `json:"grok"`
 
 	Opencode ClientPermissionMode `json:"opencode"`
-
-	// Set when the organisation's mode ceiling is below approving every request: Always Approve is refused, and no agent's requests are answered for the person.
-	SetBy *PolicySetBy `json:"setBy,omitzero"`
 }
 
 // A paired screen, as clients/list says it (ClientRecord).
@@ -3535,32 +3310,6 @@ type ClientRecord struct {
 // clients/forget.
 type ClientRequest struct {
 	Client UUID `json:"client"`
-}
-
-// One client store as the client measured it (#7204): sizes and counts only, never what is stored. id is a client store of the catalogue. A measure that is not known is absent; why says why it could not be measured.
-type ClientStoreSize struct {
-	// A client store's id, such as client.work-cache.
-	ID string `json:"id"`
-
-	// The whole store's bytes.
-	Bytes *int64 `json:"bytes,omitzero"`
-
-	// The whole store's records.
-	Records *int64 `json:"records,omitzero"`
-
-	// The bytes of its largest part, of a store whose limits are for each part.
-	LargestBytes *int64 `json:"largestBytes,omitzero"`
-
-	// The records of its largest part, of a store whose limits are for each part.
-	LargestRecords *int64 `json:"largestRecords,omitzero"`
-
-	// Why it could not be measured, in words for a person; at most 200 characters.
-	Why *string `json:"why,omitzero"`
-}
-
-// reports/sendStoreSizes (#7204): a client's measurement of its own stores, at most 100. Each replaces the caller's last measurement of the same store; the control plane stamps the time.
-type ClientStoreSizes struct {
-	Stores []ClientStoreSize `json:"stores"`
 }
 
 type CloneNotification struct {
@@ -3814,13 +3563,28 @@ type CoderWorkspace struct {
 	UpdatedAt *Date `json:"updatedAt,omitzero"`
 }
 
+// A key of commitTrailers (#6365, #10659), in the order of a commit's block. scripts/automerge.sh reads this list.
+type CommitTrailerKey string
+
+const CommitTrailerKeyManagedBy CommitTrailerKey = "Managed-by"
+const CommitTrailerKeyRuntime CommitTrailerKey = "Runtime"
+const CommitTrailerKeyModel CommitTrailerKey = "Model"
+const CommitTrailerKeyCost CommitTrailerKey = "Cost"
+const CommitTrailerKeyTokens CommitTrailerKey = "Tokens"
+const CommitTrailerKeyDuration CommitTrailerKey = "Duration"
+const CommitTrailerKeySession CommitTrailerKey = "Session"
+const CommitTrailerKeyFixes CommitTrailerKey = "Fixes"
+const CommitTrailerKeyEpic CommitTrailerKey = "Epic"
+const CommitTrailerKeyRequestedBy CommitTrailerKey = "Requested-by"
+const CommitTrailerKeyApprovedBy CommitTrailerKey = "Approved-by"
+
 // One trailer's value in commitTrailers (#6365).
 type CommitTrailerValue string
 
 const CommitTrailerValueOn CommitTrailerValue = "on"
 const CommitTrailerValueOff CommitTrailerValue = "off"
 
-// The trailers of an agent's commits, each on or off, by the trailer's key (#6365, #7174): Managed-by, Runtime, Model, Cost, Tokens, Duration, Session, Fixes, Epic, Requested-by, Approved-by. Fixes also writes Refs. Co-authored-by is not a key: it is the runtime's own line, and the app never adds, changes or removes it. A key the machine does not know (also the old Made-by and Co-authored-by) is kept and has no effect; a key no layer sets has its default (every key on, Cost off). Record trailers (Managed-by, Runtime, Model, Session, Fixes, Epic, Requested-by, Approved-by): on is tighter. Spend trailers (Cost, Tokens, Duration): off is tighter. Its rules in policy/effective are commitTrailers.<key>.
+// The trailers of an agent's commits, each on or off, by the trailer's key (#6365, #7174, #10659): the keys of CommitTrailerKey. Fixes also writes Refs. Co-authored-by is not a key: it is the runtime's own line, and the app never adds, changes or removes it. A key the machine does not know (also the old Made-by and Co-authored-by) is kept and has no effect. The folder's value comes before yours, and yours before the default (every key on, Cost off).
 type CommitTrailers map[string]CommitTrailerValue
 
 type ConfigChoice struct {
@@ -3829,9 +3593,6 @@ type ConfigChoice struct {
 	Name string `json:"name"`
 
 	Description *string `json:"description,omitzero"`
-
-	// Set when the organisation's policy refuses this choice (#998, FR-010): a mode above the ceiling, or a model it does not allow.
-	SetBy *PolicySetBy `json:"setBy,omitzero"`
 }
 
 type ConfigChoiceGroup struct {
@@ -4386,6 +4147,15 @@ const ConnectorToolLevelAllow ConnectorToolLevel = "allow"
 const ConnectorToolLevelAsk ConnectorToolLevel = "ask"
 const ConnectorToolLevelOff ConnectorToolLevel = "off"
 
+// The levels for one connector's tools (#4099). A tool's own level comes before the writes switch.
+type ConnectorToolRule struct {
+	// The level of every tool that writes and that tools does not name.
+	Writes *ConnectorToolLevel `json:"writes,omitzero"`
+
+	// A level for each tool, by its name.
+	Tools map[string]ConnectorToolLevel `json:"tools,omitzero"`
+}
+
 type ConnectorWorkflow struct {
 	ID string `json:"id"`
 
@@ -4619,13 +4389,6 @@ type ControlCodeShown struct {
 
 	// The pending setup that owns this install command, when the client asked for one.
 	SetupId *string `json:"setupId,omitzero"`
-}
-
-// control/cutOff (#1002, D13): to every client of a suspended person, just before the control plane closes their sockets with 4403 suspended.
-type ControlCutOff struct {
-	Why string `json:"why"`
-
-	Provider *string `json:"provider,omitzero"`
 }
 
 // control/eligible's answer (#6611): ok when there are no reasons.
@@ -4872,15 +4635,13 @@ type ControlNewKey struct {
 	Proof string `json:"proof"`
 }
 
-// control/notice (#1002, #6590): something an admin should know, with no click: lastAdminKept, groupSharesOrphaned, removeRequested, control.busy or control.ok; words to show, and whom it is about.
+// control/notice (#1002, #6590): something an admin should know, with no click: control.busy or control.ok; words to show, and whom it is about.
 type ControlNotice struct {
 	Kind string `json:"kind"`
 
 	Words string `json:"words"`
 
 	User *string `json:"user,omitzero"`
-
-	Group *string `json:"group,omitzero"`
 }
 
 // The control plane's proof back: {"ok":…} (ControlAuth.OK).
@@ -4896,15 +4657,16 @@ type ControlOK struct {
 	NewKey *ControlNewKey `json:"newKey,omitzero"`
 }
 
-// Who a client belongs to (#994): its person, their role, and whether they are the local owner.
+// Who a client belongs to (#994): the control plane's one person (#10657), and whether they are the local owner.
 type ControlPerson struct {
 	ID string `json:"id"`
 
 	Name string `json:"name"`
 
-	Role UserRole `json:"role"`
-
 	LocalOwner *bool `json:"localOwner,omitzero"`
+
+	// How this person signs in (#995): control/status lists them for Settings ▸ Sign-in (#10657).
+	SignIns []SignIn `json:"signIns,omitzero"`
 }
 
 // The `agents` key of a push the control plane sends through APNs (#1460), beside an `aps` that says only that an agent needs the person: a ControlPushItem, sealed.
@@ -5487,35 +5249,6 @@ const DocsSourceStateRead DocsSourceState = "read"
 const DocsSourceStateNotMapped DocsSourceState = "notMapped"
 const DocsSourceStateFailed DocsSourceState = "failed"
 
-// A claimed email domain (#1002, D8, FR-010): proved by the TXT record `txtValue` at `txtName`, for one org provider. The control plane keeps it at v1/signin/domains/<domain>.json and checks it each day; 7 days of failures take it back to notProved. `sendHere` sends an email at the domain to the provider (signIn/discover); `require` refuses a built-in sign-in at the domain to join, pair or renew (D9).
-type DomainClaim struct {
-	Domain string `json:"domain"`
-
-	Provider string `json:"provider"`
-
-	State DomainClaimState `json:"state"`
-
-	TxtName string `json:"txtName"`
-
-	TxtValue string `json:"txtValue"`
-
-	LastGood *Date `json:"lastGood,omitzero"`
-
-	FailingSince *Date `json:"failingSince,omitzero"`
-
-	SendHere bool `json:"sendHere"`
-
-	Require bool `json:"require"`
-
-	Claimed *OrgRouteStamp `json:"claimed,omitzero"`
-}
-
-// Whether a claimed domain's TXT record was found (#1002).
-type DomainClaimState string
-
-const DomainClaimStateNotProved DomainClaimState = "notProved"
-const DomainClaimStateProved DomainClaimState = "proved"
-
 type DraftOptionsNotification struct {
 	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
 	Project *string `json:"project,omitzero"`
@@ -5568,53 +5301,6 @@ type EditQueuedRequest struct {
 // Whether the prompt was still waiting and now has the new words. False: it was sent, or taken back, first.
 type EditQueuedResult struct {
 	Edited bool `json:"edited"`
-}
-
-// One layer's value of a rule, from the top down (#2957, data-model.md "EffectiveLayerValue"). kept is true when the layer sets a value but a layer above it caps the effect: the value stays, and applies again when the cap goes (FR-006).
-type EffectiveLayerValue struct {
-	Layer PolicyLayerRef `json:"layer"`
-
-	Value JSONValue `json:"value,omitzero"`
-
-	// The value in the clients' words, or "Not set" when the layer does not set this rule.
-	Words string `json:"words"`
-
-	Kept bool `json:"kept"`
-}
-
-// What a folder's agents may do, after every layer (#2957, data-model.md "EffectivePolicy"). Made by policylayers.Resolve; never stored.
-type EffectivePolicy struct {
-	Folder *string `json:"folder,omitzero"`
-
-	Rules []EffectiveRule `json:"rules"`
-
-	Organisation *string `json:"organisation,omitzero"`
-
-	FoldersWithRules []PolicyFolderWithRules `json:"foldersWithRules"`
-
-	// The person's machines that do not say host.policy-layers/1 (Edge Cases, "A machine of an older version").
-	Behind []PolicyBehindMachine `json:"behind"`
-}
-
-// The effective value of one rule, with every layer that sets it (#2957, data-model.md "EffectiveRule").
-type EffectiveRule struct {
-	Rule PolicyRuleName `json:"rule"`
-
-	Value JSONValue `json:"value"`
-
-	Words string `json:"words"`
-
-	// Absent when no layer sets this rule: today's default applies.
-	Decides *PolicyLayerRef `json:"decides,omitzero"`
-
-	// Every layer from the top down, for Where this comes from.
-	Layers []EffectiveLayerValue `json:"layers"`
-
-	// The tightest value of the layers above the one being edited; a menu dims what is looser.
-	Cap JSONValue `json:"cap,omitzero"`
-
-	// For example "Acme: at most Approve for me".
-	CapLine *string `json:"capLine,omitzero"`
 }
 
 type EffectiveSandbox struct {
@@ -5973,13 +5659,12 @@ type EnvVariable struct {
 	Reason *string `json:"reason,omitzero"`
 }
 
-// What a session gets of a variable (#5259): given; refused, a name Agents or the system own, or that a repo's file may not set; secretLooking, given, but its value looks like a secret, so the page shows it in Needs you (revoke it when it is in a repo's file, move it when it is in yours); policyBlocked, the organisation's environment rule does not allow it.
+// What a session gets of a variable (#5259): given; refused, a name Agents or the system own, or that a repo's file may not set; secretLooking, given, but its value looks like a secret, so the page shows it in Needs you (revoke it when it is in a repo's file, move it when it is in yours).
 type EnvVariableState string
 
 const EnvVariableStateGiven EnvVariableState = "given"
 const EnvVariableStateRefused EnvVariableState = "refused"
 const EnvVariableStateSecretLooking EnvVariableState = "secretLooking"
-const EnvVariableStatePolicyBlocked EnvVariableState = "policyBlocked"
 
 // env/write (#5259): add, change or remove one variable of a folder's .agents/env, keeping the other lines and comments. The file is left not committed. ~/.agents/env is the person's settings: a client changes it with user/setSettings, part environment. Refused when the name is not allowed in a repo's file or the value looks like a secret.
 type EnvWriteRequest struct {
@@ -6546,11 +6231,8 @@ type FleetBoard struct {
 type FleetMachine struct {
 	Host ControlMachine `json:"host"`
 
-	// Its person's or bot's name; empty when nobody owns it.
+	// Its person's name; empty when nobody owns it.
 	OwnerName string `json:"ownerName"`
-
-	// Whether its owner is a bot (#1761).
-	Bot bool `json:"bot"`
 
 	// Its agents running when it last listed them; absent when it never has.
 	Running *int64 `json:"running,omitzero"`
@@ -6654,6 +6336,9 @@ type FolderRequest struct {
 }
 
 type FolderSummary struct {
+	// Where effectiveHelperTotal comes from (#10659): the folder's .agents/folder.json, your settings, the project's admission, or the default.
+	HelperTotalFrom *string `json:"helperTotalFrom,omitzero"`
+
 	Name string `json:"name"`
 
 	Exists bool `json:"exists"`
@@ -6679,11 +6364,8 @@ type FolderSummary struct {
 	// The machine the folder is on, as the control plane names it (#3276). Absent on a machine that has joined no control plane: the folder is on this one.
 	Machine *MachineRef `json:"machine,omitzero"`
 
-	// The session total from the effective policy on the folder machine. A shared project total takes precedence.
+	// The session total on the folder machine: the folder's, else yours, else the default. A shared project total takes precedence.
 	EffectiveHelperTotal *int64 `json:"effectiveHelperTotal,omitzero"`
-
-	// The policy layer that sets effectiveHelperTotal. Absent when the default applies.
-	HelperLimitsSetBy *PolicySetBy `json:"helperLimitsSetBy,omitzero"`
 
 	// The project's shared session limits once project admission is on (#8321). The total applies on every machine in the project. Changing helpers.mostNotArchived sets that total.
 	ProjectLimits *ProjectAdmissionLimits `json:"projectLimits,omitzero"`
@@ -7829,71 +7511,6 @@ const GoalStatusBlocked GoalStatus = "blocked"
 const GoalStatusLimited GoalStatus = "limited"
 const GoalStatusComplete GoalStatus = "complete"
 
-// A group (#1761, spec 736 FR-027): everyone, or named users. It owns machine providers: only its users see them and start machines from them (FR-028).
-type Group struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-
-	Everyone bool `json:"everyone"`
-
-	Members []string `json:"members"`
-
-	Caps *SpendCaps `json:"caps,omitzero"`
-
-	// A SCIM group's provider (#1002). Absent for a group an admin made.
-	Source *GroupSource `json:"source,omitzero"`
-
-	// Gives the admin role (#1002, FR-020): its members are admins.
-	Role *string `json:"role,omitzero"`
-}
-
-// groups/list (#1761): every group for an admin; for a member, the groups they are in.
-type GroupList struct {
-	Groups []Group `json:"groups"`
-}
-
-// groups/remove (#1761): the group. Refused while a machine provider or a bot has it.
-type GroupRequest struct {
-	ID string `json:"id"`
-}
-
-// groups/setRole (#1002, FR-020): mark a SCIM group as giving the admin role, or not (no role).
-type GroupRoleSet struct {
-	Group string `json:"group"`
-
-	Role *string `json:"role,omitzero"`
-}
-
-// groups/set (#1761): makes a group, or with id changes one. One user is a list of one.
-type GroupSet struct {
-	ID *string `json:"id,omitzero"`
-
-	Name string `json:"name"`
-
-	Everyone *bool `json:"everyone,omitzero"`
-
-	Members []string `json:"members,omitzero"`
-
-	Caps *SpendCaps `json:"caps,omitzero"`
-}
-
-// Where a group comes from (#1002, FR-019): an org provider's SCIM. Only SCIM changes its members.
-type GroupSource struct {
-	Scim string `json:"scim"`
-
-	ExternalId *string `json:"externalId,omitzero"`
-
-	DisplayName string `json:"displayName"`
-}
-
-// control/groupsChanged (#1761): a group was made, changed or removed.
-type GroupsChanged struct {
-	ID *string `json:"id,omitzero"`
-
-	Removed *bool `json:"removed,omitzero"`
-}
-
 type GuardedChange struct {
 	Path string `json:"path"`
 
@@ -7908,19 +7525,6 @@ type GuardedChange struct {
 	Since Date `json:"since"`
 
 	AskedIn *UUID `json:"askedIn,omitzero"`
-
-	// Set when the guarded file is a folder's .agents/policy.json (#2957, frame D): the rules the change makes looser, and the words for the card.
-	Policy *GuardedChangePolicy `json:"policy,omitzero"`
-}
-
-// What a waiting change to a folder's .agents/policy.json does (#2957, contracts/policy-layers-api.md): the rules it makes looser, and one line that says so, such as "Permission mode: Ask → Bypass Permissions".
-type GuardedChangePolicy struct {
-	Looser []PolicyRuleName `json:"looser"`
-
-	Words string `json:"words"`
-
-	// The approved value's words when the change loosens one rule, for the card's Keep <was> (frame D): "Ask".
-	Was *string `json:"was,omitzero"`
 }
 
 type GuardedChangeReading struct {
@@ -8019,6 +7623,12 @@ type HelperLimits struct {
 
 	// Legacy setting accepted for compatibility with existing folder files and clients. Current hosts allow cross-machine starts and moves without an approval card.
 	AgentsMayStartOnMachines *bool `json:"agentsMayStartOnMachines,omitzero"`
+}
+
+// The total limit for starts by agents and automation (#8543), yours or a folder's.
+type HelperSettings struct {
+	// The total number of sessions that may be open before a start by an agent or automation is refused. It accepts 1 to 1000.
+	MostNotArchived *int64 `json:"mostNotArchived,omitzero"`
 }
 
 type HostedMCPSnapshot struct {
@@ -9029,9 +8639,6 @@ type LiveAgent struct {
 
 	OwnerName string `json:"ownerName"`
 
-	// Whether the machine is a bot's.
-	Bot bool `json:"bot"`
-
 	Agent UUID `json:"agent"`
 
 	Runtime string `json:"runtime"`
@@ -9900,17 +9507,11 @@ type MCPToolRow struct {
 	// Its annotations do not say it is read only (readOnlyHint), or say it is destructive (destructiveHint).
 	Writes bool `json:"writes"`
 
-	// The level in force: the tightest of every layer, or the default (ask for a tool that writes, allow for one that only reads).
+	// The level in force: the folder's, else yours, else the default (ask for a tool that writes, allow for one that only reads).
 	Level ConnectorToolLevel `json:"level"`
 
-	// What the destination's layer sets for this tool itself. Absent: nothing.
+	// What the destination's settings set for this tool itself. Absent: nothing.
 	Own *ConnectorToolLevel `json:"own,omitzero"`
-
-	// The tightest level of the layers above the destination's; a menu dims what is looser.
-	Cap *ConnectorToolLevel `json:"cap,omitzero"`
-
-	// For example "Your policy: at most Ask".
-	CapLine *string `json:"capLine,omitzero"`
 }
 
 type MCPToolsAnswer struct {
@@ -9918,12 +9519,8 @@ type MCPToolsAnswer struct {
 
 	Tools []MCPToolRow `json:"tools"`
 
-	// The destination layer's switch for every tool that writes. Absent: not set.
+	// The destination's switch for every tool that writes. Absent: not set.
 	Writes *ConnectorToolLevel `json:"writes,omitzero"`
-
-	WritesCap *ConnectorToolLevel `json:"writesCap,omitzero"`
-
-	WritesCapLine *string `json:"writesCapLine,omitzero"`
 
 	// Why there is no list of tools: the connector has not answered a check yet, or did not answer.
 	Problem *string `json:"problem,omitzero"`
@@ -10204,11 +9801,6 @@ type MachineCancelSetup struct {
 	Aws MachineAWSSetupRequest `json:"aws"`
 }
 
-// governance/report (#2019, M5): the MCP servers and skills a machine has from a catalogue, personal and in its folders, at most 500. Sent at start and each hour; each replaces the last.
-type MachineCatalog struct {
-	Items []CatalogItem `json:"items"`
-}
-
 // A paired window a host may let in on its local socket (#1118), with the key it proves itself with.
 type MachineClient struct {
 	ID UUID `json:"id"`
@@ -10298,8 +9890,6 @@ type MachineDocsSource struct {
 
 // machines/startEnroll (#1761): with as, a bot's machine code, an admin's only. Without, the caller's own, as before.
 type MachineEnroll struct {
-	As *string `json:"as,omitzero"`
-
 	// Keep a pending setup for a pasted install command, so Retry can give that setup a new code.
 	PendingSetup *bool `json:"pendingSetup,omitzero"`
 }
@@ -11071,15 +10661,6 @@ type MachineOptions struct {
 	StartForSchedules *bool `json:"startForSchedules,omitzero"`
 }
 
-// machine/policy (#998, FR-006): to a machine that says host.policy/1, on its channel 0, at each join and within 5 seconds of each change. A signed policy, or none when no policy was ever set.
-type MachinePolicy struct {
-	Policy *OrgPolicy `json:"policy,omitzero"`
-
-	Signature *PolicySignature `json:"signature,omitzero"`
-
-	None *bool `json:"none,omitzero"`
-}
-
 // One start or stop of a machine as the control plane saw it (#9032): a change of its provider's state from down to up (started) or from up to down (stopped). "failed" and words it does not know are neither.
 type MachinePowerChange struct {
 	// Person when a stop came from a client. Omitted for other power changes.
@@ -11440,11 +11021,6 @@ type MachineUser struct {
 	Name string `json:"name"`
 
 	Labels []string `json:"labels"`
-
-	CapReachedUntil *Date `json:"capReachedUntil,omitzero"`
-
-	// For a person: the names of the bots in their groups (#2027). A runs-on: workflow that names one is heard here, once approved here, and its matches are sent to the control plane, never run here.
-	Bots []string `json:"bots,omitzero"`
 }
 
 // machine/userSettings (#1760, FR-024, FR-025): to a machine, on its channel 0, when it joins and when its user's settings or secrets change. Sent only on the links of that user's own machines. secrets is every secret the user has that is sealed to this machine (#3397): a name missing from it was removed, or waits for the person's client to seal it.
@@ -12289,6 +11865,13 @@ const NoticeDeviceIPhone NoticeDevice = "iPhone"
 const NoticeDeviceIPad NoticeDevice = "iPad"
 const NoticeDeviceDevice NoticeDevice = "device"
 
+// How many notices a burst allows, and how long to wait after one, before an agent may send another (#2957). Unset means 3 and 10 minutes.
+type NoticeLimitSettings struct {
+	Burst *int64 `json:"burst,omitzero"`
+
+	WaitMinutes *int64 `json:"waitMinutes,omitzero"`
+}
+
 // The person's attention (#2805, #2859): how many notices agents may send at once (burst, 1–20), and the minutes until one comes back (cooldownMinutes, 1–1440). The notifications part of the user settings, user/setNoticeLimits, and notices/take, which a host asks on its channel 0 before it posts a notice.
 type NoticeLimits struct {
 	Burst int64 `json:"burst"`
@@ -12330,175 +11913,6 @@ type OptionsResponse struct {
 	Options []ConfigOption `json:"options"`
 
 	Commands []SlashCommand `json:"commands"`
-}
-
-// The organisation's policy (#998, spec 998 FR-001, FR-002): one document, kept by the control plane at v1/policy.json, signed by its control key and sent to every machine that says host.policy/1. Each rule is optional; an absent rule sets no ceiling. Only an admin changes it. The control plane sets version, issued, changedBy and requires; stopAll changes only by policy/stopAll.
-type OrgPolicy struct {
-	SessionEnvironments []MachineEnvironment `json:"sessionEnvironments,omitzero"`
-
-	// One more at each change. A machine refuses a lower one (FR-008).
-	Version int64 `json:"version"`
-
-	Issued Date `json:"issued"`
-
-	ChangedBy AuditActor `json:"changedBy"`
-
-	// The capabilities a machine needs to follow this policy: host.policy/1, and one for each later rule (FR-014). A machine that lacks one starts no agent.
-	Requires []string `json:"requires"`
-
-	// #2957: the loosest permission level, on Auto's four levels (research R5). The control plane reads modeCeiling into this once and drops modeCeiling.
-	PermissionMode *PermissionLevel `json:"permissionMode,omitzero"`
-
-	// #2957: alwaysApprove or default (Ask me), the loosest answer to a permission request.
-	PermissionRequests *ClientPermissionMode `json:"permissionRequests,omitzero"`
-
-	// Required refuses the choice off and the states none and runtimeControlled. runtime (#2957) refuses only off. Absent is the person's choice.
-	Sandbox *string `json:"sandbox,omitzero"`
-
-	// The runtimes allowed, by runtime id. Absent allows every runtime.
-	Runtimes map[string]PolicyRuntimeRule `json:"runtimes,omitzero"`
-
-	Marketplaces *PolicyMarketplaces `json:"marketplaces,omitzero"`
-
-	Helpers *PolicyHelpers `json:"helpers,omitzero"`
-
-	Environment *PolicyEnvironment `json:"environment,omitzero"`
-
-	// #2957: the most workflows on at once, in each folder.
-	Workflows *PolicyWorkflows `json:"workflows,omitzero"`
-
-	// #2957: how many notices a burst allows, and how long to wait after one.
-	NoticeLimits *PolicyNoticeLimits `json:"noticeLimits,omitzero"`
-
-	// #2957: whether agents may archive the person's finished chats. false is tighter.
-	ArchiveMyChats *bool `json:"archiveMyChats,omitzero"`
-
-	StopAll *PolicyStopAll `json:"stopAll,omitzero"`
-
-	// The control plane refuses agent starts and prompts on a machine that has not applied this version.
-	RequireFollowing *bool `json:"requireFollowing,omitzero"`
-
-	// Empty. A place for later layers that only make a rule tighter.
-	Groups *Empty `json:"groups,omitzero"`
-
-	Notices *PolicyNotices `json:"notices,omitzero"`
-
-	// #6365: which trailers an agent's commits carry, each on or off. On is tighter for a record trailer, off for a spend trailer (Cost, Tokens, Duration).
-	CommitTrailers CommitTrailers `json:"commitTrailers,omitzero"`
-}
-
-// An org sign-in provider (#1002, D1, FR-001): an OIDC issuer that an organisation registered for this control plane. Kept at v1/signin/providers/<id>.json; its client secret is sealed beside it and never returned. The control plane sets version, secret, created, changed and redirectURI.
-type OrgProvider struct {
-	// [a-z0-9-]{2,32}, made from the name when absent at add, never changed: the provider of each sign-in it makes.
-	ID string `json:"id"`
-
-	// On the button: Sign in with <name>. 1 to 40 characters.
-	Name string `json:"name"`
-
-	Preset OrgProviderPreset `json:"preset"`
-
-	// An https URL. Its discovery document must name it as issuer.
-	Issuer string `json:"issuer"`
-
-	ClientID string `json:"clientID"`
-
-	// The claim that names a person for life (D5): sub, or oid for Entra.
-	AccountClaim *string `json:"accountClaim,omitzero"`
-
-	// Entra: the tid an ID token must have.
-	Tenant *string `json:"tenant,omitzero"`
-
-	Scopes []string `json:"scopes,omitzero"`
-
-	Join *OrgProviderJoin `json:"join,omitzero"`
-
-	On *bool `json:"on,omitzero"`
-
-	Order *int64 `json:"order,omitzero"`
-
-	Secret *OrgProviderSecret `json:"secret,omitzero"`
-
-	Version *int64 `json:"version,omitzero"`
-
-	Created *OrgRouteStamp `json:"created,omitzero"`
-
-	Changed *OrgRouteStamp `json:"changed,omitzero"`
-
-	// The callback to register at the provider: this control plane's https address and /v1/oidc/callback. Only in answers.
-	RedirectURI *string `json:"redirectURI,omitzero"`
-
-	// SCIM for this provider (slice 2a). Set by scim/set only.
-	Scim *OrgProviderSCIM `json:"scim,omitzero"`
-}
-
-// signIn/orgProviders/check (#1002, FR-004): what the issuer's discovery document lacks, and how many keys its JWKS has.
-type OrgProviderCheck struct {
-	Ok bool `json:"ok"`
-
-	Missing []string `json:"missing"`
-
-	JwksKeys int64 `json:"jwksKeys"`
-
-	RedirectURI string `json:"redirectURI"`
-}
-
-// Who may join through an org provider (D10): only people from SCIM, anyone the provider signs in, or only by invite.
-type OrgProviderJoin string
-
-const OrgProviderJoinScim OrgProviderJoin = "scim"
-const OrgProviderJoinAnyone OrgProviderJoin = "anyone"
-const OrgProviderJoinInvite OrgProviderJoin = "invite"
-
-// An org provider with its store tag, for an admin (#1002).
-type OrgProviderKept struct {
-	Provider OrgProvider `json:"provider"`
-
-	Rev string `json:"rev"`
-}
-
-// signIn/orgProviders/list (#1002): every org provider, for an admin. No secret.
-type OrgProviderList struct {
-	Providers []OrgProviderKept `json:"providers"`
-}
-
-// Which form filled an org provider (#1002, research R3). Only googleWorkspace changes a check: hd must be a claimed domain.
-type OrgProviderPreset string
-
-const OrgProviderPresetOkta OrgProviderPreset = "okta"
-const OrgProviderPresetEntra OrgProviderPreset = "entra"
-const OrgProviderPresetGoogleWorkspace OrgProviderPreset = "googleWorkspace"
-const OrgProviderPresetOidc OrgProviderPreset = "oidc"
-
-// signIn/orgProviders/check and remove (#1002).
-type OrgProviderRequest struct {
-	ID string `json:"id"`
-
-	Rev *string `json:"rev,omitzero"`
-}
-
-// An org provider's SCIM (#1002, FR-013, FR-016): on or off, and the attribute that matches a provisioned person to a sign-in.
-type OrgProviderSCIM struct {
-	On bool `json:"on"`
-
-	Match SCIMMatch `json:"match"`
-}
-
-// Who set an org provider's client secret, when, and its fingerprint: the first 8 hex of its SHA-256 (#1002, D4). Never the value.
-type OrgProviderSecret struct {
-	Fingerprint string `json:"fingerprint"`
-
-	SetBy *AuditActor `json:"setBy,omitzero"`
-
-	SetAt Date `json:"setAt"`
-}
-
-// signIn/orgProviders/set (#1002, FR-001 to FR-004): add or change an org provider. secret is written only, never read back; needed to add. rev is the tag the admin read; none to add.
-type OrgProviderSet struct {
-	Provider OrgProvider `json:"provider"`
-
-	Secret *string `json:"secret,omitzero"`
-
-	Rev *string `json:"rev,omitzero"`
 }
 
 // Who changed a record, and when (#999).
@@ -12673,23 +12087,6 @@ type ParentNotices struct {
 	Sent []ParentNotice `json:"sent,omitzero"`
 }
 
-// One name in the person's own pass-through list (#998, FR-011a), as runtime-environment.json has it.
-type PassThroughName struct {
-	// A variable's name, or a prefix ending in *.
-	Name string `json:"name"`
-
-	// The runtime it is passed to; absent for every runtime.
-	Runtime *string `json:"runtime,omitzero"`
-
-	// Set when the organisation's policy does not allow the name: it is not passed.
-	SetBy *PolicySetBy `json:"setBy,omitzero"`
-}
-
-// settings/passThrough (#998): the person's own pass-through names, each marked when the policy refuses it.
-type PassThroughState struct {
-	Names []PassThroughName `json:"names"`
-}
-
 type Payment struct {
 	Allowance *PaymentAllowance `json:"allowance,omitzero"`
 
@@ -12732,23 +12129,9 @@ type PendingMove struct {
 	AskedAt Date `json:"askedAt"`
 }
 
-// control/peopleChanged (#994): a person was added, changed or removed.
-type PeopleChanged struct {
-	User *string `json:"user,omitzero"`
-
-	Removed *bool `json:"removed,omitzero"`
-}
-
 // people/forViews (#2951): every person and bot on this control plane, with their forge logins and which is the caller, for the github, gitlab, linear and jira servers' Team section and "An agent is on it". Narrower than PeopleList: open to a member as much as an admin, and holds no role, clients or machines.
 type PeopleForViews struct {
 	People []TeamPerson `json:"people"`
-}
-
-// people/list (#994): every user for an admin; for a member, only themselves.
-type PeopleList struct {
-	People []PersonRow `json:"people"`
-
-	Admin bool `json:"admin"`
 }
 
 // Plan: reads and plans, changes nothing; Ask: asks before it changes things; Approve for me: does not ask for normal changes in its folder; Bypass Permissions: never asks, even for a change outside its folder (#2658, #2864).
@@ -12851,36 +12234,10 @@ type PersonApprovalsPut struct {
 	Approvals []PersonApproval `json:"approvals"`
 }
 
-type PersonClient struct {
-	ID UUID `json:"id"`
-
-	Name string `json:"name"`
-
-	Kind ClientKind `json:"kind"`
-}
-
 type PersonEndRequest struct {
 	Name string `json:"name"`
 
 	AgentID *string `json:"agentID,omitzero"`
-}
-
-// people/invite (#994): the new person's name and role.
-type PersonInvite struct {
-	Name string `json:"name"`
-
-	Role UserRole `json:"role"`
-}
-
-// people/invite: the invite code to send, for one use within 7 days. Its first client pairs as the new person.
-type PersonInvited struct {
-	Text string `json:"text"`
-
-	Expires Date `json:"expires"`
-
-	Name string `json:"name"`
-
-	Role UserRole `json:"role"`
 }
 
 // The person key moving to a new pair (#2957, data-model.md "PersonKeyRotation"): the new public key, signed by the one it replaces. A machine moves its pin only with one that checks against the key it has pinned.
@@ -12892,99 +12249,10 @@ type PersonKeyRotation struct {
 	Signature PolicySignature `json:"signature"`
 }
 
-// A machine in People: its name, its state and nothing inside it (FR-019).
-type PersonMachine struct {
-	ID MachineRef `json:"id"`
-
-	Name string `json:"name"`
-
-	State string `json:"state"`
-
-	Platform *string `json:"platform,omitzero"`
-}
-
-// people/removePreview (FR-029, #1763): what Remove would take, for the admin to confirm. Started machines are stopped and deleted through their providers, each with the work on it that is not pushed; registered machines leave the control plane.
-type PersonRemovePreview struct {
-	StartedMachines []StartedMachinePreview `json:"startedMachines"`
-
-	RegisteredMachines []PersonMachine `json:"registeredMachines"`
-}
-
 type PersonRemoveRequest struct {
 	Name string `json:"name"`
 
 	AgentID string `json:"agentID"`
-}
-
-// people/remove (#994): the user.
-type PersonRequest struct {
-	User string `json:"user"`
-}
-
-// people/setRole (#994). Refused when it would leave no admin.
-type PersonRoleRequest struct {
-	User string `json:"user"`
-
-	Role UserRole `json:"role"`
-}
-
-// people/list (#994): a user, with their clients and machines.
-type PersonRow struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-
-	Kind string `json:"kind"`
-
-	Role UserRole `json:"role"`
-
-	LocalOwner *bool `json:"localOwner,omitzero"`
-
-	You *bool `json:"you,omitzero"`
-
-	SignIns []SignIn `json:"signIns"`
-
-	Clients []PersonClient `json:"clients"`
-
-	Machines []PersonMachine `json:"machines"`
-
-	// A bot's group (#1761).
-	Group *string `json:"group,omitzero"`
-
-	// A bot's caps (#1761).
-	Caps *SpendCaps `json:"caps,omitzero"`
-
-	// A bot's spend today, UTC, as its machines reported it (#1761).
-	SpentTodayUSD *float64 `json:"spentTodayUSD,omitzero"`
-
-	// What SCIM says of the person, for one SCIM made (#1002). Shown as Managed by <provider>.
-	Scim *PersonSCIM `json:"scim,omitzero"`
-
-	// Made by SCIM and not signed in yet: Waiting for first sign-in (#1002).
-	Provisioned *bool `json:"provisioned,omitzero"`
-
-	// Suspended by their org provider (#1002, D13).
-	Suspended *PersonSuspended `json:"suspended,omitzero"`
-
-	// The SCIM groups that give the person their role (#1002, FR-020): Set by <provider>. Absent: set by hand.
-	RoleFrom []string `json:"roleFrom,omitzero"`
-}
-
-// What an org provider's SCIM says of a person (#1002, FR-015). The match is only inside its provider.
-type PersonSCIM struct {
-	Provider string `json:"provider"`
-
-	ExternalId *string `json:"externalId,omitzero"`
-
-	UserName string `json:"userName"`
-
-	Name *SCIMName `json:"name,omitzero"`
-
-	DisplayName *string `json:"displayName,omitzero"`
-
-	Emails []SCIMEmail `json:"emails,omitzero"`
-
-	Active bool `json:"active"`
 }
 
 // What agents call the person, and their pronouns (#121), as given: person.json in the person's settings.
@@ -12992,17 +12260,6 @@ type PersonSettings struct {
 	Name *string `json:"name,omitzero"`
 
 	Pronouns *string `json:"pronouns,omitzero"`
-}
-
-// Why a person is suspended (#1002, D13): by SCIM, by a refresh the provider refused (Q1 A), or by an admin's id; with the provider and when.
-type PersonSuspended struct {
-	By string `json:"by"`
-
-	Provider string `json:"provider"`
-
-	At Date `json:"at"`
-
-	Why *string `json:"why,omitzero"`
 }
 
 type PinArrangeRequest struct {
@@ -13383,245 +12640,6 @@ type PluginsListRequest struct {
 	Folder URL `json:"folder"`
 }
 
-// machine/policyApplied (#998): a machine kept this version of the policy.
-type PolicyApplied struct {
-	Version int64 `json:"version"`
-}
-
-// policy/applyYours's result (#2957): the revision now applied here.
-type PolicyApplyYoursResult struct {
-	Revision int64 `json:"revision"`
-}
-
-// A machine of the person's that does not say host.policy-layers/1 (#2957, EffectivePolicy.behind, Edge Cases "A machine of an older version").
-type PolicyBehindMachine struct {
-	Host string `json:"host"`
-
-	Name string `json:"name"`
-}
-
-// The levels a layer sets for one connector's tools (#4099). A tool's own level comes before the layer's writes switch.
-type PolicyConnectorRule struct {
-	// The level of every tool that writes and that tools does not name.
-	Writes *ConnectorToolLevel `json:"writes,omitzero"`
-
-	// A level for each tool, by its name.
-	Tools map[string]ConnectorToolLevel `json:"tools,omitzero"`
-}
-
-// policy/effective (#2957): the rules for an agent in folder, or, with no folder, outside any folder layer.
-type PolicyEffectiveRequest struct {
-	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder *URL `json:"folder,omitzero"`
-}
-
-// The variable names a person's own pass-through list may name (#998, FR-011a), * at the end allowed. runtimes names ones for one runtime only (#2957, moved here from runtime-environment.json's own runtimes map).
-type PolicyEnvironment struct {
-	PassThrough []string `json:"passThrough"`
-
-	Runtimes map[string][]string `json:"runtimes,omitzero"`
-}
-
-// policy/folder (#2957): the folder's own layer, from .agents/policy.json.
-type PolicyFolderRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder URL `json:"folder"`
-}
-
-// policy/folder's result (#2957, data-model.md "A folder's layer"): the approved copy, and a waiting change when one is pending.
-type PolicyFolderState struct {
-	Rules PolicyRules `json:"rules"`
-
-	Pending *GuardedChange `json:"pending,omitzero"`
-
-	// Why the file on disk cannot be read as a layer (not JSON, or a value out of range), when that is why a change is pending.
-	Invalid *string `json:"invalid,omitzero"`
-}
-
-// One folder that sets its own rules, for the Agents ▸ Policy banner (#2957, EffectivePolicy.foldersWithRules).
-type PolicyFolderWithRules struct {
-	Folder string `json:"folder"`
-
-	Name string `json:"name"`
-
-	Count int64 `json:"count"`
-}
-
-// The total limit for starts by agents and automation (#8543).
-type PolicyHelpers struct {
-	// The total number of sessions that may be open before a start by an agent or automation is refused. Organisation policy accepts 0 to 1000. Zero refuses every such start. Personal and folder policy accept 1 to 1000.
-	MostNotArchived *int64 `json:"mostNotArchived,omitzero"`
-}
-
-// Which machine signs your layer (#2957, research R4): the Mac's host, or the first machine of yours that saved one, when you have no Mac.
-type PolicyKeeper struct {
-	Host string `json:"host"`
-
-	Name string `json:"name"`
-}
-
-// policy/get and policy/set (#998): the whole policy with its store tag, for an admin. No policy and no rev when none was ever set. machines is each machine's applied version, by host id.
-type PolicyKept struct {
-	Policy *OrgPolicy `json:"policy,omitzero"`
-
-	Rev *string `json:"rev,omitzero"`
-
-	Machines map[string]int64 `json:"machines,omitzero"`
-}
-
-// Which layer sets or decides a rule (#2957, data-model.md "PolicyLayerRef"): the organisation, the person ("You"), or a folder.
-type PolicyLayerRef struct {
-	Kind string `json:"kind"`
-
-	// The organisation's name, "You", or the folder's name.
-	Name string `json:"name"`
-
-	// The folder's path, when kind is folder.
-	Folder *string `json:"folder,omitzero"`
-}
-
-// The marketplaces a policy allows (#998), by the ids #687 gives them, and whether an MCP server added by hand is allowed.
-type PolicyMarketplaces struct {
-	Allowed []string `json:"allowed"`
-
-	CustomServers string `json:"customServers"`
-}
-
-// How many notices a burst allows, and how long to wait after one, before an agent may send another (#2957). Unset means 3 and 10 minutes. Not notices: OrgPolicy.notices already means the Antigravity terms (spec 998).
-type PolicyNoticeLimits struct {
-	Burst *int64 `json:"burst,omitzero"`
-
-	WaitMinutes *int64 `json:"waitMinutes,omitzero"`
-}
-
-// The notices a policy decides for every member (#999, FR-008).
-type PolicyNotices struct {
-	// Google's terms notice for Antigravity: show (as absent), accepted (the organisation reviewed them; no notice), refuse (Antigravity is refused).
-	AntigravityTerms *string `json:"antigravityTerms,omitzero"`
-}
-
-// A way a runtime reaches the model (#999): the person's own sign-in, an org key, or a gateway.
-type PolicyReach string
-
-const PolicyReachSignIn PolicyReach = "signIn"
-const PolicyReachOrgKey PolicyReach = "orgKey"
-const PolicyReachGateway PolicyReach = "gateway"
-
-// The data of a policyRefused error (#998, FR-010): why, the rule, and the words for the client. layer and value name which layer decided and what it allows (#2957, R8): "Acme: at most Approve for me".
-type PolicyRefusal struct {
-	Reason string `json:"reason"`
-
-	Rule *string `json:"rule,omitzero"`
-
-	Words string `json:"words"`
-
-	Until *Date `json:"until,omitzero"`
-
-	Layer *PolicyLayerRef `json:"layer,omitzero"`
-
-	Value *string `json:"value,omitzero"`
-}
-
-// One rule a layer sets, in the Policy pane's words (#3230): for example Per day: $40.00 a day.
-type PolicyRuleLine struct {
-	Rule PolicyRuleName `json:"rule"`
-
-	Title string `json:"title"`
-
-	Words string `json:"words"`
-}
-
-// One rule a policy layer can set (#2957, data-model.md "EffectiveRule").
-type PolicyRuleName string
-
-const PolicyRuleNamePermissionMode PolicyRuleName = "permissionMode"
-const PolicyRuleNamePermissionRequests PolicyRuleName = "permissionRequests"
-const PolicyRuleNameSandbox PolicyRuleName = "sandbox"
-const PolicyRuleNameHelpersMostNotArchived PolicyRuleName = "helpers.mostNotArchived"
-const PolicyRuleNameWorkflowsMostOn PolicyRuleName = "workflows.mostOn"
-const PolicyRuleNameNoticeLimitsBurst PolicyRuleName = "noticeLimits.burst"
-const PolicyRuleNameNoticeLimitsWaitMinutes PolicyRuleName = "noticeLimits.waitMinutes"
-const PolicyRuleNameArchiveMyChats PolicyRuleName = "archiveMyChats"
-const PolicyRuleNameRuntimes PolicyRuleName = "runtimes"
-const PolicyRuleNameMarketplacesAllowed PolicyRuleName = "marketplaces.allowed"
-const PolicyRuleNameMarketplacesCustomServers PolicyRuleName = "marketplaces.customServers"
-const PolicyRuleNameEnvironment PolicyRuleName = "environment"
-const PolicyRuleNameSessionEnvironments PolicyRuleName = "sessionEnvironments"
-const PolicyRuleNameConnectorTools PolicyRuleName = "connectorTools"
-const PolicyRuleNameCommitTrailersManagedBy PolicyRuleName = "commitTrailers.Managed-by"
-const PolicyRuleNameCommitTrailersRuntime PolicyRuleName = "commitTrailers.Runtime"
-const PolicyRuleNameCommitTrailersModel PolicyRuleName = "commitTrailers.Model"
-const PolicyRuleNameCommitTrailersCost PolicyRuleName = "commitTrailers.Cost"
-const PolicyRuleNameCommitTrailersTokens PolicyRuleName = "commitTrailers.Tokens"
-const PolicyRuleNameCommitTrailersDuration PolicyRuleName = "commitTrailers.Duration"
-const PolicyRuleNameCommitTrailersSession PolicyRuleName = "commitTrailers.Session"
-const PolicyRuleNameCommitTrailersFixes PolicyRuleName = "commitTrailers.Fixes"
-const PolicyRuleNameCommitTrailersEpic PolicyRuleName = "commitTrailers.Epic"
-const PolicyRuleNameCommitTrailersRequestedBy PolicyRuleName = "commitTrailers.Requested-by"
-const PolicyRuleNameCommitTrailersApprovedBy PolicyRuleName = "commitTrailers.Approved-by"
-
-// The rules a layer sets (#2957, data-model.md "PolicyRules"): the same shape on the organisation, your and a folder's layer (FR-002). Every field is optional: absent sets nothing.
-type PolicyRules struct {
-	SessionEnvironments []MachineEnvironment `json:"sessionEnvironments,omitzero"`
-
-	PermissionMode *PermissionLevel `json:"permissionMode,omitzero"`
-
-	PermissionRequests *ClientPermissionMode `json:"permissionRequests,omitzero"`
-
-	Sandbox *SandboxChoice `json:"sandbox,omitzero"`
-
-	Helpers *PolicyHelpers `json:"helpers,omitzero"`
-
-	Workflows *PolicyWorkflows `json:"workflows,omitzero"`
-
-	NoticeLimits *PolicyNoticeLimits `json:"noticeLimits,omitzero"`
-
-	ArchiveMyChats *bool `json:"archiveMyChats,omitzero"`
-
-	// A runtime not named is not allowed. Absent allows every runtime and model.
-	Runtimes map[string]PolicyRuntimeRule `json:"runtimes,omitzero"`
-
-	Marketplaces *PolicyMarketplaces `json:"marketplaces,omitzero"`
-
-	Environment *PolicyEnvironment `json:"environment,omitzero"`
-
-	// The level of each connector's tools, by the connector's name (#4099). A tool no layer names is ask when it writes and allow when it only reads.
-	ConnectorTools map[string]PolicyConnectorRule `json:"connectorTools,omitzero"`
-
-	CommitTrailers CommitTrailers `json:"commitTrailers,omitzero"`
-}
-
-// One allowed runtime in a policy (#998).
-type PolicyRuntimeRule struct {
-	// The model ids allowed, with * at the end allowed (claude-sonnet-*). Absent allows every model.
-	Models []string `json:"models,omitzero"`
-
-	// The ways this runtime may reach the model (#999). Absent: every way. [orgKey, gateway] is the org path only.
-	Reach []PolicyReach `json:"reach,omitzero"`
-}
-
-// policy/set (#998): the rules, and the rev the admin read. No rev when there was no policy. Refused changedElsewhere when another admin saved first.
-type PolicySet struct {
-	Policy OrgPolicy `json:"policy"`
-
-	Rev *string `json:"rev,omitzero"`
-}
-
-// The mark on a choice a policy refuses or caps (#998, FR-010). layer names which layer decided (#2957, R8).
-type PolicySetBy struct {
-	By string `json:"by"`
-
-	Rule string `json:"rule"`
-
-	Words string `json:"words"`
-
-	Layer *PolicyLayerRef `json:"layer,omitzero"`
-}
-
 // The control key's signature of a policy (#998, FR-004), kept at v1/policy.sig: ECDSA P-256 with SHA-256 (es256), over the policy's canonical JSON (keys sorted, no spaces). sig is the 64 bytes r then s.
 type PolicySignature struct {
 	Version int64 `json:"version"`
@@ -13632,54 +12650,6 @@ type PolicySignature struct {
 	Alg string `json:"alg"`
 
 	Sig Data `json:"sig"`
-}
-
-// daemon/policyState and daemon/policyStateChanged (#998, T027): the organisation's policy as this machine follows it, so a client on the direct path draws the strip and the Policy pane. No version when this machine has no policy.
-type PolicyState struct {
-	Version *int64 `json:"version,omitzero"`
-
-	// The rules in force here.
-	Policy *OrgPolicy `json:"policy,omitzero"`
-
-	// The kill switch is on: this machine stops its turns and starts no work.
-	StopAll bool `json:"stopAll"`
-
-	// This machine had a policy from its organisation and has none it can trust now (missing, or it fails the signature check). It starts no work until it gets one.
-	NoPolicy bool `json:"noPolicy"`
-
-	// The capabilities the policy requires that this machine lacks (FR-014). It starts no work.
-	Update []string `json:"update,omitzero"`
-
-	// Why this machine starts no work now, when it starts none.
-	Refusal *PolicyRefusal `json:"refusal,omitzero"`
-}
-
-// The kill switch (#998, FR-015): while on, every machine stops its turns and starts no work.
-type PolicyStopAll struct {
-	On bool `json:"on"`
-
-	By AuditActor `json:"by"`
-
-	At Date `json:"at"`
-
-	Note *string `json:"note,omitzero"`
-}
-
-// policy/stopAll (#998): the kill switch on or off, with an optional note.
-type PolicyStopAllRequest struct {
-	On bool `json:"on"`
-
-	Note *string `json:"note,omitzero"`
-}
-
-// policy/mine and control/policyChanged (#998): the policy in force, for any person. No policy when none was ever set.
-type PolicyView struct {
-	Policy *OrgPolicy `json:"policy,omitzero"`
-}
-
-// How many workflows a layer allows turned on at once, in each folder (#2957). Unset means 20.
-type PolicyWorkflows struct {
-	MostOn *int64 `json:"mostOn,omitzero"`
 }
 
 type PresenceReport struct {
@@ -13963,6 +12933,9 @@ type ProjectConnectorEventSource struct {
 	Machine *string `json:"machine,omitzero"`
 
 	State string `json:"state"`
+
+	// A platform source only (#10633): whether the project leader machine answers its reads (read_messages and the like). noLeader: the project has no leader. leaderOffline: the leader machine is offline. noCredential: the leader refused a read for want of the connector's credential. noHistory: the leader did not verify the WhatsApp inbox, so it holds no history.
+	Read *string `json:"read,omitzero"`
 }
 
 // A project connector's approval and credential status on one machine.
@@ -13989,6 +12962,8 @@ type ProjectConnectors struct {
 	Connectors []ProjectConnector `json:"connectors"`
 
 	EventSources []ProjectConnectorEventSource `json:"eventSources,omitzero"`
+
+	Leader *ProjectEventLeader `json:"leader,omitzero"`
 }
 
 // The organisation and project authority for the delivery.
@@ -14036,6 +13011,17 @@ type ProjectEventDelivery struct {
 	Occurrence MCPOccurrence `json:"occurrence"`
 
 	WaitIds []string `json:"waitIds"`
+}
+
+// The project leader machine (#10633): the folder and machine that hold the project's event lease. Absent when the project has none now.
+type ProjectEventLeader struct {
+	// The leader machine's name.
+	Machine string `json:"machine"`
+
+	// The leader folder's path.
+	Folder *string `json:"folder,omitzero"`
+
+	Online bool `json:"online"`
 }
 
 // A positive fencing generation that increases on each new grant and fits in a JSON safe integer.
@@ -15086,13 +14072,6 @@ type ProviderGoogleProject struct {
 	Number *string `json:"number,omitzero"`
 }
 
-// providers/setGroup (#1761): the group whose users may use the provider. No group is the admins' alone.
-type ProviderGroup struct {
-	Provider ProviderID `json:"provider"`
-
-	Group *string `json:"group,omitzero"`
-}
-
 type ProviderGroupHistoryPage struct {
 	History []MachineGroupHistoryEvent `json:"history"`
 
@@ -15425,9 +14404,6 @@ type ProviderSummary struct {
 
 	Problem *string `json:"problem,omitzero"`
 
-	// The group whose users may use it (#1761); none is the admins' alone.
-	Group *string `json:"group,omitzero"`
-
 	// The caller may start machines from it (#1761): they are in its group. Absent from an older control plane, which lets everyone.
 	MayUse *bool `json:"mayUse,omitzero"`
 
@@ -15661,22 +14637,6 @@ type RemovalCheck struct {
 	Unmerged bool `json:"unmerged"`
 }
 
-// A Remove request (#1002, D13, FR-017): an org provider deleted a person by SCIM; the person is suspended, and an admin confirms the removal with people/remove.
-type RemoveRequest struct {
-	User string `json:"user"`
-
-	Name string `json:"name"`
-
-	Provider string `json:"provider"`
-
-	At Date `json:"at"`
-}
-
-// people/removeRequests (#1002): the Remove requests waiting for an admin, oldest first.
-type RemoveRequestList struct {
-	Requests []RemoveRequest `json:"requests"`
-}
-
 type RemoveResourceRequest struct {
 	Name string `json:"name"`
 }
@@ -15878,7 +14838,7 @@ const ReportPageAdoption ReportPage = "adoption"
 const ReportPageWorkflows ReportPage = "workflows"
 const ReportPageValue ReportPage = "value"
 
-// reports/usage and reports/export (#1811). With no scope, an admin sees every person and a member their own machines; a scope (#1804) is one the caller may see (reports/scopes).
+// reports/usage and reports/export (#1811). With no scope, every machine; a scope (#1804) is one of reports/scopes.
 type ReportQuery struct {
 	Range ReportRange `json:"range"`
 
@@ -15983,11 +14943,9 @@ type ReportScopeOption struct {
 	Name string `json:"name"`
 }
 
-// reports/scopes' answer (#1804): Me, every project (#5277), and the organisation for an admin.
+// reports/scopes' answer (#1804): Me, every project (#5277), and the organisation.
 type ReportScopes struct {
 	Scopes []ReportScopeOption `json:"scopes"`
-
-	Admin bool `json:"admin"`
 }
 
 // reports/value (#2351): what the work in a scope cost and what it delivered, from the lineage nodes that the scope's machines send (#2350). A node is in the range when it last changed in it, with its whole cost. total is the work on issues, PRs and releases (a release session's own, #4524); waste is the PRs closed without a merge and merged reverts; unlinked is the turns with no issue or PR. perMergedPR is total by the PRs merged, by currency. leadTimeSeconds is the median of the issues' lead times. issues and releases (#3023) are the most costly first, at most 100 each; limited says there are more.
@@ -16773,103 +15731,10 @@ type RuntimeStatus struct {
 
 	IsOut *bool `json:"isOut,omitzero"`
 
-	// Set when the organisation's policy does not allow this runtime here (#998, FR-010).
-	SetBy *PolicySetBy `json:"setBy,omitzero"`
-
 	SignIn *RuntimeSignIn `json:"signIn,omitzero"`
 
 	// The installed copy's version: the toolset's pinned version for the app's own copy, else what the runtime's --version says (#3674). Absent when it is not installed or does not say.
 	Version *string `json:"version,omitzero"`
-}
-
-// A SCIM user's email (RFC 7643 §4.1.2), to show only: never a sign-in.
-type SCIMEmail struct {
-	Value string `json:"value"`
-
-	Type *string `json:"type,omitzero"`
-
-	Primary *bool `json:"primary,omitzero"`
-}
-
-// Which SCIM attribute must equal an org sign-in's account claim for the two to be one person (#1002, D5, R5).
-type SCIMMatch string
-
-const SCIMMatchExternalId SCIMMatch = "externalId"
-const SCIMMatchUserName SCIMMatch = "userName"
-
-// A SCIM user's name parts (RFC 7643 §4.1.1), kept as they came.
-type SCIMName struct {
-	GivenName *string `json:"givenName,omitzero"`
-
-	FamilyName *string `json:"familyName,omitzero"`
-
-	Formatted *string `json:"formatted,omitzero"`
-}
-
-// scim/set (#1002): turn SCIM on or off for an org provider, and say which attribute matches a sign-in (externalId by default).
-type SCIMSet struct {
-	Provider string `json:"provider"`
-
-	On bool `json:"on"`
-
-	Match *SCIMMatch `json:"match,omitzero"`
-}
-
-// A SCIM bearer token of one org provider (#1002, D12, FR-014), with no value: the control plane keeps only its SHA-256.
-type SCIMToken struct {
-	ID string `json:"id"`
-
-	Provider string `json:"provider"`
-
-	Name string `json:"name"`
-
-	Made OrgRouteStamp `json:"made"`
-
-	Ends *Date `json:"ends,omitzero"`
-
-	LastUse *SCIMTokenUse `json:"lastUse,omitzero"`
-
-	Revoked *OrgRouteStamp `json:"revoked,omitzero"`
-}
-
-// scim/tokens/list (#1002): one provider's tokens, newest first, revoked ones too.
-type SCIMTokenList struct {
-	Tokens []SCIMToken `json:"tokens"`
-}
-
-// scim/tokens/make (#1002): the token, its value once (never shown again), and the SCIM base URL to give the provider.
-type SCIMTokenMade struct {
-	Token SCIMToken `json:"token"`
-
-	Value string `json:"value"`
-
-	URL string `json:"url"`
-}
-
-// scim/tokens/make (#1002): a name for the token, and when it ends, if ever. Refused while two are live.
-type SCIMTokenMake struct {
-	Provider string `json:"provider"`
-
-	Name string `json:"name"`
-
-	Ends *Date `json:"ends,omitzero"`
-}
-
-// scim/tokens/revoke (#1002): the token's id.
-type SCIMTokenRequest struct {
-	ID string `json:"id"`
-}
-
-// When and from where a SCIM token was last used (#1002, D12), written at most once a minute.
-type SCIMTokenUse struct {
-	At Date `json:"at"`
-
-	Address *string `json:"address,omitzero"`
-}
-
-// scim/tokens/list (#1002): the provider.
-type SCIMTokensRequest struct {
-	Provider string `json:"provider"`
 }
 
 // A server ssh knows by a name, for Add a Machine's server box (#610).
@@ -16934,9 +15799,6 @@ type SandboxFailureRecord struct {
 
 type SandboxSettings struct {
 	Defaults map[string]SandboxChoice `json:"defaults"`
-
-	// Set when the organisation's policy requires the command sandbox (#998): off is refused, and a runtime that cannot be put in a sandbox does not start.
-	SetBy *PolicySetBy `json:"setBy,omitzero"`
 }
 
 type SandboxState string
@@ -17721,6 +16583,11 @@ type SessionsListRequest struct {
 	Cwd URL `json:"cwd"`
 }
 
+// agentSettings/setYours (#10659): your settings, all of them. Refused forbidden from the agent socket role, an MCP tool or a workflow, and invalid when a value is out of range.
+type SetAgentSettingsRequest struct {
+	Settings AgentSettings `json:"settings"`
+}
+
 // An agent's own answer to permission requests (#2658, FR-019); no mode follows Settings.
 type SetClientPermissionRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
@@ -17740,14 +16607,14 @@ type SetDiskSpaceRequest struct {
 	DiskSpace DiskThresholds `json:"diskSpace"`
 }
 
-// policy/setFolder (#2957): writes .agents/policy.json in a stable order and approves it. A value looser than the person's own effective value is kept, and the result shows it capped.
-type SetFolderPolicyRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+// agentSettings/setFolder (#10659): a folder's settings, all of them, written into its .agents/folder.json and approved. Refused as setYours is.
+type SetFolderAgentSettingsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it.
 	Project *string `json:"project,omitzero"`
 
 	Folder URL `json:"folder"`
 
-	Rules PolicyRules `json:"rules"`
+	Settings AgentSettings `json:"settings"`
 }
 
 // folders/setProject (#2317): the project id to write into the folder's .agents/folder.json.
@@ -17862,22 +16729,6 @@ type SetWorkingHoursRequest struct {
 
 	// Absent, or hours that limit nothing, takes the setting out: 09:00-17:00, Mon-Fri. Never named.
 	Hours *WorkflowHours `json:"hours,omitzero"`
-}
-
-// policy/setYours (#2957): the rules to save as your layer, at the revision this client last read. Refused conflict when revision is not the current one, notKeeper on a machine that is not the keeper, forbidden from the agent socket role, an MCP tool or a workflow (FR-010), and invalid when the rules fail policylayers.Validate.
-type SetYourPolicyRequest struct {
-	Rules PolicyRules `json:"rules"`
-
-	Revision int64 `json:"revision"`
-}
-
-// policy/settleUntrustedYours (#3230): what the person chose for the untrusted copy in file, read at revision of your layer. sign true signs its rules with this machine's person key as the next revision of your layer; false sets the copy aside and changes nothing. Either way it is not shown again. Refused conflict when file or revision is not the current one, notKeeper on a machine that is not the keeper, forbidden from the agent socket role, an MCP tool or a workflow (FR-010), and invalid when the rules fail policylayers.Validate.
-type SettleUntrustedYourPolicyRequest struct {
-	File string `json:"file"`
-
-	Revision int64 `json:"revision"`
-
-	Sign bool `json:"sign"`
 }
 
 // setup/approve (#7167): a client of the person's lock approves the text of one of this machine's set-up scripts as it is now, for machines as they are made (scope made) or for one machine (m:<id>). approval is a setup.script record whose subject is script and whose content is the script's hash and size; empty content takes the approval of that scope away. The machine keeps the text and the approval only when the record checks against its lock, its number is not lower than the last of its scope, and the file is that text.
@@ -18377,13 +17228,11 @@ type SignInAsk struct {
 	Name string `json:"name"`
 }
 
-// signIn/configure (#995, admins): turn a provider on or off, and set Google's allowed Workspace domains or GitHub's allowed organisations. What is left out stays as it was.
+// signIn/configure (#995): turn a provider on or off, and set GitHub's allowed organisations. What is left out stays as it was.
 type SignInConfigure struct {
 	Provider string `json:"provider"`
 
 	On *bool `json:"on,omitzero"`
-
-	Domains []string `json:"domains,omitzero"`
 
 	Organisations []string `json:"organisations,omitzero"`
 }
@@ -18400,93 +17249,6 @@ type SignInDecided struct {
 	Request string `json:"request"`
 
 	Result string `json:"result"`
-}
-
-// signIn/discover (#1002, FR-011): the email a person typed.
-type SignInDiscover struct {
-	Email string `json:"email"`
-}
-
-// signIn/discover's answer: the org provider of a claimed domain that sends people there, or none. The same for an unknown domain and a domain with no switch.
-type SignInDiscovered struct {
-	Provider *string `json:"provider,omitzero"`
-
-	Name *string `json:"name,omitzero"`
-}
-
-// signIn/domains/claim (#1002): a domain for one org provider.
-type SignInDomainClaim struct {
-	Domain string `json:"domain"`
-
-	Provider string `json:"provider"`
-}
-
-// signIn/domains/list (#1002): every claimed domain, for an admin.
-type SignInDomainList struct {
-	Domains []DomainClaim `json:"domains"`
-}
-
-// signIn/domains/preview (#1002, FR-012): the people and the built-in sign-ins that Require would refuse.
-type SignInDomainPreview struct {
-	People []SignInDomainPreviewPerson `json:"people"`
-}
-
-// A person that Require changes, with their sign-ins at the domain.
-type SignInDomainPreviewPerson struct {
-	User string `json:"user"`
-
-	Name string `json:"name"`
-
-	SignIns []SignIn `json:"signIns"`
-}
-
-// signIn/domains/check, preview and remove (#1002).
-type SignInDomainRequest struct {
-	Domain string `json:"domain"`
-}
-
-// signIn/domains/set (#1002, D8): a claimed domain's switches; an absent one stays. Either needs a proved domain.
-type SignInDomainSet struct {
-	Domain string `json:"domain"`
-
-	SendHere *bool `json:"sendHere,omitzero"`
-
-	Require *bool `json:"require,omitzero"`
-}
-
-// An org provider on the sign-in screen (#1002, FR-003): its id, name and order, and nothing more.
-type SignInOrgProvider struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-
-	Order int64 `json:"order"`
-}
-
-type SignInOrgPurpose string
-
-const SignInOrgPurposePair SignInOrgPurpose = "pair"
-const SignInOrgPurposeAddToMe SignInOrgPurpose = "addToMe"
-
-type SignInOrgReturn string
-
-const SignInOrgReturnApp SignInOrgReturn = "app"
-const SignInOrgReturnWeb SignInOrgReturn = "web"
-
-// signIn/orgStart (#1002, D2): start an org provider's flow for this connection: pair (an `s:` connection) or addToMe (a paired client's). returnTo says where the browser comes back: agents://oidc (app) or the web page (web).
-type SignInOrgStart struct {
-	Provider string `json:"provider"`
-
-	Purpose SignInOrgPurpose `json:"purpose"`
-
-	ReturnTo SignInOrgReturn `json:"returnTo"`
-
-	LoginHint *string `json:"loginHint,omitzero"`
-}
-
-// signIn/orgStart's answer: the /v1/oidc/start address to open in the browser. It ends after 10 minutes.
-type SignInOrgStarted struct {
-	URL string `json:"url"`
 }
 
 // signIn/pair, on an `s:` connection (#995): the client's name and kind, and its provider's token: an ID token for google and apple, a user access token for github. The control plane checks it and forgets it (FR-008, FR-010).
@@ -18513,20 +17275,13 @@ type SignInProvider struct {
 	Why *string `json:"why,omitzero"`
 }
 
-// signIn/providers, signIn/configure (#995): the providers. `challenge` (base64url) is what a client's nonce is made from on this connection: the hello's nonce on an `s:` connection, or a fresh one used once on a paired client's. The client makes the nonce itself, from the control key it trusts and the challenge (R2), so a token cannot be passed on to another control plane (FR-008, FR-011). `domains` (Google Workspace) and `organisations` (GitHub) are for admins only (FR-006). `orgProviders` are the org providers turned on, in order (#1002), first on every sign-in screen.
+// signIn/providers, signIn/configure (#995): the providers. `challenge` (base64url) is what a client's nonce is made from on this connection: the hello's nonce on an `s:` connection, or a fresh one used once on a paired client's. The client makes the nonce itself, from the control key it trusts and the challenge (R2), so a token cannot be passed on to another control plane (FR-008, FR-011). `organisations` are GitHub's allowed organisations.
 type SignInProviders struct {
 	Providers []SignInProvider `json:"providers"`
 
 	Challenge *string `json:"challenge,omitzero"`
 
-	Domains []string `json:"domains,omitzero"`
-
 	Organisations []string `json:"organisations,omitzero"`
-
-	OrgProviders []SignInOrgProvider `json:"orgProviders,omitzero"`
-
-	// A claimed domain sends people to its org provider: a client offers Use an Email (#1002, FR-011).
-	Discover *bool `json:"discover,omitzero"`
 }
 
 // signIn/removeFromMe (#995): an outside sign-in to take off the caller's person. The local owner's stays.
@@ -18553,48 +17308,11 @@ type SignInRequest struct {
 	Expires Date `json:"expires"`
 }
 
-// signIn/ticket (#1002, D3, FR-006): the ticket the callback gave, on the connection that started the flow, within 2 minutes, once. To pair, the client's name and kind too.
-type SignInTicket struct {
-	Ticket string `json:"ticket"`
-
-	Name *string `json:"name,omitzero"`
-
-	Kind *ClientKind `json:"kind,omitzero"`
-}
-
-// signIn/ticket's answer: the client paired, or the sign-in added to the caller's person.
-type SignInTicketResult struct {
-	Client *UUID `json:"client,omitzero"`
-
-	SignIn *SignIn `json:"signIn,omitzero"`
-}
-
 // control/signInWaiting, on an `s:` connection (#995, FR-010): a GitHub sign-in waits for Approve on another client of the person, which shows the same code.
 type SignInWaiting struct {
 	Code string `json:"code"`
 
 	Expires Date `json:"expires"`
-}
-
-// A policy and its signature (#998): what a machine receives and keeps in <root>/policy.json.
-type SignedPolicy struct {
-	Policy OrgPolicy `json:"policy"`
-
-	Signature PolicySignature `json:"signature"`
-}
-
-// Your layer, signed by the person key (#2957, data-model.md "SignedYourPolicy"): what the control plane stores and forwards, and what a non-keeper machine verifies before it applies a copy.
-type SignedYourPolicy struct {
-	// The exact CanonicalJSON bytes of YourPolicy, base64.
-	Policy string `json:"policy"`
-
-	Signature PolicySignature `json:"signature"`
-
-	// Present only on the first copy after a new person key.
-	Rotation *PersonKeyRotation `json:"rotation,omitzero"`
-
-	// #2957, research R3: the person key's public half (X9.63), so a machine that has not pinned one yet can check the signature and pin it (trust on first use) or match it against a join code's key. Sent every time; cheap, and no secret.
-	Key Data `json:"key,omitzero"`
 }
 
 // An iOS simulator on a Mac host (#842): its UDID, its name, its system and whether it is booted.
@@ -18796,11 +17514,6 @@ type SpendBreakdown struct {
 	ByRuntime []SpendTotal `json:"byRuntime,omitzero"`
 
 	Csv *string `json:"csv,omitzero"`
-}
-
-// Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today (UTC) reaches one. None is no cap.
-type SpendCaps struct {
-	DailyUSD *float64 `json:"dailyUSD,omitzero"`
 }
 
 type SpendRequest struct {
@@ -19008,7 +17721,7 @@ type StoreSizes struct {
 	Cursor *string `json:"cursor,omitzero"`
 }
 
-// stores/list and reports/storeSizes (#6906). cursor is the last page's. limit is 1 to 100, 100 when absent.
+// agents-hosted admin store-sizes (#6906). cursor is the last page's. limit is 1 to 100, 100 when absent.
 type StoreSizesQuery struct {
 	Cursor *string `json:"cursor,omitzero"`
 
@@ -19038,46 +17751,6 @@ type SurfaceIdentification struct {
 	Kind DeviceKind `json:"kind"`
 }
 
-// A bot on Console ▸ Team Workflows (#1804, M6): its group, caps and spend today, its machines, the workflows it ran and what runs now.
-type TeamBot struct {
-	User string `json:"user"`
-
-	Name string `json:"name"`
-
-	Group *string `json:"group,omitzero"`
-
-	GroupName *string `json:"groupName,omitzero"`
-
-	Caps *SpendCaps `json:"caps,omitzero"`
-
-	SpentTodayUSD float64 `json:"spentTodayUSD"`
-
-	// It is at its own or its group's cap until midnight UTC.
-	Capped bool `json:"capped"`
-
-	Machines int64 `json:"machines"`
-
-	Online int64 `json:"online"`
-
-	Workflows []TeamWorkflowRuns `json:"workflows"`
-
-	Live []TeamBotRun `json:"live"`
-}
-
-// An agent running on a bot's machine (#1804, M6), as the machine last listed it, for bots/stopRun. No title, nothing it said.
-type TeamBotRun struct {
-	Host MachineRef `json:"host"`
-
-	HostName string `json:"hostName"`
-
-	Agent UUID `json:"agent"`
-
-	// The workflow that started it.
-	Workflow *string `json:"workflow,omitzero"`
-
-	Since *Date `json:"since,omitzero"`
-}
-
 // people/forViews (#2951): one person or bot on this control plane, as the github, gitlab, linear and jira servers' feeding tools are fed it in their call's _meta, so a row can name them and Team can be told from Others.
 type TeamPerson struct {
 	ID string `json:"id"`
@@ -19105,49 +17778,6 @@ type TeamPerson struct {
 	AzureDevOpsLogin *string `json:"azureDevOpsLogin,omitzero"`
 
 	You *bool `json:"you,omitzero"`
-}
-
-// workflows/trigger and workflows/fire (#2011, spec 736 FR-035): a folder or control-plane event (a server's, such as github or a channel's) or a schedule that a runs-on: workflow's trigger matched. A machine sends it to the control plane, which sends it once to one of the bot's machines. workflow is the folder's name and the workflow's id; trigger, the same words on every machine that heard it; event, the event (none for a schedule); dueAt, a schedule's due time.
-type TeamTrigger struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Workflow string `json:"workflow"`
-
-	Trigger string `json:"trigger"`
-
-	RunsOn []string `json:"runsOn"`
-
-	Event *Event `json:"event,omitzero"`
-
-	DueAt *Date `json:"dueAt,omitzero"`
-
-	// The control plane's offer of this occurrence to one host.
-	Dispatch *string `json:"dispatch,omitzero"`
-}
-
-// workflows/fire's answer: ran is true when the machine took the trigger (it runs it, or records why not, as for any trigger); false when it cannot take it here (no such workflow, or runs-on: does not match this machine), and the control plane tries another.
-type TeamTriggerFired struct {
-	Ran bool `json:"ran"`
-}
-
-// workflows/trigger's answer: taken is true when runs-on: names a bot, and the control plane sends the trigger once to one of its machines; false when it names none, and the machine goes on as before.
-type TeamTriggerSent struct {
-	Taken bool `json:"taken"`
-}
-
-// One workflow a bot ran in the last 7 days (#1804, M6): how many times, and when last.
-type TeamWorkflowRuns struct {
-	Workflow string `json:"workflow"`
-
-	Runs int64 `json:"runs"`
-
-	LastRunAt *Date `json:"lastRunAt,omitzero"`
-}
-
-// console/teamWorkflows' answer (#1804, M6): every bot, for an admin.
-type TeamWorkflows struct {
-	Bots []TeamBot `json:"bots"`
 }
 
 // clients/pairTerminal's answer: the code, once a person approved it; else the open request it waits on, and the words to say while it waits.
@@ -19317,8 +17947,6 @@ type TranscriptEntryKind struct {
 
 	SandboxFailure *TranscriptEntryKindSandboxFailure `json:"sandboxFailure,omitzero"`
 
-	PolicyStopped *TranscriptEntryKindPolicyStopped `json:"policyStopped,omitzero"`
-
 	AppView *TranscriptEntryKindAppView `json:"appView,omitzero"`
 
 	FileShown *TranscriptEntryKindFileShown `json:"fileShown,omitzero"`
@@ -19348,7 +17976,7 @@ func (v TranscriptEntryKind) MarshalJSON() ([]byte, error) {
 func (v *TranscriptEntryKind) UnmarshalJSON(b []byte) error {
 	type plain TranscriptEntryKind
 	var p plain
-	if err := json.Unmarshal(b, &p); err != nil || (p.UserMessage == nil && p.AgentMessage == nil && p.AgentThought == nil && p.ToolCall == nil && p.ToolCallUpdate == nil && p.PlanUpdated == nil && p.UsageRecorded == nil && p.ServedRequest == nil && p.ElicitationAsked == nil && p.ElicitationAnswered == nil && p.Compaction == nil && p.Notice == nil && p.PermissionAsked == nil && p.PermissionAnswered == nil && p.OptionChanged == nil && p.StateChanged == nil && p.Background == nil && p.WorkReported == nil && p.RuntimeNote == nil && p.SandboxFailure == nil && p.PolicyStopped == nil && p.AppView == nil && p.FileShown == nil && p.Notified == nil && p.NoticeDelivered == nil && p.TurnChanged == nil && p.TurnUndone == nil) {
+	if err := json.Unmarshal(b, &p); err != nil || (p.UserMessage == nil && p.AgentMessage == nil && p.AgentThought == nil && p.ToolCall == nil && p.ToolCallUpdate == nil && p.PlanUpdated == nil && p.UsageRecorded == nil && p.ServedRequest == nil && p.ElicitationAsked == nil && p.ElicitationAnswered == nil && p.Compaction == nil && p.Notice == nil && p.PermissionAsked == nil && p.PermissionAnswered == nil && p.OptionChanged == nil && p.StateChanged == nil && p.Background == nil && p.WorkReported == nil && p.RuntimeNote == nil && p.SandboxFailure == nil && p.AppView == nil && p.FileShown == nil && p.Notified == nil && p.NoticeDelivered == nil && p.TurnChanged == nil && p.TurnUndone == nil) {
 		*v = TranscriptEntryKind{Unrecognised: append(JSONValue(nil), b...)}
 		return nil
 	}
@@ -19475,11 +18103,6 @@ type TranscriptEntryKindRuntimeNote struct {
 
 type TranscriptEntryKindSandboxFailure struct {
 	Value SandboxFailureRecord `json:"_0"`
-}
-
-// A rule of the policy stopped this agent (#2957, FR-025): a prompt that waits, or a turn that ended at a budget. The chat draws it as the Stopped by a policy card, with the rule, the layer that decides and the value.
-type TranscriptEntryKindPolicyStopped struct {
-	Value PolicyRefusal `json:"_0"`
 }
 
 type TranscriptEntryKindAppView struct {
@@ -19685,27 +18308,6 @@ type UnresolvedSessionRef struct {
 	Reason string `json:"reason"`
 }
 
-// A copy of your layer on disk that fails the signature check (#3230): signed with a person key this machine does not have, such as on another Mac before the root moved here. Shown, never applied, until the person signs it again here (policy/settleUntrustedYours).
-type UntrustedYourPolicy struct {
-	// The kept file's name in the settings folder: policy-yours.json, or policy-yours.json.untrusted-<time> once a change here kept it aside (#3122).
-	File string `json:"file"`
-
-	Rules PolicyRules `json:"rules"`
-
-	Revision int64 `json:"revision"`
-
-	Changed Date `json:"changed"`
-
-	// The host id of the machine that signed it.
-	Keeper string `json:"keeper"`
-
-	// The id of the person key it was signed with.
-	KeyID string `json:"keyID"`
-
-	// Each rule the copy sets, in the Policy pane's words and order.
-	Lines []PolicyRuleLine `json:"lines"`
-}
-
 type UpdateState struct {
 	Unknown *struct{} `json:"unknown,omitzero"`
 
@@ -19770,9 +18372,6 @@ type UsageReport struct {
 	Range ReportRange `json:"range"`
 
 	Rows []ReportRow `json:"rows"`
-
-	// Whether the caller sees every person's machines.
-	Admin bool `json:"admin"`
 
 	// The scope the rows are of (#1804).
 	Scope *ReportScope `json:"scope,omitzero"`
@@ -20147,12 +18746,6 @@ type UserPartRequest struct {
 	Part UserSettingsPartName `json:"part"`
 }
 
-// A user's role (#994, spec 736 FR-001): an admin manages people; a member sees only their own.
-type UserRole string
-
-const UserRoleAdmin UserRole = "admin"
-const UserRoleMember UserRole = "member"
-
 // user/sealedSecret's answer (#5114): this client's own envelope of the secret, as the person's client sealed it (#3397). HPKE, info com.alexecollins.agents.usersecret.v1, associated data usersecret.v1|<person id>|c:<CLIENT UUID>|<name>|<version>, with |ask at the end when needsApproval is on. The control plane never has the value.
 type UserSealedSecret struct {
 	Name UserSecretName `json:"name"`
@@ -20333,9 +18926,6 @@ type UserSettings struct {
 	// How long archived agents are kept (051, #5573), as a RetentionSettings: each machine applies it as a confirmed retention/set. The person confirmed it on their Mac.
 	Retention JSONValue `json:"retention,omitzero"`
 
-	// #2957, research R11: your layer, as a SignedYourPolicy. Only the keeper sets it (user/setPolicy); a client cannot (user/setSettings refuses this part).
-	Policy JSONValue `json:"policy,omitzero"`
-
 	// The person's artifact feature flag on the control plane. The object has an artifacts boolean, off when absent.
 	ArtifactFeatures JSONValue `json:"artifactFeatures,omitzero"`
 
@@ -20363,7 +18953,7 @@ type UserSettingsPart struct {
 	Value JSONValue `json:"value"`
 }
 
-// A part of a person's user settings (#1760, #2410). Each part has one fixed scope: MCP servers, agent configuration, runtimes, cost limits, notices (#2859), outside accounts (#3967) the time zone (#4818), the environment (#5259), and what agents call the person, Auto's settings and retention (#5573) follow the person. Resources belong to each machine. policy (#2957) is set only by the keeper, through user/setPolicy; user/setSettings refuses it.
+// A part of a person's user settings (#1760, #2410). Each part has one fixed scope: MCP servers, agent configuration, runtimes, cost limits, notices (#2859), outside accounts (#3967) the time zone (#4818), the environment (#5259), and what agents call the person, Auto's settings and retention (#5573) follow the person. Resources belong to each machine.
 type UserSettingsPartName string
 
 const UserSettingsPartNameMcpServers UserSettingsPartName = "mcpServers"
@@ -20373,7 +18963,6 @@ const UserSettingsPartNameNotifications UserSettingsPartName = "notifications"
 const UserSettingsPartNameAccounts UserSettingsPartName = "accounts"
 const UserSettingsPartNameTimeZone UserSettingsPartName = "timeZone"
 const UserSettingsPartNameEnvironment UserSettingsPartName = "environment"
-const UserSettingsPartNamePolicy UserSettingsPartName = "policy"
 const UserSettingsPartNamePerson UserSettingsPartName = "person"
 const UserSettingsPartNameAuto UserSettingsPartName = "auto"
 const UserSettingsPartNameRetention UserSettingsPartName = "retention"
@@ -20381,17 +18970,6 @@ const UserSettingsPartNameArtifactFeatures UserSettingsPartName = "artifactFeatu
 
 type UserSettingsPartSaved struct {
 	Auto *AutoSettings `json:"auto,omitzero"`
-}
-
-// user/suspended (#1002, FR-018): to each machine of a suspended person, at hello before its settings and within 5 seconds of a change; off: true ends it.
-type UserSuspended struct {
-	User string `json:"user"`
-
-	Off *bool `json:"off,omitzero"`
-
-	Provider string `json:"provider"`
-
-	At Date `json:"at"`
 }
 
 // The timeZone part of user settings (#4818).
@@ -21387,9 +19965,6 @@ type WorkflowSummary struct {
 
 	IsRunning bool `json:"isRunning"`
 
-	// A bot's workflow that does not run here (#2027): the bot's name. This machine hears its server triggers with its own servers, once approved here, and sends each match to the control plane, which runs it on one of the bot's machines. Nothing of it runs here.
-	HearsFor *string `json:"hearsFor,omitzero"`
-
 	AwaitingApproval *WorkflowApproval `json:"awaitingApproval,omitzero"`
 
 	DeniedHere *WorkflowApproval `json:"deniedHere,omitzero"`
@@ -21603,44 +20178,3 @@ type WriteFailureCause string
 const WriteFailureCauseDiskFull WriteFailureCause = "diskFull"
 const WriteFailureCauseNotAllowed WriteFailureCause = "notAllowed"
 const WriteFailureCauseReadOnly WriteFailureCause = "readOnly"
-
-// Your layer (#2957, data-model.md "YourPolicy"): the rules, kept on the keeper and sent, signed, to your other machines. No agent, MCP tool or workflow can change it (FR-010).
-type YourPolicy struct {
-	Rules PolicyRules `json:"rules"`
-
-	// One higher at each save. A machine refuses a lower one (FR-011).
-	Revision int64 `json:"revision"`
-
-	Changed Date `json:"changed"`
-
-	// Which client saved it.
-	ChangedFrom *YourPolicyChangedFrom `json:"changedFrom,omitzero"`
-
-	// The person's id (the user scope's user, or local for a person with no control plane).
-	Person string `json:"person"`
-
-	// The host id of the keeper (research R4).
-	Keeper string `json:"keeper"`
-}
-
-// Which client saved it.
-type YourPolicyChangedFrom struct {
-	Client string `json:"client"`
-
-	Kind string `json:"kind"`
-}
-
-// policy/yours (#2957): your layer, which machine is the keeper, and the person key this machine has pinned.
-type YourPolicyState struct {
-	Policy YourPolicy `json:"policy"`
-
-	Keeper PolicyKeeper `json:"keeper"`
-
-	PinnedKeyID *string `json:"pinnedKeyID,omitzero"`
-
-	// The signed copy, when this machine keeps one (#2957): the Mac window passes it to a server over its direct link with policy/applyYours (research R3, path 2).
-	Signed *SignedYourPolicy `json:"signed,omitzero"`
-
-	// Your rules from a copy of your layer this machine cannot trust (#3230): the newest such copy. Its rules do not apply until the person signs them again here.
-	Untrusted *UntrustedYourPolicy `json:"untrusted,omitzero"`
-}

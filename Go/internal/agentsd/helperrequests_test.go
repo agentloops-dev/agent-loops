@@ -33,7 +33,7 @@ func newRequestsFixture(t *testing.T) *requestsFixture {
 		[]byte(`{"cursor":"alwaysApprove","grok":"alwaysApprove","opencode":"alwaysApprove"}`), 0o600))
 	dir := folder(t, c, 1)
 	// Every lead it seeds counts in the total (#8784): leave room for all of them.
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/", "settings": map[string]any{
 		"helpers": map[string]any{"mostNotArchived": 100}}})
 	return &requestsFixture{t: t, d: d, c: c, dir: dir, call: 10}
 }
@@ -238,46 +238,6 @@ func TestAQueuedHelpersChoiceAfterThePassTookItsListIsKept(t *testing.T) {
 	if f.d.Store.Agent(queued).State == wire.AgentStateQueued || f.approves(queued) {
 		t.Fatalf("%+v", f.d.Store.Agent(queued))
 	}
-}
-
-func TestInheritedAlwaysApproveIsUnderThePolicies(t *testing.T) {
-	t.Parallel()
-
-	t.Run("yours", func(t *testing.T) {
-		t.Parallel()
-
-		f := newRequestsFixture(t)
-		lead := f.lead("opencode", "build", nil)
-		before := f.startSession(lead, map[string]any{})
-		setYourRules(t, f.d, wire.PolicyRules{PermissionRequests: requestCards})
-		if after := f.startSession(lead, map[string]any{}); f.approves(before) || f.approves(after) {
-			t.Fatal("above your policy")
-		}
-	})
-	t.Run("the organisation's", func(t *testing.T) {
-		t.Parallel()
-
-		fakeRuntimes(t)
-		k := newControlKeys(t)
-		d, c := joined(t, t.TempDir(), k)
-		must(t, os.MkdirAll(d.SettingsDir, 0o700))
-		must(t, os.WriteFile(filepath.Join(d.SettingsDir, "client-permissions.json"), []byte(`{"opencode":"alwaysApprove"}`), 0o600))
-		f := &requestsFixture{t: t, d: d, c: c, dir: t.TempDir(), call: 10}
-		lead := f.lead("opencode", "", nil)
-		begin := func() wire.UUID {
-			id, err := d.startFor(helperRequest("opencode", f.dir, "x", "", nil, nil), startedBy{agent: &lead.ID, owner: wire.SessionLabelOwnerAgent})
-			must(t, err)
-			return id
-		}
-		before := begin()
-		if !f.approves(before) {
-			t.Fatal("with no ceiling")
-		}
-		d.Told(wire.NotifyMachinePolicy.Name, k.signed(t, 1, map[string]any{"permissionMode": "approveForMe"}))
-		if f.approves(before) || f.approves(begin()) {
-			t.Fatal("above the ceiling")
-		}
-	})
 }
 
 // A start on another machine takes the starter's answer along, as it takes the mode: its Settings

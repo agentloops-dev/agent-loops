@@ -78,10 +78,7 @@ struct ControlProvidersPage: View {
                 ForEach(control.providers) { provider in
                     providerCard(provider)
                 }
-                // Only an admin adds one (#1761).
-                if control.isAdmin {
-                    Button("Add Provider…") { adding = true }.buttonStyle(.paper)
-                }
+                Button("Add Provider…") { adding = true }.buttonStyle(.paper)
                 Text("A provider starts and stops your machines: Docker containers, DigitalOcean Droplets, GitHub Codespaces, Coder workspaces, Google Cloud Workstations and Compute Engine VMs, AWS EC2 instances, or anything with a command. One of your machines carries it: it runs there and keeps its tokens, and the control plane keeps none.")
                     .appText(.supporting).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -142,62 +139,46 @@ struct ControlProvidersPage: View {
                     // W6 (#7801): New Machine… opens Choose a machine; Reconnect… opens Connect.
                     Button("New Machine…") { coderSetup = CoderSetupAsk(start: .choose(provider.id)) }.buttonStyle(.paper)
                         .disabled(!provider.usable)
-                    if control.isAdmin {
-                        Button(CoderSetupWords.reconnect) { coderSetup = CoderSetupAsk(start: .connect(reconnecting: provider)) }
-                            .buttonStyle(.paper)
-                    }
+                    Button(CoderSetupWords.reconnect) { coderSetup = CoderSetupAsk(start: .connect(reconnecting: provider)) }
+                        .buttonStyle(.paper)
                 } else if guidedAWS(provider) {
                     // W6 (#7802): New Machine… opens Choose a machine; Reconnect… opens Connect.
                     Button("New Machine…") { awsSetup = AWSSetupAsk(start: .choose(provider.id)) }.buttonStyle(.paper)
                         .disabled(!provider.usable)
-                    if control.isAdmin {
-                        Button(AWSSetupWords.reconnect) { awsSetup = AWSSetupAsk(start: .connect(reconnecting: provider)) }
-                            .buttonStyle(.paper)
-                    }
+                    Button(AWSSetupWords.reconnect) { awsSetup = AWSSetupAsk(start: .connect(reconnecting: provider)) }
+                        .buttonStyle(.paper)
                 } else if guidedGoogle(provider) {
                     // W-G2 (#7800): New Machine… opens Choose a machine; Reconnect… opens Connect.
                     Button("New Machine…") { googleSetup = GoogleSetupAsk(start: .choose(provider.id)) }.buttonStyle(.paper)
                         .disabled(!provider.usable)
-                    if control.isAdmin {
-                        Button(GoogleSetupWords.reconnect) { googleSetup = GoogleSetupAsk(start: .connect(reconnecting: provider)) }
-                            .buttonStyle(.paper)
-                    }
+                    Button(GoogleSetupWords.reconnect) { googleSetup = GoogleSetupAsk(start: .connect(reconnecting: provider)) }
+                        .buttonStyle(.paper)
                 } else if guidedCodespaces(provider) {
                     // W6 (#7789): New Machine… opens Choose a machine; Reconnect… opens Connect.
                     Button("New Machine…") { codespacesSetup = CodespacesSetupAsk(start: .choose(provider.id)) }.buttonStyle(.paper)
                         .disabled(!provider.usable)
-                    if control.isAdmin {
-                        Button(CodespacesSetupWords.reconnect) {
-                            codespacesSetup = CodespacesSetupAsk(start: .connect(reconnecting: provider))
-                        }
-                        .buttonStyle(.paper)
+                    Button(CodespacesSetupWords.reconnect) {
+                        codespacesSetup = CodespacesSetupAsk(start: .connect(reconnecting: provider))
                     }
+                    .buttonStyle(.paper)
                 } else if provider.capabilities.contains("create") {
                     Button("New Machine…") { making = provider }.buttonStyle(.paper)
                         .disabled(!provider.usable)
-                        .help(provider.usable ? "" : GroupWords.mayNotUse(provider, groups: control.groups))
+                        .help(provider.usable ? "" : "\(provider.name) cannot start machines now.")
                 }
                 // W6 (#6074): connect again with the browser, on the machine that keeps it.
-                if control.isAdmin, DigitalOceanConnectWords.isOAuth(provider) {
+                if DigitalOceanConnectWords.isOAuth(provider) {
                     Button(DigitalOceanConnectWords.reconnect) { reconnecting = provider }.buttonStyle(.paper)
                 }
                 // W2c (#7802): a manual aws-ec2-api provider converts in place, its links kept.
-                if control.isAdmin, control.supportsGuidedAWS, AWSSetupWords.isManual(provider) {
+                if control.supportsGuidedAWS, AWSSetupWords.isManual(provider) {
                     Button(AWSSetupWords.useRole) { awsSetup = AWSSetupAsk(start: .connect(reconnecting: provider)) }
                         .buttonStyle(.paper)
                         .help(AWSSetupWords.useRoleNote)
                 }
                 Menu {
-                    // Who may start machines from it (#1761): an admin gives it to a group.
-                    if control.isAdmin {
-                        ProviderGroupPicker(provider: provider, groups: control.groups) { group in
-                            Task { await control.setGroup(provider.id, group) }
-                        }
-                        .pickerStyle(.menu)
-                        Divider()
-                    }
                     // A preset's name, and an API one's token or keys, as on the web page (#1932).
-                    if control.isAdmin, provider.preset != nil {
+                    if provider.preset != nil {
                         Button("Edit…") { editing = provider }
                     }
                     // The provider New Machine uses (#3979).
@@ -205,10 +186,8 @@ struct ControlProvidersPage: View {
                         Button("Make Default") { Task { await control.makeDefault(provider.id) } }
                     }
                     Button("List Again") { Task { await control.listMachinesAgain(provider.id) } }
-                    if control.isAdmin {
-                        Divider()
-                        Button("Remove…") { removing = provider }
-                    }
+                    Divider()
+                    Button("Remove…") { removing = provider }
                 } label: {
                     Image(icon: "ellipsis.circle")
                 }
@@ -317,14 +296,13 @@ struct ControlProvidersPage: View {
         }
         // How many it lists; the sidebar's Machines has them (#7785).
         if provider.listedAt != nil { parts.append(MachineProviderWords.machineCount(provider.workspaces.count)) }
-        if let group = GroupWords.providerLine(provider, groups: control.groups) { parts.append(group) }
         if let tool = provider.sshToolMissing { parts.append("needs \(tool) for ssh") }
         // The machine that carries it (#3496), and when it is offline.
         if let offline = ProviderCarrier.offline(provider) {
             parts.append(offline)
         } else if let carried = ProviderCarrier.carriedBy(provider) {
             parts.append(carried)
-        } else if control.isAdmin, provider.preset != nil {
+        } else if provider.preset != nil {
             parts.append(ProviderCarrier.notCarried)
         }
         // Commands written for it that give no ssh (#975); a preset's own way in is its own.

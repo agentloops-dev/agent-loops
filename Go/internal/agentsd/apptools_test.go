@@ -167,7 +167,7 @@ func TestDriveScreenIsOfferedOnlyWhileDesktopControlIsOn(t *testing.T) {
 	t.Parallel()
 
 	offers := func(desktopControl bool) bool {
-		for _, raw := range offeredTools(false, false, desktopControl) {
+		for _, raw := range offeredTools(false, desktopControl) {
 			if strings.Contains(string(raw), `"name":"drive_screen"`) {
 				return true
 			}
@@ -189,7 +189,7 @@ func TestTheToolsEveryLaneCallsAreAlwaysLoaded(t *testing.T) {
 	t.Parallel()
 
 	marked := map[string]bool{}
-	for _, raw := range offeredTools(false, false, false) {
+	for _, raw := range offeredTools(false, false) {
 		var tool struct {
 			Name string `json:"name"`
 			Meta struct {

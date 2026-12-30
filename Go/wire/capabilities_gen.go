@@ -3,6 +3,7 @@
 package wire
 
 // The capabilities that Packages/Wire names (#1748): x-capability on each method.
+const CapAgentSettings1 = "agent-settings/1"
 const CapAgent1 = "agent/1"
 const CapAgentsCharge1 = "agents.charge/1"
 const CapAgentsEditQueued1 = "agents.edit-queued/1"
@@ -25,7 +26,6 @@ const CapArtifactsSearch1 = "artifacts.search/1"
 const CapArtifacts1 = "artifacts/1"
 const CapAttention1 = "attention/1"
 const CapAttention2 = "attention/2"
-const CapAuditSinks1 = "audit.sinks/1"
 const CapAutoMachine1 = "auto-machine/1"
 const CapAutoContinuation1 = "auto.continuation/1"
 const CapAutoWeights1 = "auto.weights/1"
@@ -83,7 +83,6 @@ const CapEnv1 = "env/1"
 const CapEventsAudit1 = "events.audit/1"
 const CapEventsBus1 = "events.bus/1"
 const CapEventsProject1 = "events.project/1"
-const CapEventsTeam1 = "events.team/1"
 const CapEvents1 = "events/1"
 const CapFeatures1 = "features/1"
 const CapFilesComplete1 = "files.complete/1"
@@ -111,8 +110,6 @@ const CapForgeProjectConfigured1 = "forge.project-configured/1"
 const CapForgeProject1 = "forge.project/1"
 const CapForgeReady1 = "forge.ready/1"
 const CapForge1 = "forge/1"
-const CapGovernance1 = "governance/1"
-const CapGroups1 = "groups/1"
 const CapHandover1 = "handover/1"
 const CapHostBrowserSettings1 = "host.browser-settings/1"
 const CapHostCommitTrailers1 = "host.commit-trailers/1"
@@ -128,8 +125,6 @@ const CapHostLock4 = "host.lock/4"
 const CapHostMachineSetup1 = "host.machine-setup/1"
 const CapHostMachineSetup2 = "host.machine-setup/2"
 const CapHostOrgRoutes1 = "host.org-routes/1"
-const CapHostPolicyLayers1 = "host.policy-layers/1"
-const CapHostPolicy1 = "host.policy/1"
 const CapHostSecretApproval1 = "host.secret-approval/1"
 const CapHostSecretGrants1 = "host.secret-grants/1"
 const CapHostSecretGrants2 = "host.secret-grants/2"
@@ -140,7 +135,6 @@ const CapHostSessionEnvironments1 = "host.session-environments/1"
 const CapHostSessionSecrets1 = "host.session-secrets/1"
 const CapHostSetupOpen1 = "host.setup-open/1"
 const CapHostSetupScriptPull1 = "host.setup-script-pull/1"
-const CapHostSuspend1 = "host.suspend/1"
 const CapHostTeam1 = "host.team/1"
 const CapHostTerminalPairing1 = "host.terminal-pairing/1"
 const CapHostUpdate1 = "host.update/1"
@@ -208,7 +202,6 @@ const CapPerson1 = "person/1"
 const CapPersonal1 = "personal/1"
 const CapPins1 = "pins/1"
 const CapPlugins1 = "plugins/1"
-const CapPolicy1 = "policy/1"
 const CapPools1 = "pools/1"
 const CapPreferences1 = "preferences/1"
 const CapPresence1 = "presence/1"
@@ -290,8 +283,6 @@ const CapSimulators1 = "simulators/1"
 const CapSkills1 = "skills/1"
 const CapStorage1 = "storage/1"
 const CapStore1 = "store/1"
-const CapStoresClientSizes1 = "stores.client-sizes/1"
-const CapStoresSizes1 = "stores.sizes/1"
 const CapSurface1 = "surface/1"
 const CapTime1 = "time/1"
 const CapUsageProject1 = "usage-project/1"
@@ -318,6 +309,9 @@ const CapWorktrees1 = "worktrees/1"
 var HostCapabilities = pairs([][2]string{
 	{"agentConfig/editorFiles", "personal/1"},
 	{"agentConfig/editorSave", "personal/1"},
+	{"agentSettings/get", "agent-settings/1"},
+	{"agentSettings/setFolder", "agent-settings/1"},
+	{"agentSettings/setYours", "agent-settings/1"},
 	{"agents/answerSandbox", "agents/1"},
 	{"agents/archive", "agents/1"},
 	{"agents/branchFrom", "chat.branch/1"},
@@ -432,7 +426,6 @@ var HostCapabilities = pairs([][2]string{
 	{"daemon/ownerLockPins", "host.lock-pins/1"},
 	{"daemon/ownerLockUnpin", "host.lock-pins/1"},
 	{"daemon/ping", "daemon/1"},
-	{"daemon/policyState", "host.policy/1"},
 	{"daemon/quit", "daemon/1"},
 	{"daemon/status", "daemon/1"},
 	{"desktopControl/resume", "host.desktop-control/1"},
@@ -596,13 +589,6 @@ var HostCapabilities = pairs([][2]string{
 	{"pins/write", "pins/1"},
 	{"plugins/approve", "plugins/1"},
 	{"plugins/list", "plugins/1"},
-	{"policy/applyYours", "host.policy-layers/1"},
-	{"policy/effective", "host.policy-layers/1"},
-	{"policy/folder", "host.policy-layers/1"},
-	{"policy/setFolder", "host.policy-layers/1"},
-	{"policy/setYours", "host.policy-layers/1"},
-	{"policy/settleUntrustedYours", "host.policy-layers/1"},
-	{"policy/yours", "host.policy-layers/1"},
 	{"preferences/get", "preferences/1"},
 	{"preferences/set", "preferences/1"},
 	{"presence/report", "presence/1"},
@@ -668,7 +654,6 @@ var HostCapabilities = pairs([][2]string{
 	{"sessions/adopt", "sessions/1"},
 	{"sessions/delete", "sessions/1"},
 	{"sessions/list", "sessions/1"},
-	{"settings/passThrough", "host.policy/1"},
 	{"settings/userPart", "host.user-settings/4"},
 	{"setup/approve", "host.machine-setup/1"},
 	{"setup/deliver", "host.machine-setup/2"},
@@ -702,7 +687,6 @@ var HostCapabilities = pairs([][2]string{
 	{"skills/remove", "skills/1"},
 	{"skills/update-preview", "skills/1"},
 	{"store/notes", "store/1"},
-	{"stores/list", "stores.sizes/1"},
 	{"surface/identify", "surface/1"},
 	{"time/history", "time/1"},
 	{"usage/history", "usage/1"},
@@ -744,6 +728,7 @@ var HostCapabilities = pairs([][2]string{
 	{"agent/removed", "agent/1"},
 	{"agent/resuming", "agent/1"},
 	{"agent/showFile", "agent/1"},
+	{"agentSettings/changed", "agent-settings/1"},
 	{"agents/draftOptions", "agents/1"},
 	{"attention/changed", "attention/1"},
 	{"auto/changed", "auto/1"},
@@ -755,7 +740,6 @@ var HostCapabilities = pairs([][2]string{
 	{"clientPermissions/changed", "client-permissions/1"},
 	{"clone/changed", "clone/1"},
 	{"cost/changed", "cost/1"},
-	{"daemon/policyStateChanged", "host.policy/1"},
 	{"desktopControl/liveFrame", "host.desktop-control/1"},
 	{"device/changed", "device/1"},
 	{"disk/changed", "disk/1"},
@@ -774,7 +758,6 @@ var HostCapabilities = pairs([][2]string{
 	{"person/changed", "person/1"},
 	{"pins/changed", "pins/1"},
 	{"plugins/changed", "plugins/1"},
-	{"policy/effectiveChanged", "host.policy-layers/1"},
 	{"preferences/changed", "preferences/1"},
 	{"requests/changed", "requests/1"},
 	{"resources/changed", "resources.leases/1"},
@@ -805,6 +788,7 @@ var HostNotifications = set([]string{
 	"agent/removed",
 	"agent/resuming",
 	"agent/showFile",
+	"agentSettings/changed",
 	"agents/draftOptions",
 	"attention/changed",
 	"auto/changed",
@@ -816,7 +800,6 @@ var HostNotifications = set([]string{
 	"clientPermissions/changed",
 	"clone/changed",
 	"cost/changed",
-	"daemon/policyStateChanged",
 	"desktopControl/liveFrame",
 	"device/changed",
 	"disk/changed",
@@ -835,7 +818,6 @@ var HostNotifications = set([]string{
 	"person/changed",
 	"pins/changed",
 	"plugins/changed",
-	"policy/effectiveChanged",
 	"preferences/changed",
 	"requests/changed",
 	"resources/changed",
@@ -875,15 +857,10 @@ var ControlCapabilities = pairs([][2]string{
 	{"attention/turn", "liveactivity/1"},
 	{"audit/export", "events.audit/1"},
 	{"audit/list", "events.audit/1"},
-	{"audit/setSinks", "audit.sinks/1"},
-	{"audit/sinks", "audit.sinks/1"},
 	{"backups/commit", "backups.store/1"},
 	{"backups/download", "backups.store/1"},
 	{"backups/stored", "backups.store/1"},
 	{"backups/upload", "backups.store/1"},
-	{"bots/make", "bots/1"},
-	{"bots/setCaps", "bots/1"},
-	{"bots/stopRun", "bots/1"},
 	{"builds/historyAll", "builds.read/2"},
 	{"builds/runAll", "builds.read/2"},
 	{"builds/sync", "builds.copy/1"},
@@ -915,7 +892,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"console/fleet", "console/1"},
 	{"console/live", "console/1"},
 	{"console/stopAgent", "console/1"},
-	{"console/teamWorkflows", "console/1"},
 	{"control/capacity", "console/1"},
 	{"control/connectAnother", "control.connect-another/1"},
 	{"control/connectReport", "control.connect-another/1"},
@@ -957,17 +933,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"forge/projectReady", "forge.project/1"},
 	{"forge/projectRequestChanges", "forge.project/1"},
 	{"forge/projectRerun", "forge.project/1"},
-	{"governance/approvals", "governance/1"},
-	{"governance/decide", "governance/1"},
-	{"governance/report", "governance/1"},
-	{"governance/request", "governance/1"},
-	{"governance/requests", "governance/1"},
-	{"governance/revoke", "governance/1"},
-	{"governance/usage", "governance/1"},
-	{"groups/list", "groups/1"},
-	{"groups/remove", "groups/1"},
-	{"groups/set", "groups/1"},
-	{"groups/setRole", "org-identity/1"},
 	{"handover/status", "handover/1"},
 	{"lineage/forecastAll", "machines.all/1"},
 	{"lineage/sessionsOn", "lineage.read/2"},
@@ -996,7 +961,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/lockJoinReveal", "host.lock/2"},
 	{"machine/machines", "machine/1"},
 	{"machine/offerSecret", "machine.agent-secrets/1"},
-	{"machine/policyApplied", "host.policy/1"},
 	{"machine/secretClients", "machine.agent-secrets/1"},
 	{"machine/secretKey", "host.secret-release/1"},
 	{"machine/secretOps", "machine/1"},
@@ -1067,17 +1031,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"multiplier/count", "multiplier/1"},
 	{"notices/take", "notices/1"},
 	{"people/forViews", "people/1"},
-	{"people/invite", "people/1"},
-	{"people/list", "people/1"},
-	{"people/remove", "people/1"},
-	{"people/removePreview", "people/1"},
-	{"people/removeRequests", "org-identity/1"},
 	{"people/setForgeLogins", "people/1"},
-	{"people/setRole", "people/1"},
-	{"policy/get", "policy/1"},
-	{"policy/mine", "policy/1"},
-	{"policy/set", "policy/1"},
-	{"policy/stopAll", "policy/1"},
 	{"pool/claim", "pools/1"},
 	{"pool/delete", "pools/1"},
 	{"pool/list", "pools/1"},
@@ -1121,7 +1075,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"providers/options", "providers/1"},
 	{"providers/refresh", "providers/1"},
 	{"providers/remove", "providers/1"},
-	{"providers/setGroup", "groups/1"},
 	{"providers/stage", "providers.coder/1"},
 	{"providers/update", "providers/1"},
 	{"reports/changes", "reports.changes/1"},
@@ -1131,15 +1084,9 @@ var ControlCapabilities = pairs([][2]string{
 	{"reports/nodes", "reports.nodes/2"},
 	{"reports/saveView", "reports.views/2"},
 	{"reports/scopes", "reports.scope/1"},
-	{"reports/sendStoreSizes", "stores.client-sizes/1"},
-	{"reports/storeSizes", "stores.sizes/1"},
 	{"reports/usage", "reports/2"},
 	{"reports/value", "reports.value/2"},
 	{"reports/views", "reports.views/1"},
-	{"scim/set", "org-identity/1"},
-	{"scim/tokens/list", "org-identity/1"},
-	{"scim/tokens/make", "org-identity/1"},
-	{"scim/tokens/revoke", "org-identity/1"},
 	{"sealing/add", "sealing/1"},
 	{"sealing/work", "sealing/1"},
 	{"sessions/previewStart", "auto-machine/1"},
@@ -1148,23 +1095,10 @@ var ControlCapabilities = pairs([][2]string{
 	{"signIn/ask", "signin.ask/1"},
 	{"signIn/configure", "signin/1"},
 	{"signIn/deny", "signin/1"},
-	{"signIn/discover", "org-identity/1"},
-	{"signIn/domains/check", "org-identity/1"},
-	{"signIn/domains/claim", "org-identity/1"},
-	{"signIn/domains/list", "org-identity/1"},
-	{"signIn/domains/preview", "org-identity/1"},
-	{"signIn/domains/remove", "org-identity/1"},
-	{"signIn/domains/set", "org-identity/1"},
-	{"signIn/orgProviders/check", "org-identity/1"},
-	{"signIn/orgProviders/list", "org-identity/1"},
-	{"signIn/orgProviders/remove", "org-identity/1"},
-	{"signIn/orgProviders/set", "org-identity/1"},
-	{"signIn/orgStart", "org-identity/1"},
 	{"signIn/pair", "signin/1"},
 	{"signIn/providers", "signin/1"},
 	{"signIn/removeFromMe", "signin/1"},
 	{"signIn/requests", "signin/1"},
-	{"signIn/ticket", "org-identity/1"},
 	{"usage/rollup", "reports/1"},
 	{"user/dropSecretOffer", "user/5"},
 	{"user/removeSecret", "user/2"},
@@ -1173,24 +1107,17 @@ var ControlCapabilities = pairs([][2]string{
 	{"user/secretOffers", "user/5"},
 	{"user/secretRecipients", "user/2"},
 	{"user/setAgentConfigFile", "user/1"},
-	{"user/setPolicy", "host.policy-layers/1"},
 	{"user/setSecret", "user/2"},
 	{"user/setSettings", "user/7"},
 	{"user/settings", "user/1"},
 	{"workflows/claimRun", "bots/1"},
-	{"workflows/fire", "events.team/1"},
 	{"workflows/startProjectRun", "events.project/1"},
 	{"workflows/syncProjectEvents", "events.project/1"},
-	{"workflows/trigger", "events.team/1"},
 	{"bus/projectDeliver", "events.project/1"},
-	{"control/capReached", "bots/1"},
 	{"control/capacityChanged", "console/1"},
 	{"control/clientChanged", "control/1"},
 	{"control/connectReported", "control.connect-another/1"},
 	{"control/connectWanted", "control.connect-another/1"},
-	{"control/cutOff", "org-identity/1"},
-	{"control/governanceRequested", "governance/1"},
-	{"control/groupsChanged", "groups/1"},
 	{"control/hostChanged", "control/1"},
 	{"control/installProgress", "control/1"},
 	{"control/joinDecided", "hosts.join/1"},
@@ -1208,10 +1135,8 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/moveChanged", "control.move/1"},
 	{"control/moved", "control/1"},
 	{"control/notice", "org-identity/1"},
-	{"control/peopleChanged", "people/1"},
 	{"control/planeMoveReported", "control.plane-move/1"},
 	{"control/planeMoveWanted", "control.plane-move/1"},
-	{"control/policyChanged", "policy/1"},
 	{"control/projectsChanged", "projects/1"},
 	{"control/providersChanged", "control/1"},
 	{"control/sealingWanted", "sealing/1"},
@@ -1219,7 +1144,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/signInDecided", "signin/1"},
 	{"control/signInRequested", "signin/1"},
 	{"control/signInWaiting", "signin/1"},
-	{"control/stopAll", "policy/1"},
 	{"control/thisMacHostChanged", "control/1"},
 	{"control/tunnelChanged", "control/1"},
 	{"control/userSettingsChanged", "user/1"},
@@ -1228,7 +1152,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/installProgress", "machine/1"},
 	{"machine/lock", "host.lock/1"},
 	{"machine/lockJoinChanged", "host.lock/2"},
-	{"machine/policy", "host.policy/1"},
 	{"machine/projectAdmissionChanged", "sessions.admission/1"},
 	{"machine/projects", "projects/1"},
 	{"machine/release", "host.update/1"},
@@ -1236,20 +1159,15 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/user", "bots/1"},
 	{"machine/userSettings", "host.user-settings/2"},
 	{"notices/delivered", "notices/1"},
-	{"user/suspended", "host.suspend/1"},
 })
 
 // ControlNotifications is each notification in control.openrpc.json: what its server sends, not serves.
 var ControlNotifications = set([]string{
 	"bus/projectDeliver",
-	"control/capReached",
 	"control/capacityChanged",
 	"control/clientChanged",
 	"control/connectReported",
 	"control/connectWanted",
-	"control/cutOff",
-	"control/governanceRequested",
-	"control/groupsChanged",
 	"control/hostChanged",
 	"control/installProgress",
 	"control/joinDecided",
@@ -1267,10 +1185,8 @@ var ControlNotifications = set([]string{
 	"control/moveChanged",
 	"control/moved",
 	"control/notice",
-	"control/peopleChanged",
 	"control/planeMoveReported",
 	"control/planeMoveWanted",
-	"control/policyChanged",
 	"control/projectsChanged",
 	"control/providersChanged",
 	"control/sealingWanted",
@@ -1278,7 +1194,6 @@ var ControlNotifications = set([]string{
 	"control/signInDecided",
 	"control/signInRequested",
 	"control/signInWaiting",
-	"control/stopAll",
 	"control/thisMacHostChanged",
 	"control/tunnelChanged",
 	"control/userSettingsChanged",
@@ -1287,7 +1202,6 @@ var ControlNotifications = set([]string{
 	"machine/installProgress",
 	"machine/lock",
 	"machine/lockJoinChanged",
-	"machine/policy",
 	"machine/projectAdmissionChanged",
 	"machine/projects",
 	"machine/release",
@@ -1295,7 +1209,6 @@ var ControlNotifications = set([]string{
 	"machine/user",
 	"machine/userSettings",
 	"notices/delivered",
-	"user/suspended",
 })
 
 // DeclaredCapabilities is x-declared-capabilities: what a host, a client or the control plane
@@ -1327,9 +1240,6 @@ var DeclaredCapabilities = map[string][]string{
 		"host.wire/1",
 		"agents.move-worktree/1",
 		"host.team/1",
-		"host.suspend/1",
-		"host.session-environments/1",
-		"host.policy-layers/1",
 		"host.browser-settings/1",
 		"host.secret-approval/1",
 		"host.secret-grants/1",

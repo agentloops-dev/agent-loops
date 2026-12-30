@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Send a prompt while an agent is still working, put it into the running turn with Send now, change it while it waits, bring back an earlier prompt, and quote a reply.
 ---
 
@@ -54,7 +54,7 @@ When you change a prompt that came back, it is yours: the arrow keys move the ca
 as in any text. While a list of commands (`/`) or files (`@`) shows, the arrow keys move
 through the list instead.
 
-On the Mac and on the web page this works in every prompt. On iPhone and iPad it needs a
+On the Mac this works in every prompt. On iPhone and iPad it needs a
 keyboard connected to the device.
 
 ## Change a waiting prompt
@@ -62,8 +62,7 @@ keyboard connected to the device.
 You can change the words of a prompt while it waits its turn. It keeps its place in the
 queue, so you do not have to take it back and send it again behind the others.
 
-1. On the waiting bubble, click or tap the pencil (**Edit queued prompt**). On the web page
-   it is **Edit**.
+1. On the waiting bubble, click or tap the pencil (**Edit queued prompt**).
 
    The words open in an editor in the bubble's place.
 2. Change the words.
@@ -95,12 +94,6 @@ reply when none are selected.
 
 Touch and hold the reply, then tap **Quote in Prompt**. It quotes the whole reply, because
 the device does not tell the app which words are selected. Delete the lines you do not need.
-
-**On the web page**
-
-Select words in the reply, if you want only part of it. Then point at the reply and click
-**Quote**, beside **Copy**. It quotes the selected words, or the whole reply when none are
-selected.
 
 ## If it doesn't work
 

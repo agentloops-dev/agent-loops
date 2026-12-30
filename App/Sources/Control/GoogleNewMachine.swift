@@ -71,7 +71,7 @@ struct GoogleNewMachine: View {
 
     private func header(_ step: Int) -> some View {
         GuidedSetUpHeader(kind: .compute, title: summary?.name, connected: Words.connectedAs(credential), step: step,
-                          steps: Words.steps, reconnect: summary.flatMap { found in control.isAdmin ? { reconnect(found) } : nil })
+                          steps: Words.steps, reconnect: summary.map { found in { reconnect(found) } })
     }
 
     // MARK: W-G2 Choose a project and a machine

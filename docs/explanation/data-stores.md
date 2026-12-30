@@ -1,6 +1,6 @@
 ---
 diataxis: explanation
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: "Why no data store of Dragon Rider grows without bound: the rules every store follows, the kinds of store, where each limit is enforced, and how the limits are kept true."
 ---
 
@@ -23,7 +23,7 @@ today, see [Data and retention](compliance/data-and-retention.md).
 | --- | --- |
 | **Size** | Every record has a largest size, and every store has a limit on its count of records or on its total size. A count is a size limit only when each record has a largest size too. |
 | **Time** | A record ages out at 90 days at most. A shorter time is fine. Current state (an approval in force, a feature's rating, configuration) has no age: it stays until it is removed, and only its size is bounded. Spend charge rows keep days for 13 months (#5531). The hosted service's paid accounts, with their sign-in links (`v1/github/`, `v1/apple/`, `v1/google/`), `v1/emails/` and `v1/usage/`, stay while they are paid, at most 100 accounts (#7094); a free account is paused after 90 days with no use and deleted 90 days later (#6785, Alex, 2026-11-27). |
-| **Config** | Folder configuration is in `<repo>/.agents/`. A person’s configuration is in `~/.agents/`. Machine-owned configuration and data belong in the machine’s local data root. A control plane keeps its configuration in its own store, which is the system of record for it (Alex, 2026-11-24). A device's own pairing is not configuration: it is the identity of one device, so it stays in the app's own folder, out of backups and dotfile syncs (#6800). The pairings of `loops` and `agentsctl` are the same: they hold a private key, so they stay out of `~/.agents`, in the program's own folder with mode 0600 (#6807, #6808). A Mac's pin from its organisation stays in the MDM profile, which macOS delivers: the app only reads it, and a file that the person can edit must not replace it (#6801). The descriptions of a machine's own secrets stay beside the secrets, in `~/.agents-secrets`: people sync and commit `~/.agents`, and the file names the secrets of one machine (#6742). A connection's server, account and site stay with its token: they say where the token is sent, so an edit or a sync must not change them (Alex, 2026-11-24, #6743). A machine's approvals of connectors and plugins, and its added runtime accounts, stay in its data folder: an approval or a sign-in folder must not come from a repo, a sync or another machine (Alex, 2026-11-24, #6748 to #6750). What a control plane sent a machine, and the machine's own trust records (the signed policy, the projects' tools, the machine's user, the lock's pin), stay in its data folder: a copy that came with a sync or a commit must not become the trust source (Alex, 2026-11-24, #6751 to #6754). |
+| **Config** | Folder configuration is in `<repo>/.agents/`. A person’s configuration is in `~/.agents/`. Machine-owned configuration and data belong in the machine’s local data root. A control plane keeps its configuration in its own store, which is the system of record for it (Alex, 2026-11-24). A device's own pairing is not configuration: it is the identity of one device, so it stays in the app's own folder, out of backups and dotfile syncs (#6800). The pairings of `loops` and `agentsctl` are the same: they hold a private key, so they stay out of `~/.agents`, in the program's own folder with mode 0600 (#6807, #6808). The descriptions of a machine's own secrets stay beside the secrets, in `~/.agents-secrets`: people sync and commit `~/.agents`, and the file names the secrets of one machine (#6742). A connection's server, account and site stay with its token: they say where the token is sent, so an edit or a sync must not change them (Alex, 2026-11-24, #6743). A machine's approvals of connectors and plugins, and its added runtime accounts, stay in its data folder: an approval or a sign-in folder must not come from a repo, a sync or another machine (Alex, 2026-11-24, #6748 to #6750). What a control plane sent a machine, and the machine's own trust records (the projects' tools, the machine's user, the lock's pin), stay in its data folder: a copy that came with a sync or a commit must not become the trust source (Alex, 2026-11-24, #6751 to #6754). |
 | **Roll-up** | Only time series roll up: old detail becomes a summary (spend charge rows keep hours for 7 days, then days for 13 months). The summary is a store too, so the size and time rules apply to it. Nothing else keeps a summary of data that has aged out. |
 | **Kind** | Each store has a declared kind, and the code reaches it through an interface of that kind. A database of that kind can then replace the file. |
 
@@ -133,22 +133,11 @@ other store does.
   (#6683).
 - **Test.** One shared test for each kind writes past every limit, and checks that the
   sweep brings the store back under it, and that a store that refuses does refuse.
-- **See.** A query gives each declared store's bytes, count, limits and percent used, from its
-  last completed measurement, with its time (#6906). It gives sizes and counts only. An admin
-  reads the control plane's stores with `reports/storeSizes`; each machine answers
-  `stores/list` for its own, and an agent on it calls `list_stores`. A machine measures once an
-  hour from the files' sizes, and reads a small JSON file to count its entries only when it
-  changed. A control plane measures every 6 hours from the store's listing, and reads no object.
-  A read measures nothing. A measurement more than twice as old is **stale**. A client measures its own
-  stores when it reaches the control plane and every 6 hours after, and sends them with
-  `reports/sendStoreSizes` (#7204): the Mac and the Remote their copy, Work's cache and the shared
-  inbox, the web page its IndexedDB caches. Each also sends its small stores (#8377): a key-value
-  store in `UserDefaults`, `localStorage` or `sessionStorage` by the keys it owns (the bytes of the
-  keys and values as UTF-8; a record is a key, or each name or entry a key holds), and the hang log,
-  the Remote log, the widget's snapshot and the pairing file by their files. The control plane keeps one record a person, each
-  store's last measurement in place of the one before, and `reports/storeSizes` answers the
-  client stores with the caller's own. A client store that no app of the person sent, and the
-  command-line tools' stores, are **unavailable**. The stores that are
+- **See.** Each store's limits are in its declaration; nothing shows a store's size now that
+  Reports ▸ Store sizes is gone (#10666). The control plane still measures its own stores every
+  6 hours from the store's listing, inside the hourly sweep, and reads no object: the time of that
+  measurement paces the folder walk that sets the store gauges (#7690, #8415). An operator of the
+  hosted service measures its stores with `agents-hosted admin store-sizes`. The stores that are
   measured are in `Go/internal/storesizes/catalogue.json`, which the check of **Declare** holds
   to the declarations.
 

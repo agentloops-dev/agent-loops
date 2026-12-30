@@ -272,7 +272,7 @@ func (m *Methods) machineAgents(ctx context.Context, host string, from Caller) (
 	hosts := m.records.Hosts()
 	for i := range hosts {
 		h := &hosts[i]
-		if h.ID == host || !m.owns(from, h.ID) {
+		if h.ID == host {
 			continue
 		}
 		other := wire.MachineAgentsOther{Host: wire.MachineRef(h.ID), Name: h.Name, Version: h.Version}

@@ -25,10 +25,10 @@ func (p *plane) controlOnlyHost(machine string) *fakeHost {
 	return p.serveHost(root, member, private, hello, nil)
 }
 
-// A team's control plane enrols a machine with the control role alone, and keeps its link
+// A control plane enrols a machine with the control role alone, and keeps its link
 // for what reads the machine itself; no client's channel opens to it, and no client's
 // request reaches it (#7314).
-func TestAControlOnlyMachineEnrolsWithATeam(t *testing.T) {
+func TestAControlOnlyMachineEnrols(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	p.asked = func(_, method string, _ json.RawMessage) (any, bool) {
@@ -38,7 +38,6 @@ func TestAControlOnlyMachineEnrolsWithATeam(t *testing.T) {
 		return nil, false
 	}
 	_, window := p.client("Window")
-	p.invite(window, "Sam", wire.UserRoleMember)
 	box := p.controlOnlyHost("MACHINE-7")
 	host := box.member.Host
 	h := p.s.records.Host(host)
@@ -71,7 +70,7 @@ func TestAControlOnlyMachineEnrolsWithATeam(t *testing.T) {
 	if len(got.Reasons) != 1 || got.Reasons[0].Reason != wire.ControlIneligibilityNotReachable {
 		t.Fatalf("%+v", got)
 	}
-	// machines/list shows it to an admin with its one role.
+	// machines/list shows it with its one role.
 	var rows []wire.ControlMachine
 	must(t, json.Unmarshal(call(t, window, "", "machines/list", nil), &rows))
 	if i := slices.IndexFunc(rows, func(r wire.ControlMachine) bool { return string(r.ID) == host }); i < 0 || !slices.Equal(rows[i].Roles, []string{records.RoleControl}) {

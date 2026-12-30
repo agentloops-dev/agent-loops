@@ -42,7 +42,7 @@ func buildsDay(runs ...citimings.Run) wire.BuildsSyncDay {
 
 // #5232: the control plane keeps each machine's days of build timings and answers
 // builds/historyAll and builds/runAll from them: two machines' runs of one repository count
-// once; a member sees only their own machines; a send with no copy to go over asks for all
+// once; a send with no copy to go over asks for all
 // again; reset drops the days not sent.
 func TestBuildsCopyAnswersOverEveryMachine(t *testing.T) {
 	t.Parallel()
@@ -50,8 +50,7 @@ func TestBuildsCopyAnswersOverEveryMachine(t *testing.T) {
 	p := startPlaneWith(t, mem, controllink.NewPrivateKey(), func(c *Config) { c.Now = func() time.Time { return buildsNow } })
 	owner := p.host("OWNERS-MAC")
 	_, admin := p.client("Owner's window")
-	bea := p.invite(admin, "Bea", wire.UserRoleMember)
-	beas := p.machine(bea, "BEAS-MAC")
+	beas := p.host("BEAS-MAC")
 	send := func(host string, sync wire.BuildsSync) wire.BuildsSyncAnswer {
 		t.Helper()
 		params, _ := json.Marshal(sync)
@@ -79,7 +78,7 @@ func TestBuildsCopyAnswersOverEveryMachine(t *testing.T) {
 		Days: []wire.BuildsSyncDay{buildsDay(one), buildsDay(two, pr)}}); a.Full != nil {
 		t.Fatalf("full again: %+v", a)
 	}
-	// Bea's machine reads the same repository: the same run, and one of its own.
+	// The other machine reads the same repository: the same run.
 	send(beas.member.Host, wire.BuildsSync{Repo: repo, Reset: new(true), Days: []wire.BuildsSyncDay{buildsDay(two)}})
 
 	history := func(s *controllink.Session, scope *wire.ReportScope) wire.BuildsHistory {
@@ -99,13 +98,6 @@ func TestBuildsCopyAnswersOverEveryMachine(t *testing.T) {
 	if h.Total.Runs != 2 || h.Total.Green != 2 || len(h.Workflows) != 1 || len(h.Jobs) != 1 {
 		t.Fatalf("total %+v (run 2 is on both machines: once)", h.Total)
 	}
-	if mine := history(bea.window, nil); mine.Total.Runs != 1 || mine.ReadAt != nil {
-		t.Fatalf("Bea's own %+v", mine.Total)
-	}
-	if e := callError(t, bea.window, "", "builds/historyAll", wire.BuildsHistoryRequest{Repo: repo, Scope: org,
-		From: wire.DateOf(now.Add(-time.Hour)), To: wire.DateOf(now)}); e == "" {
-		t.Fatal("a member read the organisation")
-	}
 
 	var got wire.BuildsRunAnswer
 	if err := json.Unmarshal(call(t, admin, "", "builds/runAll", wire.BuildsRunRequest{Repo: repo, Ref: pr.Ref, Scope: org}), &got); err != nil {
@@ -124,6 +116,7 @@ func TestBuildsCopyAnswersOverEveryMachine(t *testing.T) {
 		t.Fatalf("after the day went: %+v", h.Total)
 	}
 	send(owner.member.Host, wire.BuildsSync{Repo: repo, Reset: new(true), Days: []wire.BuildsSyncDay{}})
+	send(beas.member.Host, wire.BuildsSync{Repo: repo, Reset: new(true), Days: []wire.BuildsSyncDay{}})
 	if h := history(admin, &wire.ReportScope{Kind: wire.ReportScopeKindMe}); h.Total.Runs != 0 {
 		t.Fatalf("after reset: %+v", h.Total)
 	}

@@ -1,32 +1,33 @@
 ---
 diataxis: how-to
 devices: [server]
-description: Run the hosted service, where a person signs up on the web with Apple, Google or GitHub and gets a control plane of their own, with nothing to install.
+description: Run the hosted service, where a person signs up on one web page with Apple, Google or GitHub and gets a control plane of their own, with nothing to install on a server.
 ---
 
 # Run the hosted service
 
-The hosted service is the shortest way in: a person with only a browser signs up with
+The hosted service is the shortest way in: a person signs up on one web page with
 Apple, Google or GitHub, and gets a control plane of their own. They type no command and hold no key
-([Direction](../explanation/direction.md)). This page is for whoever runs the service.
+([Direction](../explanation/direction.md)). Then they use the control plane from the Mac app
+and the Remote. The sign-up page is not a client. This page is for whoever runs the service.
 
-Each account's control plane is the same single-organisation control plane that Dragon Rider
+Each account's control plane is the same one-person control plane that Dragon Rider
 Host runs on a Mac. One `agents-hosted` process runs them all:
 
 - **Sign-up and the account page** are at your domain, such as `agentloops.dev`.
 - **Each account's control plane** is at a name of its own, such as
   `k3v9x0qa7b.cp.agentloops.dev`, with its own records under `accounts/<id>/` in the
   store, and its own control key, sealed in that place by Google Cloud KMS.
-- **The person who signed up** is their control plane's first person and admin. They sign
+- **The person who signed up** is their control plane's first and only person. They sign
   in to it with the same provider from the Mac app and the phone, with no code (#3386).
-- **The browser that signed up** is sent to its control plane with a pairing code in the
-  address, and pairs itself. Nobody types a code. Any other browser pairs with **Open in
-  This Browser** on the account page, after it signs in.
+- **The browser that signed up** goes to the account page. The page tells the person to
+  open Dragon Rider on their Mac and sign in with the same account. The phone pairs from
+  the Mac.
 - **Delete Account** stops the control plane and deletes everything it keeps. It asks for
   the account's name first.
 
 A hosted control plane has no ssh: it can't install, find or list machines over the
-service's own ssh. Machines join with a code or their join command, from the web page.
+service's own ssh. Machines join with a code or their join command, from the Mac app.
 
 ## Before you start
 

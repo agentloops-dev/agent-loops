@@ -49,13 +49,6 @@ struct RemoteSettingsWordsTests {
         #expect(shown.help?.contains("Scan the code") == true)
     }
 
-    @Test func policyIsLockedOnlyWhenALayerAboveSetsIt() {
-        #expect(RemoteSettingsWords.policyLock(nil) == nil)
-        #expect(RemoteSettingsWords.policyLock(DaemonAPI.PolicyState()) == nil)
-        #expect(RemoteSettingsWords.policyLock(DaemonAPI.PolicyState(stopAll: true)) == "Set by your organisation")
-        #expect(RemoteSettingsWords.policyLock(DaemonAPI.PolicyState(noPolicy: true)) == "Set by your organisation")
-    }
-
     @Test func machinesAreOnlyTheProjectsEachOnceWithItsFolders() {
         let box = MachineRef(rawValue: "build-box-2")
         let other = MachineRef(rawValue: "other")

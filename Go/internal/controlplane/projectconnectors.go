@@ -27,12 +27,63 @@ const projectConnectorsMost = 16
 var projectConnectorName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 var projectConnectorSecret = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
 
-func (s *Service) canEditProjectConnectors(project *records.Project, user string, admin bool) bool {
-	return project != nil && !project.IsRemoved() && user != "" && !s.suspended(user) && (admin || project.Owner == user)
+// canEditProjectConnectors says the project is there for the person to change: the one
+// person changes every project (#10657).
+func (s *Service) canEditProjectConnectors(project *records.Project, user string) bool {
+	return project != nil && !project.IsRemoved() && user != ""
 }
 
 func projectConnectorList(project *records.Project) wire.ProjectConnectors {
 	return wire.ProjectConnectors{Connectors: append([]wire.ProjectConnector{}, project.Connectors...)}
+}
+
+// projectConnectorsAnswer is the project's connectors with its event sources and its leader (#10633).
+func (m *Methods) projectConnectorsAnswer(ctx context.Context, project *records.Project) wire.ProjectConnectors {
+	list := projectConnectorList(project)
+	list.EventSources = m.projectConnectorEventSources(ctx, project)
+	list.Leader = m.eventLeader(project)
+	return list
+}
+
+// eventLeader is the machine and folder that hold the project's event lease now, or nil.
+func (m *Methods) eventLeader(project *records.Project) *wire.ProjectEventLeader {
+	if project.Events == nil || !m.liveLease(project.Events.Lease) {
+		return nil
+	}
+	lease := project.Events.Lease
+	leader := &wire.ProjectEventLeader{Machine: m.hostName(lease.Machine), Online: m.s.router.Reaches(lease.Machine)}
+	if lease.Folder != "" {
+		leader.Folder = &lease.Folder
+	}
+	return leader
+}
+
+func (m *Methods) liveLease(lease *records.ProjectEventLease) bool {
+	return lease != nil && lease.Machine != "" && m.s.now().Before(lease.ExpiresAt)
+}
+
+// platformReadState says whether the leader answers reads of a platform connector (#10633). A
+// credential on the leader is known only from its newest refusal, so no-credential is the leader's
+// own word, not a check the control plane makes.
+func (m *Methods) platformReadState(project *records.Project, provider string, hasHistory bool) string {
+	if !m.liveLease(project.Events.Lease) {
+		return "noLeader"
+	}
+	if !hasHistory {
+		return "noHistory"
+	}
+	if !m.s.router.Reaches(project.Events.Lease.Machine) {
+		return "leaderOffline"
+	}
+	for _, refusal := range project.Events.UserRefusals {
+		if strings.EqualFold(refusal.Connector, provider) {
+			if refusal.Reason == wire.UserConnectorRefusalReasonNoCredential {
+				return "noCredential"
+			}
+			break
+		}
+	}
+	return "ready"
 }
 
 func (m *Methods) projectConnectorEventSources(ctx context.Context, project *records.Project) []wire.ProjectConnectorEventSource {
@@ -65,7 +116,7 @@ func (m *Methods) projectConnectorEventSources(ctx context.Context, project *rec
 			}
 			m.pollingEventSourceStatus(&source, state.Lease, route.Active)
 		} else if route.Active && m.s.cfg.ProjectEvents {
-			m.platformEventSourceStatus(ctx, &source, route, reference, state.Lease)
+			m.platformEventSourceStatus(ctx, &source, route, reference, project)
 		}
 		sources = append(sources, source)
 	}
@@ -86,8 +137,10 @@ func (m *Methods) pollingEventSourceStatus(source *wire.ProjectConnectorEventSou
 	}
 }
 
-func (m *Methods) platformEventSourceStatus(ctx context.Context, source *wire.ProjectConnectorEventSource, route records.ProjectEventRoute, reference string, lease *records.ProjectEventLease) {
+func (m *Methods) platformEventSourceStatus(ctx context.Context, source *wire.ProjectConnectorEventSource, route records.ProjectEventRoute, reference string, project *records.Project) {
+	lease := project.Events.Lease
 	if source.Provider != "whatsapp" {
+		source.Read = new(m.platformReadState(project, source.Provider, true))
 		if active, err := m.s.platformEventSourceActive(ctx, route); err == nil && active {
 			source.State = "available"
 		}
@@ -99,6 +152,7 @@ func (m *Methods) platformEventSourceStatus(ctx context.Context, source *wire.Pr
 	}
 	// The leader keeps the history (#10629); with no leader among the receivers, nothing is kept.
 	leader := m.s.whatsAppLeader(lease, endpoint)
+	source.Read = new(m.platformReadState(project, source.Provider, leader != "" || !m.liveLease(lease)))
 	if leader == "" {
 		source.State = "waitingForLeader"
 		return
@@ -115,7 +169,7 @@ func (s *Service) machineProjectConnectors(ctx context.Context, host, projectID 
 		return wire.ProjectConnectors{}, err
 	}
 	owner := s.ownerOf(host)
-	if !s.canEditProjectConnectors(project, owner, false) {
+	if !s.canEditProjectConnectors(project, owner) {
 		return wire.ProjectConnectors{}, fail(notInProject, "The machine cannot read this project's connectors.")
 	}
 	folders, err := s.eventFoldersOnHost(ctx, host)
@@ -164,7 +218,7 @@ func machineConnectors(project *records.Project) []wire.ProjectConnector {
 	return entries
 }
 
-func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectConnectorSet, user string, admin bool) (wire.ProjectConnectors, error) {
+func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectConnectorSet, user string) (wire.ProjectConnectors, error) {
 	var result wire.ProjectConnectors
 	if !wire.ValidProjectID(request.Project) || !projectConnectorName.MatchString(request.Name) || request.Revision < 0 {
 		return result, fail(invalidParams, "Give a project, connector name and current revision.")
@@ -177,7 +231,7 @@ func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectC
 	if err != nil {
 		return result, err
 	}
-	if !m.s.canEditProjectConnectors(current, user, admin) {
+	if !m.s.canEditProjectConnectors(current, user) {
 		return result, fail(notInProject, "The project's connectors are unavailable to this caller.")
 	}
 	var organisation, topic string
@@ -199,7 +253,7 @@ func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectC
 	err = store.RetryConflicts(5, errors.New("project changed during connector setup"), func() error {
 		changed = false
 		kept, err := m.records.ChangeProject(ctx, request.Project, func(project *records.Project) (*records.Project, error) {
-			if !m.s.canEditProjectConnectors(project, user, admin) {
+			if !m.s.canEditProjectConnectors(project, user) {
 				return nil, fail(notInProject, "The project's connectors are unavailable to this caller.")
 			}
 			next, err := replaceProjectConnector(project, &request, definition, organisation, topic)
@@ -207,8 +261,7 @@ func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectC
 			return next, err
 		})
 		if err == nil && kept != nil {
-			result = projectConnectorList(kept)
-			result.EventSources = m.projectConnectorEventSources(ctx, kept)
+			result = m.projectConnectorsAnswer(ctx, kept)
 		}
 		return err
 	})

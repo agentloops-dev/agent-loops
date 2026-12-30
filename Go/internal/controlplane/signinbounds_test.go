@@ -10,7 +10,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin/signintest"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 	"github.com/agentloops-dev/agent-loops/Go/internal/secretrelease"
@@ -171,59 +170,9 @@ func TestLinkRequestsAreAtMostACount(t *testing.T) {
 	}
 }
 
-// A refresh token over the largest is not kept at a sign-in, which still works. A renewed one is
-// kept whatever its size: the old one is spent, and would suspend its person.
-func TestARefreshTokenHasALargestSizeAndNeverSignsAnyoneOut(t *testing.T) {
-	t.Parallel()
-	prov := signintest.NewProvider(t, "RS256", "")
-	p, _, owner, _ := orgPlane(t, prov, nil)
-	addOrg(t, owner, prov, wire.OrgProviderJoinAnyone)
-	si := p.s.signIns
-	if si.sealTicketRefresh(t.Context(), "k", strings.Repeat("r", refreshTokenMost+1)) != nil {
-		t.Fatal("kept one over the largest")
-	}
-	sealed := si.sealTicketRefresh(t.Context(), "k", strings.Repeat("r", refreshTokenMost))
-	if sealed == nil {
-		t.Fatal("refused one at the largest")
-	}
-	// A ticket with it, and the longest account a person's record can hold, fits.
-	ticket, err := records.Encode(orgTicket{Account: strings.Repeat("a", 16<<10), Refresh: sealed})
-	must(t, err)
-	if len(ticket) > oidcTicketMostBytes {
-		t.Fatalf("a ticket is %d bytes", len(ticket))
-	}
-	must(t, si.writeRefresh(t.Context(), "p", "acme-okta", strings.Repeat("r", refreshTokenMost), records.Now(), nil, store.Always))
-	if n := sizeOf(t, p.store, refreshKey("p", "acme-okta")); n > 32<<10 {
-		t.Fatalf("a record is %d bytes", n)
-	}
-	b := &browser{prov: prov}
-	prov.SignInAs(signintest.Claims{"sub": "00u-kim", "email": "kim@acme.test", "name": "Kim"})
-	kim, err := p.signInOrg(t, b)
-	must(t, err)
-	id := personOf(t, p, kim)
-	must(t, si.writeRefresh(t.Context(), id, "acme-okta", strings.Repeat("r", 2*refreshTokenMost), records.Now(), nil, store.Always))
-	if got := si.checkRefresh(t.Context(), id, "acme-okta"); got != refreshGood || p.s.records.Person(id).IsSuspended() {
-		t.Fatalf("an old large token: %v", got)
-	}
-}
-
-func TestAnAccountNameTooLongForATicketIsRefused(t *testing.T) {
-	t.Parallel()
-	prov := signintest.NewProvider(t, "RS256", "")
-	p, _, owner, _ := orgPlane(t, prov, nil)
-	addOrg(t, owner, prov, wire.OrgProviderJoinAnyone)
-	prov.SignInAs(signintest.Claims{"sub": strings.Repeat("s", oidcTicketMostBytes), "email": "kim@acme.test", "name": "Kim"})
-	if _, err := p.signInOrg(t, &browser{prov: prov}); err == nil || !strings.Contains(err.Error(), "too long") {
-		t.Fatal(err)
-	}
-	if keys, err := p.store.List(t.Context(), oidcTicketPrefix); err != nil || len(keys) != 0 {
-		t.Fatalf("%v %v", keys, err)
-	}
-}
-
 func TestReleaseKeysHaveACapAndKeptOnesOpen(t *testing.T) {
 	t.Parallel()
-	p, _, _, _ := orgPlane(t, signintest.NewProvider(t, "RS256", ""), nil)
+	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), withKeeper(newKeeperKey()))
 	first, err := p.s.releaseKey(t.Context(), "BOX-1", true)
 	must(t, err)
 	if n := sizeOf(t, p.store, releaseKeyKey("BOX-1")); n > releaseKeyMostBytes {
@@ -263,30 +212,5 @@ func TestTheApprovalsTakenAreCounted(t *testing.T) {
 	}
 	if n, err := p.s.forgetOldReleases(t.Context(), "BOX", now.Add(3*secretrelease.ApprovalLifetime)); err != nil || n != 0 {
 		t.Fatalf("%d left: %v", n, err)
-	}
-}
-
-// A removed person's SCIM name goes, and no one else's, nor one claimed for a person not made yet.
-func TestTheSweepDropsARemovedPersonsSCIMName(t *testing.T) {
-	t.Parallel()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	yes := true
-	for _, q := range []records.Person{{ID: "GONE", Name: "Gone", Kind: records.KindPerson, Role: records.RoleMember, Removed: &yes}, {ID: "HERE", Name: "Here", Kind: records.KindPerson, Role: records.RoleMember}} {
-		must(t, p.s.records.SavePerson(t.Context(), q))
-	}
-	d := scimDirectory{p.s}
-	for _, user := range []string{"GONE", "HERE", "NOT-YET"} {
-		must(t, d.claimName(t.Context(), "acme", user+"@acme.test", user))
-	}
-	n, _, err := sweepScimNames(t.Context(), p.s.records, time.Now(), 10)
-	must(t, err)
-	if n != 1 || sizeOf(t, p.store, scimNameKey("acme", "GONE@acme.test")) != 0 || sizeOf(t, p.store, scimNameKey("acme", "HERE@acme.test")) == 0 ||
-		sizeOf(t, p.store, scimNameKey("acme", "NOT-YET@acme.test")) == 0 {
-		t.Fatalf("%d went", n)
-	}
-	for _, k := range must1(p.store.List(t.Context(), scimPrefix)) {
-		if k.Size > 1<<10 {
-			t.Fatalf("a name is %d bytes", k.Size)
-		}
 	}
 }

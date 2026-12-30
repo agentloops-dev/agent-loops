@@ -75,8 +75,8 @@ does not have the entitlement, even when the App ID has the capability. So the M
 that a release makes (Developer ID) cannot open Apple's sheet, and it shows a line in place
 of the Apple button (#4279). Only a development build of the Mac app has it.
 
-You do not need a **Services ID**. A Services ID is for Sign in with Apple on a web page,
-and the web page pairs from a code shown on a signed-in client.
+You do not need a **Services ID** for the Mac app or the Remote. A Services ID is for Sign in
+with Apple on a web page, and the only web page is the hosted sign-up page.
 
 ### Add the entitlement
 
@@ -105,14 +105,12 @@ In `Go/internal/controlplane/signin/config.go`:
   audience. Make it your two bundle ids.
 - `AppAppleEnabled` is `true` already. Keep it so.
 
-### Why Apple is invite only
+### Why Apple is added on a paired client
 
-Google gives the Workspace domain of an account, so an admin can let a domain join with no
-invite. Apple gives no domain. Also, a person can hide their email from Apple sign-in. Then
-the control plane gets a relay address, not their real one. So the control plane cannot
-match an Apple sign-in to a domain or to an invite's email. A person who signs in with Apple
-first joins with an invite code, and then adds Apple as a sign-in. The control plane knows
-them by their Apple account, not by the relay address.
+A person can hide their email from Apple sign-in. Then the control plane gets a relay
+address, not their real one. So the person pairs a client with a code first, and then adds
+Apple as a sign-in. The control plane knows them by their Apple account, not by the relay
+address.
 
 ## Google
 
@@ -172,8 +170,8 @@ service. The Mac window and the Remote must still have the Apple entitlement fro
 
 ## Turn the providers on
 
-An admin turns each provider on in **Settings ▸ Control plane ▸ Sign-in**, and can allow
-Google Workspace domains and GitHub organisations. See [Turn a provider
+The person turns each provider on in **Settings ▸ Control plane ▸ Sign-in**, and can allow
+GitHub organisations. See [Turn a provider
 on](sign-in-with-google-apple-or-github.md#turn-a-provider-on).
 
 ## Check that it works

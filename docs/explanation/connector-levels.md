@@ -1,7 +1,7 @@
 ---
 diataxis: explanation
 description: What the five levels on every connector mean (Tools, Events, Views, Workflows, Tested), where they come from, why they exist, and where the connectors that Dragon Rider makes come from.
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 ---
 
 # Connector levels
@@ -37,7 +37,7 @@ agent running and polling for it. The app reads it from the `events` that the se
 declares when it starts, as the MCP events draft describes.
 
 **Views.** The connector has pages of its own (`ui://` views, MCP Apps) that the app draws
-in a chat or as a pin, on the Mac, the Remote and the web page. A view is where you act
+in a chat or as a pin, on the Mac and the Remote. A view is where you act
 yourself: merge a pull request, start an agent on an issue. The app reads it from the
 tools and resources that name a `ui://` view. See
 [Views in a conversation](views.md).
@@ -73,8 +73,8 @@ such as "Reaches Tools, Events, Views. Not yet Workflows, Tested."
 
 ## Where you see them
 
-- On every **Connectors** page, for a folder and your own, on the Mac, the
-  Remote and the web page.
+- On every **Connectors** page, for a folder and your own, on the Mac and the
+  Remote.
 - In the Mac's catalogue (**Add Connector…**), on each row and on a connector's detail.
   The catalogue is on the Mac only.
 
@@ -83,7 +83,7 @@ such as "Reaches Tools, Events, Views. Not yet Workflows, Tested."
 A capability level tells you what a connector can do. The scope of an event source
 tells you who owns the connection and where its events go.
 
-- A **platform** source uses an organisation app. The control plane verifies the
+- A **platform** source uses a platform app. The control plane verifies the
   webhook and routes references to the registered project. GitHub, Slack and WhatsApp
   have platform setup. [Connect a platform app](../how-to/connect-a-platform.md).
 - A **project** source uses a project configuration and credentials on an approved

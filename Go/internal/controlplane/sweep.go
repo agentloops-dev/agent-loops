@@ -20,9 +20,9 @@ import (
 const (
 	codesKeptAfterExpiry = 24 * time.Hour
 	tombstonesKept       = 7 * 24 * time.Hour
-	// A removed person goes once every code they made has run out (FR-029, #3126).
-	removedPeopleKept = inviteLifetime + tombstonesKept
-	// One with a sign-in goes 90 days on, when the provider's cutoff refuses it (#6756).
+	// A person an older build removed (FR-029, #3126) goes 14 days on; one with a sign-in 90
+	// days on (#6756). People are removed no more (#10657).
+	removedPeopleKept  = 7*24*time.Hour + tombstonesKept
 	removedSignInsKept = 90 * 24 * time.Hour
 	leftoversKept      = time.Hour
 	sweepEvery         = time.Hour
@@ -228,11 +228,11 @@ func (r *round) recordSteps() []func() error {
 // orphanSteps are what outlived what it belonged to (#2293): the lease of a host that has
 // no record, once it has run out (an expired lease fences no copy), a host's folder list
 // once its record is gone from the store too (#3125), and what is kept of machines that are
-// gone (#6968, #6969) and of old failed makes (#6971).
+// gone (#6968, #6969) and of old failed makes (#6971), and what clients sent of their stores before #10666.
 func (r *round) orphanSteps() []func() error {
 	sweeps := []func(context.Context, *records.Records, time.Time, int) (int, bool, error){
-		sweepOrphanLeases, sweepOrphanFolderLists, sweepMachineNames, sweepScimNames, sweepRemovedOrgProviders, sweepUserRecords,
-		sweepMachineSetups, sweepMachineVersions, sweepApprovalsOfGone, providers.SweepFailedMakes,
+		sweepOrphanLeases, sweepOrphanFolderLists, sweepMachineNames, sweepUserRecords,
+		sweepMachineSetups, sweepMachineVersions, sweepApprovalsOfGone, providers.SweepFailedMakes, sweepClientStoreSizes,
 	}
 	steps := make([]func() error, 0, len(sweeps))
 	for i, step := range sweeps {
@@ -451,12 +451,6 @@ func sweepTombstone(ctx context.Context, s store.Store, key string, now time.Tim
 	if again == nil || again.ETag != object.ETag {
 		return false, false, nil
 	}
-	// The cutoff before the delete: a sign-in is always refused by one of the two (#6756).
-	if strings.HasPrefix(key, records.PeoplePrefix) {
-		if err := closeJoins(ctx, s, mark.SignIns, records.At(now)); err != nil {
-			return false, false, err
-		}
-	}
 	if err := s.Delete(ctx, key); err != nil {
 		return false, false, err
 	}
@@ -464,11 +458,11 @@ func sweepTombstone(ctx context.Context, s store.Store, key string, now time.Tim
 }
 
 // tombstoneBefore is the time before which a tombstone at key was forgotten goes, or false
-// when the record is kept. A removed project (#2711), group or person (#3126) is forgotten
+// when the record is kept. A removed project (#2711) or person (#3126) is forgotten
 // when it was removed; removing one always gives it removedAt.
 func tombstoneBefore(key string, mark *tombstoneMark, now time.Time) (time.Time, bool) {
 	before := now.Add(-tombstonesKept)
-	if !strings.HasPrefix(key, records.ProjectsPrefix) && !strings.HasPrefix(key, records.GroupsPrefix) &&
+	if !strings.HasPrefix(key, records.ProjectsPrefix) &&
 		!strings.HasPrefix(key, records.PeoplePrefix) {
 		return before, true
 	}
@@ -533,51 +527,6 @@ func personGone(ctx context.Context, rs *records.Records, person string) (bool, 
 	// One made at another copy, and not read here yet, has a record in the store.
 	record, err := rs.Store.Get(ctx, records.PersonKey(person))
 	return err == nil && record == nil, err
-}
-
-// sweepScimNames deletes, at most most, the SCIM names of removed people (#7249). A person whose
-// record is gone is left: a sync claims a name before it makes the person. full says it
-// stopped at most.
-func sweepScimNames(ctx context.Context, rs *records.Records, _ time.Time, most int) (deleted int, full bool, err error) {
-	s := rs.Store
-	keys, err := s.List(ctx, scimPrefix)
-	if err != nil {
-		return 0, false, err
-	}
-	for _, k := range keys {
-		if !strings.Contains(k.Key, "/names/") {
-			continue
-		}
-		if deleted >= most {
-			return deleted, true, nil
-		}
-		object, err := s.Get(ctx, k.Key)
-		if err != nil {
-			return deleted, false, err
-		}
-		var held struct {
-			User string `json:"user"`
-		}
-		if object == nil || json.Unmarshal(object.Data, &held) != nil {
-			continue
-		}
-		if p := rs.Person(held.User); p == nil || !p.IsRemoved() {
-			continue
-		}
-		// Read again just before: another person can have claimed it since.
-		again, err := s.Get(ctx, k.Key)
-		if err != nil {
-			return deleted, false, err
-		}
-		if again == nil || again.ETag != object.ETag {
-			continue
-		}
-		if err := s.Delete(ctx, k.Key); err != nil {
-			return deleted, false, err
-		}
-		deleted++
-	}
-	return deleted, false, nil
 }
 
 // sweepMachineNames deletes, at most most, the machine-N counters of removed people (#6759):
@@ -656,121 +605,11 @@ func sweepUserRecords(ctx context.Context, rs *records.Records, now time.Time, m
 	return deleted, deleted >= most, err
 }
 
-// removedOrgProvidersKept is how long a removed org provider's tombstone stays (#6774).
-const removedOrgProvidersKept = 90 * 24 * time.Hour
-
-// sweepRemovedOrgProviders deletes, at most most, removed org providers' tombstones 90 days
-// after their removal (#6774). A tombstone keeps a new provider from the id, and so from the
-// sign-ins, the suspensions and the SCIM tokens and names of the one before: while one of
-// those is there, it stays. full says it stopped at most.
-func sweepRemovedOrgProviders(ctx context.Context, rs *records.Records, now time.Time, most int) (deleted int, full bool, err error) {
-	s := rs.Store
-	keys, err := s.List(ctx, orgProvidersPrefix)
-	if err != nil {
-		return 0, false, err
-	}
-	var old []string
-	for _, k := range keys {
-		id, ok := strings.CutSuffix(strings.TrimPrefix(k.Key, orgProvidersPrefix), ".json")
-		if !ok || strings.HasSuffix(k.Key, orgProviderSecret) {
-			continue
-		}
-		object, err := s.Get(ctx, k.Key)
-		if err != nil {
-			return 0, false, err
-		}
-		var stored orgProviderStored
-		if object != nil && json.Unmarshal(object.Data, &stored) == nil && stored.ID == id && stored.Removed != nil &&
-			now.Sub(stored.Removed.Time) >= removedOrgProvidersKept {
-			old = append(old, id)
-		}
-	}
-	if len(old) == 0 {
-		return 0, false, nil
-	}
-	named, ok, err := orgProvidersNamed(ctx, rs)
-	if err != nil || !ok {
-		return 0, false, err
-	}
-	for _, id := range old {
-		if deleted >= most {
-			return deleted, true, nil
-		}
-		names, err := s.List(ctx, scimPrefix+id+"/")
-		if err != nil {
-			return deleted, false, err
-		}
-		if named[id] || len(names) > 0 {
-			continue
-		}
-		// Its secret too, which its removal could not delete.
-		if err := s.Delete(ctx, orgProviderSecretKey(id)); err != nil {
-			return deleted, false, err
-		}
-		if err := s.Delete(ctx, orgProviderKey(id)); err != nil {
-			return deleted, false, err
-		}
-		deleted++
-	}
-	return deleted, false, nil
-}
-
-// orgProvidersNamed is each provider that a person, removed or not, or a SCIM token names.
-// ok is false when a record cannot be read, and so may name any.
-func orgProvidersNamed(ctx context.Context, rs *records.Records) (names map[string]bool, ok bool, err error) {
-	named := map[string]bool{}
-	people, err := rs.Store.List(ctx, records.PeoplePrefix)
-	if err != nil {
-		return nil, false, err
-	}
-	tokens, err := rs.Store.List(ctx, scimTokensPrefix)
-	if err != nil {
-		return nil, false, err
-	}
-	for _, k := range append(people, tokens...) {
-		object, err := rs.Store.Get(ctx, k.Key)
-		if err != nil {
-			return nil, false, err
-		}
-		if object == nil {
-			continue
-		}
-		// What both records name a provider by: a person's parts, and a token's own field.
-		var r struct {
-			Provider string           `json:"provider"`
-			SignIns  []records.SignIn `json:"signIns"`
-			SCIM     *struct {
-				Provider string `json:"provider"`
-			} `json:"scim"`
-			Suspended *struct {
-				Provider string `json:"provider"`
-			} `json:"suspended"`
-		}
-		if err := json.Unmarshal(object.Data, &r); err != nil {
-			return nil, false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
-		}
-		named[r.Provider] = true
-		for _, in := range r.SignIns {
-			named[in.Provider] = true
-		}
-		if r.SCIM != nil {
-			named[r.SCIM.Provider] = true
-		}
-		if r.Suspended != nil {
-			named[r.Suspended.Provider] = true
-		}
-	}
-	return named, true, nil
-}
-
 // sweepRequests reads each request store, so the ended requests go within the hour
 // (#3649), not only when someone next lists them: each list deletes what is past its
 // own bound on the way (joins, lock joins and sign-ins an hour after they end, link
-// requests a day after, decided governance requests after
-// 30 days, and a removed person's or machine's at once), the channel links not used for
-// linkUnusedKept (#6763), the governance approvals of a person or group that is gone
-// (#3748), the policy versions replaced policyVersionAge ago (#6765), and the SCIM
-// tokens that stopped working deadTokenKept ago (#6766). Last, the capacity samples of copies that
+// requests a day after, and a removed person's or machine's at once), the channel links not
+// used for linkUnusedKept (#6763) and the policy versions replaced policyVersionAge ago (#6765). Last, the capacity samples of copies that
 // crashed (#7251).
 func (s *Service) sweepRequests(ctx context.Context, now time.Time) {
 	failed := func(what string, err error) {
@@ -788,15 +627,6 @@ func (s *Service) sweepRequests(ctx context.Context, now time.Time) {
 	_, err = s.links.all(ctx)
 	failed("link requests", err)
 	failed("channel links", s.links.expire(ctx, now, mostPerSweep))
-	_, err = s.governanceUsage(ctx)
-	failed("governance reports", err)
-	_, err = s.governanceRequests(ctx, now)
-	failed("governance requests", err)
-	failed("governance approvals", s.sweepApprovals(ctx))
-	failed("policy versions", s.sweepPolicyVersions(ctx, now))
-	failed("SCIM tokens", s.scimTokens.sweep(ctx, now))
-	_, err = s.removeRequests(ctx)
-	failed("remove requests", err)
 	failed("capacity samples", sweepControlCapacity(ctx, s.cfg.Store, now))
 }
 

@@ -18,8 +18,7 @@ func (p *Providers) StartToJoin(request *wire.MachineInstall, person string) err
 	}
 	link := WorkspaceLink{Provider: string(*request.Provider), Workspace: *request.Workspace}
 	w := p.workspace(&link)
-	if w == nil || w.State != "stopped" || p.carriedCodespace(&link, request.Destination) != nil ||
-		!p.mayLink(person, link.Provider, link.Workspace) {
+	if w == nil || w.State != "stopped" || p.carriedCodespace(&link, request.Destination) != nil {
 		return nil
 	}
 	name := trimSpaces(deref(request.Name))

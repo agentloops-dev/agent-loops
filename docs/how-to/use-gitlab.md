@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Connect GitLab with the gitlab.com sign-in or an access token, set up a folder's Tasks, Code review and CI from it, and work with merge requests, issues and pipelines on their pages.
 ---
 
@@ -12,7 +12,7 @@ and issues and to comment on them, events such as `checks.failed`, and three pag
 **Merge requests**, **Issues** and a merge request's page. It uses GitLab's REST API, not
 GitLab's own MCP server, and not `glab`.
 
-The Mac window, the Remote on iPhone and iPad, and the web page show the same connection,
+The Mac window and the Remote on iPhone and iPad show the same connection,
 the same set-up and the same pages, because the host keeps the state.
 
 ## Before you start
@@ -27,7 +27,7 @@ ways in. The sheet has a picker for them, **gitlab.com** and **Access token**.
 
 Open the sheet from a folder's **Connectors** page with **Connect GitLab…**, or from
 **Connectors** (under Activity in the sidebar). On the Mac, choose
-**Connect… ▸ GitLab** there. On the Remote and the web page, choose **Connect GitLab…**.
+**Connect… ▸ GitLab** there. On the Remote, choose **Connect GitLab…**.
 
 ### On gitlab.com: sign in
 

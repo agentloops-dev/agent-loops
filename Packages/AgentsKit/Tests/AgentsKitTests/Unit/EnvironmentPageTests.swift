@@ -47,7 +47,7 @@ struct EnvironmentPageTests {
             ]),
             EnvFile(layer: .repo, path: "/src/shop/.agents/env", folder: "/src/shop", variables: [
                 EnvVariable(name: "NODE_OPTIONS", value: "--require x", line: 1, state: .refused),
-                EnvVariable(name: "HTTP_PROXY", value: "http://p", line: 2, state: .policyBlocked),
+                EnvVariable(name: "HTTP_PROXY", value: "http://p", line: 2, state: .refused),
                 EnvVariable(name: "PORT", value: "8081", line: 3),
             ], uncommitted: true),
         ]
@@ -58,7 +58,7 @@ struct EnvironmentPageTests {
         try #require(groups.map(\.title) == ["Needs you", "Yours", "Repo · Agents", "Repo · shop"])
         let needs = groups[0].items // index-ok: the #require above says there are four groups
         try #require(needs.map(\.name) == ["NODE_OPTIONS", "HTTP_PROXY"])
-        #expect(needs.map(\.needs) == ["A repo cannot set this. Not given.", "Blocked by your organisation’s policy."])
+        #expect(needs.map(\.needs) == ["A repo cannot set this. Not given.", "A repo cannot set this. Not given."])
         let shop = groups[3] // index-ok: the #require above says there are four groups
         #expect(shop.uncommitted)
         #expect(shop.items.map(\.name) == ["PORT"])

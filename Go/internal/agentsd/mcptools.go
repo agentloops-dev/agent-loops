@@ -10,33 +10,33 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Allow, Ask or Off for each tool of a connector (#4099). The levels are the policy's
-// connectorTools rule, in your layer for a connector of yours and in the folder's
-// .agents/policy.json for one of the folder's, so a layer below can only make them tighter
-// (policylayers.ToolLevel). A connector's tools are what its last health check's tools/list
-// gave (mcphealth.go), with whether each writes from its annotations.
+// Allow, Ask or Off for each tool of a connector (#4099). The levels are the connectorTools
+// setting (agentsettings.go): yours for a connector of yours, and the folder's
+// .agents/folder.json for one of the folder's. A folder's level comes before yours
+// (agentsettings.ToolLevel). A connector's tools are what its last health check's
+// tools/list gave (mcphealth.go), with whether each writes from its annotations.
 //
 // What enforces them: an Off tool is in the runtime's own deny list where it has one
 // (Claude's disallowedTools, Copilot's --deny-tool, OpenCode's tools), and a permission
 // request for a tool is answered by its level before any card (Permission): Allow allows
-// it, Off refuses it with the rule named in the chat, and Ask shows the card.
+// it, Off refuses it with where the level comes from named in the chat, and Ask shows the
+// card.
 
-// toolLevelLayers is the layers for a destination's connectors, top down: the
-// organisation's, yours, and the folder's for a folder. The last is the one a person edits
-// there.
-func (d *Daemon) toolLevelLayers(folder string) []policylayers.Layer {
-	layers := []policylayers.Layer{
-		{Ref: orgLayerRef(d.orgPolicy()), Rules: orgRulesFrom(d.orgPolicy())},
-		{Ref: youLayerRef(), Rules: d.yourPolicyRules()},
+// toolSettings is the settings for a destination's connectors: yours, and the folder's for
+// a folder. The edited one is the one a person changes there.
+func (d *Daemon) toolSettings(folder string) (pair agentsettings.Pair, edited *wire.AgentSettings) {
+	yours := d.yourSettings()
+	pair.Yours = &yours
+	if folder == "" {
+		return pair, pair.Yours
 	}
-	if folder != "" {
-		layers = append(layers, policylayers.Layer{Ref: folderLayerRef(folder), Rules: d.folderApprovedRules(folder)})
-	}
-	return layers
+	f := d.folderSettings(folder)
+	pair.Folder = &f
+	return pair, pair.Folder
 }
 
 // checkedTools is a connector's tools as its last answered check found them, and the
@@ -68,16 +68,11 @@ func (d *Daemon) mcpTools(dest wire.SkillDestination, name string) (wire.MCPTool
 		return wire.MCPToolsAnswer{}, mcpRefusal(err)
 	}
 	folder := destinationFolder(dest)
-	layers := d.toolLevelLayers(folder)
-	edited, above := layers[len(layers)-1], layers[:len(layers)-1]
+	pair, edited := d.toolSettings(folder)
 	answer := wire.MCPToolsAnswer{Name: name, Tools: []wire.MCPToolRow{}}
-	if rule, ok := edited.Rules.ConnectorTools[name]; ok && rule.Writes != nil {
+	if rule, ok := edited.ConnectorTools[name]; ok && rule.Writes != nil {
 		w := *rule.Writes
 		answer.Writes = &w
-	}
-	if v, by := policylayers.WritesLevel(above, name); by != nil {
-		line := policylayers.LayerName(*by) + ": at most " + policylayers.ToolLevelWords(v)
-		answer.WritesCap, answer.WritesCapLine = &v, &line
 	}
 	var at *string
 	if folder != "" {
@@ -93,30 +88,26 @@ func (d *Daemon) mcpTools(dest wire.SkillDestination, name string) (wire.MCPTool
 		return answer, nil
 	}
 	for _, t := range tools {
-		level, _ := policylayers.ToolLevel(layers, name, t.name, t.writes)
+		level, _ := agentsettings.ToolLevel(pair, name, t.name, t.writes)
 		row := wire.MCPToolRow{Name: t.name, Writes: t.writes, Level: level}
 		if t.title != "" && t.title != t.name {
 			title := t.title
 			row.Title = &title
 		}
-		if rule, ok := edited.Rules.ConnectorTools[name]; ok {
+		if rule, ok := edited.ConnectorTools[name]; ok {
 			if v, ok := rule.Tools[t.name]; ok {
 				row.Own = &v
 			}
-		}
-		if v, by := policylayers.ToolLevel(above, name, t.name, t.writes); by != nil {
-			line := policylayers.LayerName(*by) + ": at most " + policylayers.ToolLevelWords(v)
-			row.Cap, row.CapLine = &v, &line
 		}
 		answer.Tools = append(answer.Tools, row)
 	}
 	return answer, nil
 }
 
-// withToolLevel is rules with one level set, or cleared when level is nil: a tool's own, or
-// the writes switch when tool is nil. A connector left with nothing set is taken out.
-func withToolLevel(rules wire.PolicyRules, name string, tool *string, level *wire.ConnectorToolLevel) wire.PolicyRules { //nolint:gocritic // hugeParam: the body changes its own copy
-	all := map[string]wire.PolicyConnectorRule{}
+// withToolLevel is settings with one level set, or cleared when level is nil: a tool's own,
+// or the writes switch when tool is nil. A connector left with nothing set is taken out.
+func withToolLevel(rules wire.AgentSettings, name string, tool *string, level *wire.ConnectorToolLevel) wire.AgentSettings { //nolint:gocritic // hugeParam: the body changes its own copy
+	all := map[string]wire.ConnectorToolRule{}
 	for k, v := range rules.ConnectorTools {
 		all[k] = v
 	}
@@ -150,10 +141,10 @@ func withToolLevel(rules wire.PolicyRules, name string, tool *string, level *wir
 	return rules
 }
 
-// mcpSetToolLevel is mcp/setToolLevel: the level written to the destination's layer, by the
-// person's own clients only (an agent never loosens its own tools).
+// mcpSetToolLevel is mcp/setToolLevel: the level written to the destination's settings, by
+// the person's own clients only (an agent never loosens its own tools).
 func (d *Daemon) mcpSetToolLevel(c *Client, r wire.MCPSetToolLevelRequest) (wire.MCPToolsAnswer, error) {
-	if err := forbiddenCallerRefusal(c); err != nil {
+	if err := settingsCallerRefusal(c); err != nil {
 		return wire.MCPToolsAnswer{}, err
 	}
 	if err := d.requireMCPFolder(r.Destination); err != nil {
@@ -163,23 +154,12 @@ func (d *Daemon) mcpSetToolLevel(c *Client, r wire.MCPSetToolLevelRequest) (wire
 		return wire.MCPToolsAnswer{}, Invalid("a connector and a tool need a name")
 	}
 	if folder := destinationFolder(r.Destination); folder != "" {
-		rules := withToolLevel(d.folderApprovedRules(folder), r.Name, r.Tool, r.Level)
-		if _, err := d.setFolderPolicy(wire.SetFolderPolicyRequest{Folder: store.FolderURL(folder), Rules: rules}); err != nil {
+		next := withToolLevel(d.folderSettings(folder), r.Name, r.Tool, r.Level)
+		if err := d.setFolderSettings(&wire.SetFolderAgentSettingsRequest{Folder: store.FolderURL(folder), Settings: next}); err != nil {
 			return wire.MCPToolsAnswer{}, err
 		}
-	} else {
-		err := d.editYoursLocked(func(rules *wire.PolicyRules) error {
-			next := withToolLevel(*rules, r.Name, r.Tool, r.Level)
-			raw, _ := json.Marshal(next)
-			if _, err := policylayers.Validate(raw); err != nil {
-				return Invalid("Your policy: %v", err)
-			}
-			*rules = next
-			return nil
-		})
-		if err != nil {
-			return wire.MCPToolsAnswer{}, err
-		}
+	} else if err := d.saveYourSettings(withToolLevel(cloneSettings(d.yourSettings()), r.Name, r.Tool, r.Level)); err != nil {
+		return wire.MCPToolsAnswer{}, err
 	}
 	return d.mcpTools(r.Destination, r.Name)
 }
@@ -199,14 +179,14 @@ func (d *Daemon) registerMCPTools() {
 type sessionTool struct {
 	server, tool string
 	level        wire.ConnectorToolLevel
-	decides      *wire.PolicyLayerRef
+	from         agentsettings.From
 }
 
 // sessionToolLevels is every tool a session in folder is given that the rule or its
-// default sets, by connector: each checked tool with its level, and each tool a layer names
-// that no check has seen yet (a tool not checked counts as one that writes).
+// default sets, by connector: each checked tool with its level, and each tool the settings
+// name that no check has seen yet (a tool not checked counts as one that writes).
 func (d *Daemon) sessionToolLevels(folder string, agent wire.UUID) []sessionTool {
-	layers := d.toolLevelLayers(folder)
+	pair, _ := d.toolSettings(folder)
 	var out []sessionTool
 	list := d.sessionEntries(folder, agent)
 	for j := range list {
@@ -215,12 +195,15 @@ func (d *Daemon) sessionToolLevels(folder string, agent wire.UUID) []sessionTool
 		seen := map[string]bool{}
 		for _, t := range tools {
 			seen[t.name] = true
-			level, by := policylayers.ToolLevel(layers, e.name, t.name, t.writes)
-			out = append(out, sessionTool{server: e.name, tool: t.name, level: level, decides: by})
+			level, from := agentsettings.ToolLevel(pair, e.name, t.name, t.writes)
+			out = append(out, sessionTool{server: e.name, tool: t.name, level: level, from: from})
 		}
 		var named []string
-		for i := range layers {
-			for t := range layers[i].Rules.ConnectorTools[e.name].Tools {
+		for _, s := range []*wire.AgentSettings{pair.Folder, pair.Yours} {
+			if s == nil {
+				continue
+			}
+			for t := range s.ConnectorTools[e.name].Tools {
 				if !seen[t] {
 					seen[t] = true
 					named = append(named, t)
@@ -229,8 +212,8 @@ func (d *Daemon) sessionToolLevels(folder string, agent wire.UUID) []sessionTool
 		}
 		sort.Strings(named)
 		for _, t := range named {
-			level, by := policylayers.ToolLevel(layers, e.name, t, true)
-			out = append(out, sessionTool{server: e.name, tool: t, level: level, decides: by})
+			level, from := agentsettings.ToolLevel(pair, e.name, t, true)
+			out = append(out, sessionTool{server: e.name, tool: t, level: level, from: from})
 		}
 	}
 	return out
@@ -356,12 +339,7 @@ func (l *live) toolLevelAnswer(req wire.PermissionRequest) (string, bool) { //no
 		}
 	case wire.ConnectorToolLevelOff:
 		option := pick(wire.PermissionOptionKindRejectOnce, wire.PermissionOptionKindRejectAlways)
-		words := toolOffWords(hit.server, hit.tool, hit.decides)
-		var err error
-		if hit.decides != nil {
-			err = policyRefusal("policy", string(wire.PolicyRuleNameConnectorTools), words, nil, *hit.decides)
-		}
-		d.recordPolicyStop(l.id, err, "", words)
+		d.record(l.id, runtimeNote(toolOffWords(hit.server, hit.tool, hit.from)))
 		return option, true
 	case wire.ConnectorToolLevelAsk:
 		// Nothing to do for these.
@@ -370,9 +348,9 @@ func (l *live) toolLevelAnswer(req wire.PermissionRequest) (string, bool) { //no
 }
 
 // toolOffWords says which tool is off and where to change it.
-func toolOffWords(server, tool string, by *wire.PolicyLayerRef) string {
+func toolOffWords(server, tool string, from agentsettings.From) string {
 	where := "Connectors in Settings"
-	if by != nil && by.Kind == "folder" {
+	if from == agentsettings.FromFolder {
 		where = "the folder's Connectors"
 	}
 	return "The tool " + tool + " of " + server + " is Off. Change it in " + where + "."

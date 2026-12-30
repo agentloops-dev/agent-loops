@@ -10,7 +10,7 @@ import SwiftUI
 /// the rest, are rows of the rail (#7271).
 struct SettingsWindow: View {
     @Environment(AppModel.self) private var model
-    /// The main window's requests: a folder's line in Agents ▸ Policy opens its Project Settings there (#6534).
+    /// The main window's requests.
     @Environment(WindowRequests.self) private var requests: WindowRequests?
     @Environment(\.openWindow) private var openWindow
     @AppStorage("settingsPane", store: WindowDefaults.store) private var paneRaw = SettingsPane.appearance.rawValue
@@ -179,15 +179,6 @@ struct SettingsWindow: View {
         }
     }
 
-    /// A folder's Project Settings ▸ Policy, on the main window (#6534), as a Stopped by a
-    /// policy card opens it: the folder is selected, then the sheet asked for.
-    private func openFolderPolicy(_ path: String, _ requests: WindowRequests) {
-        let folder = URL(filePath: path)
-        if model.selectedFolder?.standardizedFileURL != folder.standardizedFileURL { model.selectedFolder = folder }
-        requests.projectSettings = .policy
-        model.bringMainWindowForward(opening: openWindow)
-    }
-
     /// The control plane's model for the window's pairing now, or none when it has none.
     private func remakeControl(unpaired: Bool) {
         control?.stop()
@@ -202,13 +193,7 @@ struct SettingsWindow: View {
         switch each {
         // A person's own sign-ins (#995), a pane of its own as on the Remote (#2197).
         // People with no control plane would say it can't be reached: it lists Account only (#2258).
-        case .controlPlane, .clients, .people, .channels, .signIns, .policy, .providers, .warmPools: control != nil
-        // An admin's, and a member's in a group, who sees the groups they are in (#1761, #2076).
-        case .groups: control != nil && model.people.showsGroups
-        // An admin's: which providers people sign in with (#995).
-        case .signIn: control != nil && model.people.you?.isAdmin == true
-        // An admin's: a member sees only themselves, so no bots (#2132).
-        case .bots: control != nil && model.people.you?.isAdmin == true
+        case .controlPlane, .clients, .channels, .signIns, .signIn, .providers, .warmPools: control != nil
         // A machine's list (#7139): the machines are the control plane's.
         case .imageHosts: control != nil
         // The person's root.sh and setup.sh (#7512), on a Mac whose host reads them.
@@ -228,8 +213,9 @@ struct SettingsWindow: View {
     /// The part this pane edits, so it can state its fixed scope (#2410).
     private var scopeOnEveryMachine: Bool? {
         return switch pane.wrappedValue {
-        case .agentsPolicy, .spending, .runtimes: true
-        case .resources, .browser: false
+        case .spending, .runtimes: true
+        // Your agent settings are kept on this machine only (#10659).
+        case .agentSettings, .resources, .browser: false
         case .agentConfiguration: nil
         default: nil
         }
@@ -253,15 +239,9 @@ struct SettingsWindow: View {
         case .accounts: UserSetupSettingsView(kind: .accounts)
         case .environment: UserSetupSettingsView(kind: .environment)
         case .appearance: PaperPaneColumn { AppearancePaperSettings() }
-        // The archive switch is a rule of Agents ▸ Policy now (#2957, FR-023).
         case .sidebar: FormColumn { Form { SidebarSettingsSection() }.paperForm() }
-        case .agentsPolicy:
-            FormColumn {
-                PolicyPane(host: model.policyHost, revision: model.policyRevision,
-                           openOrganisationPolicy: control == nil ? nil : { pane.wrappedValue = .policy },
-                           trailersBehind: model.machinesNotFollowingCommitTrailers,
-                           openFolderPolicy: requests.map { requests in { path in openFolderPolicy(path, requests) } })
-            }
+        case .agentSettings:
+            FormColumn { AgentSettingsPane(host: model.agentSettingsHost, revision: model.agentSettingsRevision) }
         case .voice: FormColumn { Form { VoiceSettingsSection() }.paperForm() }
         case .account: FormColumn { AccountSettingsView() }
         case .signIns:
@@ -301,21 +281,11 @@ struct SettingsWindow: View {
             if let control { WarmPoolsPane(control: control) }
         case .clients:
             if let control { ControlSettingsView(control: control, page: .clients) }
-        case .people:
-            // Through the window's own connection to the control plane, which hears when
-            // people change (#994).
-            FormColumn { PeoplePane(control: model.controlRequests, people: model.people) }
-        case .bots:
-            FormColumn { PeoplePane(control: model.controlRequests, people: model.people, kind: .bot) }
-        case .groups:
-            FormColumn { GroupsPane(control: model.controlRequests, state: model.people) }
         case .channels:
             // Through the window's own connection, which hears links change (#1762).
             FormColumn { ChannelsPane(control: model.controlRequests, people: model.people) }
         case .signIn:
-            FormColumn { SignInPane(control: model.controlRequests, revision: model.people.revision) }
-        case .policy:
-            FormColumn { OrgPolicyPane(control: model.controlRequests, people: model.people) }
+            FormColumn { SignInPane(control: model.controlRequests) }
         }
     }
 
@@ -334,15 +304,15 @@ extension SettingsScope {
         case .you: [.account, .signIns, .connectors, .secrets, .accounts, .environment]
         // How this app draws: Sidebar is kept on the Mac's host so every client draws the
         // same (#1033, #2079), but its subject is the app (#2157).
-        // Notifications' limits are rules of Agents ▸ Policy now (#2957, FR-023).
+        // Notifications' limits are in Agents ▸ Agent Settings (#10659).
         case .thisApp: [.appearance, .sidebar, .voice]
         // What agents may do, what they spend and what they take (#2957, FR-018).
-        case .agents: [.agentsPolicy, .spending, .resources]
+        case .agents: [.agentSettings, .spending, .resources]
         // This Mac, Machines (yours, and Add Machine…), Providers (from Control plane), Warm
         // pools (from each provider's card) and Runtimes, then the rest under More (#8752).
         case .machines: [.machines, .autoMachine, .providers, .warmPools, .runtimes] + SettingsPane.moreMachines
         // Overview first (#7267), as on the web page.
-        case .controlPlane: [.controlPlane, .people, .bots, .groups, .channels, .signIn, .policy, .clients]
+        case .controlPlane: [.controlPlane, .channels, .signIn, .clients]
         }
     }
 }
@@ -351,9 +321,9 @@ enum SettingsPane: String, Hashable, CaseIterable {
     /// Was General (#846), split in four: its raw value is what a window left open on it kept.
     case appearance = "general"
     case sidebar, account
-    /// Agents ▸ Policy (#2957): the person's own layer of what agents may do. Took in
-    /// Notifications' limits (#2805), whose window left open on it opens Appearance.
-    case agentsPolicy
+    /// Agents ▸ Agent Settings (#10659): the person's own settings for agents. Was Agents ▸
+    /// Policy: its raw value is what a window left open on it kept.
+    case agentSettings = "agentsPolicy"
     /// Voice mode, its voice and its sounds (Alex, 2026-10-29): was in Appearance.
     case voice
     /// This Mac's own settings (#1759, #7271): the first row of Machines. Was the Mac pane: its
@@ -371,19 +341,10 @@ enum SettingsPane: String, Hashable, CaseIterable {
     /// The control plane's machine providers (#691) and its clients, pages of Control plane
     /// before #1759.
     case providers, clients
-    /// Who uses the control plane, and the machines and clients that belong to them (#994).
-    case people
-    /// The bots that run the team's workflows (#1761), apart from the people (#2132).
-    case bots
-    /// Groups own machine providers (#1761).
-    case groups
     /// Channel identities linked to people (#1762).
     case channels
     /// Which providers people sign in with (#995).
     case signIn
-    /// Organisation Policy (#998, FR-024): the organisation's rules, read only, and the kill
-    /// switch for an admin.
-    case policy
     /// How this person signs in on their other clients (#995): Control plane ▸ Sign-ins, as
     /// the Remote and the page have it and every client's words name it (#2197, #2256). Was
     /// in Account.
@@ -406,7 +367,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
     /// A pane drawn only with a control plane to show: a window left on one moves away when
     /// the Mac is forgotten (#2258).
     var needsControlPlane: Bool {
-        [.controlPlane, .providers, .warmPools, .clients, .signIns, .people, .bots, .groups, .channels, .signIn, .policy]
+        [.controlPlane, .providers, .warmPools, .clients, .signIns, .channels, .signIn]
             .contains(self)
     }
 
@@ -414,7 +375,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
         switch self {
         case .appearance: "Appearance"
         case .sidebar: "Sidebar"
-        case .agentsPolicy: PolicyLayersWords.title
+        case .agentSettings: AgentSettingsWords.title
         case .voice: "Voice"
         case .account: "Account"
         case .machines: "This Mac"
@@ -428,12 +389,8 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .controlPlane: "Overview"
         case .providers: "Machine Providers"
         case .clients: "Clients"
-        case .people: "People"
-        case .bots: BotWords.title
-        case .groups: GroupWords.title
         case .channels: ChannelLinkWords.title
         case .signIn: SignInWords.paneTitle
-        case .policy: OrgPolicyWords.title
         case .signIns: SignInWords.signInsTitle
         case .connectors: "Connectors"
         case .secrets: SecretsPage.title
@@ -448,7 +405,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
         switch self {
         case .appearance: "paintbrush"
         case .sidebar: "sidebar.left"
-        case .agentsPolicy: PolicyLayersWords.symbol
+        case .agentSettings: AgentSettingsWords.symbol
         case .voice: "waveform"
         case .account: "person.crop.circle"
         case .machines: "desktopcomputer"
@@ -462,12 +419,8 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .controlPlane: "point.3.connected.trianglepath.dotted"
         case .providers: "cloud"
         case .clients: "iphone"
-        case .people: "person.2"
-        case .bots: "gearshape.2"
-        case .groups: "person.3"
         case .channels: "bubble.left.and.bubble.right"
         case .signIn: SignInWords.paneSymbol
-        case .policy: OrgPolicyWords.symbol
         case .signIns: "person.badge.key"
         case .connectors: "server.rack"
         case .secrets: StatusSecretsKind.secrets.systemImage

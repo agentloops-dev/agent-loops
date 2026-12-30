@@ -147,7 +147,7 @@ it.
 
 ## Check it is listening
 
-Open the workflow's page, on the Mac, the iPhone or iPad, or the web page. Under
+Open the workflow's page, on the Mac, the iPhone or the iPad. Under
 **Triggers**, a line for each server the trigger listens to says how it is doing:
 
 - **github · checks.failed: Checked 20 s ago · last event 25 min ago**: it is listening. A new

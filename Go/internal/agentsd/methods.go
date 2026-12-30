@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -22,7 +23,6 @@ func (d *Daemon) register() {
 	d.registerRequests()
 	d.registerFiles()
 	d.registerFeatures()
-	d.registerStoreSizes()
 	d.registerMac()
 	d.registerAgents()
 	d.registerAdmission()
@@ -36,6 +36,7 @@ func (d *Daemon) register() {
 	d.registerUserConnectorCall()
 	d.registerPlatformRead()
 	d.RegisterPlatformReader(whatsappmcp.Provider, d.whatsAppLeaderRead)
+	d.RegisterPlatformReader(slackmcp.Provider, d.slackLeaderRead)
 	d.registerSetupScripts()
 	d.registerUserSetup()
 	d.registerRootSetup()
@@ -120,11 +121,9 @@ func (d *Daemon) register() {
 	d.registerAssess()
 	d.registerHostedMCP()
 	d.registerViews()
-	d.registerPolicy()
+	d.registerAgentSettings()
 	d.registerGitTrailers()
 	d.registerEnvironment()
-	d.registerPolicyYours()
-	d.registerPolicyFolder()
 	d.registerMCPTools()
 	d.registerUserConnectorApprove()
 	d.registerUserConnectorMembers()
@@ -171,7 +170,7 @@ func (d *Daemon) registerQuestionsAndRuntimes() {
 		return wire.Empty{}, d.answerElicitation(r)
 	})
 	On(d, wire.CallRuntimesList, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.RuntimeStatus, error) {
-		return d.markRuntimes(d.runtimeStatuses()), nil
+		return d.runtimeStatuses(), nil
 	})
 }
 

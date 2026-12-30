@@ -33,7 +33,7 @@ func TestALinkNotUsedFor90DaysGoes(t *testing.T) {
 	st := store.NewMemory()
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	_, owner := p.client("Alex's Mac")
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
+	sam := p.me(owner)
 	host := p.machine(sam, "Sam's box").member.Host
 	now := time.Now()
 	old, recent := now.Add(-linkUnusedKept-time.Hour), now.Add(-time.Hour)
@@ -69,7 +69,7 @@ func TestALinkNotUsedFor90DaysGoes(t *testing.T) {
 	if got := left(); got != "recent undated used" {
 		t.Fatal(got)
 	}
-	waitNote(t, sam.window, "control/linksChanged")
+	waitNote(t, owner, "control/linksChanged")
 	must(t, p.s.links.expire(ctx, now.Add(linkUnusedKept-time.Minute), mostPerSweep))
 	if got := left(); got != "undated used" {
 		t.Fatal(got)
@@ -117,7 +117,7 @@ func TestALinkOverTheLimitIsRefused(t *testing.T) {
 	st := store.NewMemory()
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	_, owner := p.client("Alex's Mac")
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
+	sam := p.me(owner)
 	host := p.machine(sam, "Sam's box").member.Host
 	full := linkKey("slack", "full")
 	_, err := st.Put(ctx, full, make([]byte, linksMostBytes), store.Always)
@@ -125,9 +125,8 @@ func TestALinkOverTheLimitIsRefused(t *testing.T) {
 
 	checkLink(t, p, host, wire.ChannelSender{Channel: "slack", Identity: "U1"})
 	asked := linkRequests(t, owner)
-	call(t, owner, "", "links/approve", wire.ChannelLinkDecide{Request: asked[0].Request, For: &sam.id})
 	approve := wire.ChannelLinkDecide{Request: asked[0].Request}
-	if e := callError(t, sam.window, "", "links/approve", approve); !strings.Contains(e, "as many channel links as it can") {
+	if e := callError(t, owner, "", "links/approve", approve); !strings.Contains(e, "as many channel links as it can") {
 		t.Fatal(e)
 	}
 	if o, _ := st.Get(ctx, full); o == nil {
@@ -138,8 +137,8 @@ func TestALinkOverTheLimitIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(t, st.Delete(ctx, full))
-	call(t, sam.window, "", "links/approve", approve)
-	if got := channelLinks(t, sam.window); len(got) != 1 {
+	call(t, owner, "", "links/approve", approve)
+	if got := channelLinks(t, owner); len(got) != 1 {
 		t.Fatalf("%+v", got)
 	}
 }

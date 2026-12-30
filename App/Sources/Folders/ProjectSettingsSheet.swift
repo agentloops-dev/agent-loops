@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The panes of Project Settings (#3280, specs/3273-project-unit): what every folder of the
 /// project shares, because it is in the repository's `.agents` and travels with Git. General,
-/// Tools, Work at once, Sessions, Policy, then the Agent Configuration pages that Settings has
+/// Tools, Work at once, Sessions, Agent Settings, then the Agent Configuration pages that Settings has
 /// too (#754), which the rail shows as one row with the pages listed in its pane (#1076).
 /// What is only one folder's (disk space, worktrees) is Folder Settings' (`FolderSettingsSheet`).
 /// Project Settings of a folder's project at a pane, asked for from Work ▸ Next (#8278).
@@ -21,8 +21,8 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
     case workAtOnce
     /// Which sessions are archived by themselves (#120, #2886).
     case sessions
-    /// The folder's own layer of the policy (#2957, FR-022): `.agents/policy.json`.
-    case policy
+    /// The folder's own agent settings (#10659): in `.agents/folder.json`.
+    case agentSettings = "policy"
     case overview, instructions, skills, workflows, mcp, plugins, other
 
     var id: String { rawValue }
@@ -42,7 +42,7 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
     /// The Agent Configuration page it is, if it is one.
     var page: AgentConfigurationPage? {
         switch self {
-        case .general, .tools, .workAtOnce, .sessions, .policy: nil
+        case .general, .tools, .workAtOnce, .sessions, .agentSettings: nil
         case .overview: .overview
         case .instructions: .instructions
         case .skills: .skills
@@ -59,7 +59,7 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
         case .tools: "Tools"
         case .workAtOnce: HelperLimitWords.workAtOnce
         case .sessions: HelperLimitWords.sessions
-        case .policy: PolicyLayersWords.title
+        case .agentSettings: AgentSettingsWords.title
         default: page?.title ?? ""
         }
     }
@@ -70,13 +70,13 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
         case .tools: "hammer"
         case .workAtOnce: "square.stack.3d.up"
         case .sessions: "archivebox"
-        case .policy: PolicyLayersWords.symbol
+        case .agentSettings: AgentSettingsWords.symbol
         default: "gearshape"
         }
     }
 
     /// The panes before Agent Configuration, in the rail's order.
-    static let rail: [ProjectSettingsPane] = [.general, .tools, .workAtOnce, .sessions, .policy]
+    static let rail: [ProjectSettingsPane] = [.general, .tools, .workAtOnce, .sessions, .agentSettings]
 }
 
 /// A project's settings, as a sheet over the window (066, look/ frame C; #3280): a rail down
@@ -127,13 +127,11 @@ struct ProjectSettingsSheet: View {
     /// A Skills or Workflows file has edits not saved: the rail and Done ask first (#2745).
     @State private var unsaved = false
     @State private var leaving: UnsavedLeave?
-    /// The project, from the control plane: its name, owner and folders. Nil with none.
+    /// The project, from the control plane: its name and folders. Nil with none.
     @State private var project: DaemonAPI.Project?
     /// Whether the last `projects/list` answered (#9177): General says why the name is the
     /// folder's own when it did not.
     @State private var projectsRead = false
-    /// The owner's name, from `people/list`; nil when it could not be read.
-    @State private var owner: String?
     /// Why the last write in a pane failed (#9170), shown above the foot.
     @State private var writes = SettingsWriteNote()
 
@@ -249,16 +247,13 @@ struct ProjectSettingsSheet: View {
         await model.projectNames.load([id], from: control, force: force)
         projectsRead = model.projectNames.ids != nil
         project = model.projectNames.project(id)
-        let people = try? await control.call(DaemonAPI.Method.peopleList, DaemonAPI.Empty(),
-                                             returning: DaemonAPI.PeopleList.self).people
-        owner = project.flatMap { project in people?.first { $0.id == project.owner }?.name }
     }
 
     private func waiting(_ each: ProjectSettingsPane) -> Bool {
         let changes = summary?.guardedChanges ?? []
         switch each {
         case .general: return !changes.isEmpty
-        case .policy: return changes.contains { $0.policy != nil }
+        case .agentSettings: return changes.contains { $0.path == ".agents/folder.json" }
         default: return false
         }
     }
@@ -275,10 +270,10 @@ struct ProjectSettingsSheet: View {
                                    waiting: waitingPlugins > 0 ? [.plugins] : [],
                                    refresh: { await refreshSnapshot() }, unsaved: $unsaved,
                                    listsPages: false)
-        } else if chosen == .policy, let summary {
-            // The project's Session capacity is the policy's, under Work at once (#8907).
-            FolderPolicyPane(summary: summary, host: model.client(for: summary.host), revision: model.policyRevision,
-                             offline: model.hosts.isOffline(summary.host)) {
+        } else if chosen == .agentSettings, let summary {
+            // The project's Session capacity, under the session total (#8907).
+            AgentSettingsPane(host: model.client(for: summary.host), revision: model.agentSettingsRevision,
+                              summary: summary, offline: model.hosts.isOffline(summary.host)) {
                 ProjectCapacitySection(summary: summary).appText(.supporting)
             }
         } else if chosen == .tools, let summary {
@@ -289,7 +284,7 @@ struct ProjectSettingsSheet: View {
                     switch chosen {
                     case .workAtOnce: ProjectWorkAtOncePane(summary: summary)
                     case .sessions: ProjectSessionsPane(summary: summary)
-                    default: ProjectGeneralPane(summary: summary, project: project, owner: owner,
+                    default: ProjectGeneralPane(summary: summary, project: project,
                                                 nameNote: FolderSettingsWords.nameNote(
                                                     named: project != nil, reachable: projectsRead),
                                                 reload: { await loadProject(force: true) })
@@ -378,7 +373,7 @@ private func writtenIn(_ summary: DaemonAPI.FolderSummary, model: AppModel) -> S
                                    on: model.hosts.label(summary.host))
 }
 
-/// The project itself: its name and owner, its folders on each machine, and what its merged
+/// The project itself: its name, its folders on each machine, and what its merged
 /// pull requests say (#2352).
 private struct ProjectGeneralPane: View {
     @Environment(AppModel.self) private var model
@@ -387,7 +382,6 @@ private struct ProjectGeneralPane: View {
     @Environment(\.dismiss) private var dismiss
     let summary: DaemonAPI.FolderSummary
     let project: DaemonAPI.Project?
-    let owner: String?
     /// Why the name is the folder's own (#9177); nil when the control plane named the project.
     let nameNote: String?
     /// Reads the project again, once a folder has left it.
@@ -448,9 +442,6 @@ private struct ProjectGeneralPane: View {
                             Text(nameNote).appText(.fine).foregroundStyle(.secondary)
                         }
                     }
-                }
-                if let owner {
-                    settingsRow("Owner") { Text(owner).textSelection(.enabled) }
                 }
                 settingsRow("Folders") { folders(makeLines()) }
                 // What a merged pull request says it cost (#2352); an older host has no such setting.
@@ -641,7 +632,7 @@ private struct ProjectToolsPane: View {
 }
 
 /// What the project's helpers may do by themselves (#64). How many sessions it may have, and
-/// its Session capacity, are the policy's (Project Settings ▸ Policy ▸ Work at once, #8907).
+/// its Session capacity, are in Project Settings ▸ Agent Settings (#10659, #8907).
 /// The Remote's Project Settings page has the same rows (`RemoteProjectSettings`).
 private struct ProjectWorkAtOncePane: View {
     @Environment(AppModel.self) private var model

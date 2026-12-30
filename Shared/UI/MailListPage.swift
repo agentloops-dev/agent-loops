@@ -41,6 +41,8 @@ struct MailListPage<ID: Hashable, Detail: View>: View {
     var emptyIcon = "tray"
     /// A row's swipe actions, or nil for a row that has none (#10478).
     var swipes: ((ID) -> MailSwipes?)?
+    /// A row's right-click menu, or nil for a row that has none (#10714).
+    var menu: ((ID) -> AnyView?)?
     @ViewBuilder let detail: (ID) -> Detail
 
     var body: some View {
@@ -80,6 +82,7 @@ struct MailListPage<ID: Hashable, Detail: View>: View {
                             SwipeAction("Deny", systemImage: "xmark", action: deny).tint(StateTint.failure.color ?? Paper.edge)
                         }
                     }
+                    .contextMenu { menu?(row.id) }
             }
             .listStyle(.inset)
         }

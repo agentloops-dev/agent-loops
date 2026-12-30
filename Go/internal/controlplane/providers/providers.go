@@ -161,15 +161,6 @@ type Hooks struct {
 	// provider's image ID and the catalog's, or why there is none (no_image, incompatible,
 	// image_unavailable, not_supported). chosen is the catalog ID the person chose, or "".
 	TestedImage func(person, provider, region, chosen string) (image, catalog, reason string)
-	// IsAdmin says a user is an admin (#1761). Nil: everyone is.
-	IsAdmin func(user string) bool
-	// InGroup says a user is in a group (#1761). Nil: everyone is.
-	InGroup func(user, group string) bool
-	// GroupName is a group's name, for a refusal; "" for none.
-	GroupName func(group string) string
-	// Suspended says a person's org provider suspended them (#1002, D13): their machines
-	// are not started, by hand, for use or for a schedule. Nil: nobody is.
-	Suspended func(person string) bool
 	// ProjectFolders is the absolute paths of each machine's folders in a project, by
 	// machine id, as the machines joined them (#3277). Nil: no machine has any.
 	ProjectFolders func(project string) map[string][]string
@@ -1002,9 +993,6 @@ func (p *Providers) answerLink(params json.RawMessage, caller Caller) (any, erro
 		// A guided AWS EC2 instance (#9951): reserved for one machine, and read again first.
 		return p.awsLinkMachine(request, &r, caller)
 	}
-	if !p.mayLink(caller.Person, string(request.Provider), request.Workspace) {
-		return nil, invalid("There is no such workspace.")
-	}
 	return p.link(request)
 }
 
@@ -1209,7 +1197,7 @@ func (p *Providers) summary(r *ProviderRecord, l *listed, workspaces []MachineIn
 	}
 	s := ProviderSummary{ID: wire.ProviderID(r.ID), Name: r.Name, Kind: r.Kind, Secrets: secrets, Capabilities: caps,
 		Contract: int64(r.Contract), Preset: optional(r.preset()), Workspaces: workspaces,
-		Current: l.current, Problem: optional(l.problem), Group: r.Group, Oauth: summaryOAuth(r, l),
+		Current: l.current, Problem: optional(l.problem), Oauth: summaryOAuth(r, l),
 		Coder: p.summaryCoder(r, l), Aws: p.summaryAWS(r, l), Credential: summaryCredential(r, l)}
 	if machine := deref(r.Machine); machine != "" {
 		s.Machine = optional(wire.MachineRef(machine))
@@ -1323,7 +1311,6 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	record.Rev = 1
 	if heldBefore != nil {
 		record.Rev = heldBefore.Rev + 1
-		record.Group = heldBefore.Group
 		record.AddedAt = heldBefore.AddedAt
 	} else {
 		record.AddedAt = new(records.Now())
@@ -1713,7 +1700,7 @@ func (p *Providers) bringBack() {
 		}
 		tried := p.broughtBack[h.ID]
 		p.mu.Unlock()
-		if tried || busy || p.router.Online(h.ID) || p.suspendedOwner(h.ID) {
+		if tried || busy || p.router.Online(h.ID) {
 			continue
 		}
 		destination := p.sshDestination(link, h.ID)
@@ -1778,36 +1765,6 @@ func (p *Providers) connection(id string) (Provider, error) {
 }
 
 // MARK: Links
-
-// mayLink says the person may link the workspace to a machine: an admin, any; a member,
-// only one they are shown, on none of the machines or on one of their own.
-func (p *Providers) mayLink(person, provider, workspace string) bool {
-	if p.isAdmin(person) || p.hooks.OwnerOf == nil {
-		return true
-	}
-	hs := p.records.Hosts()
-	for i := range hs {
-		h := &hs[i]
-		if link := LinkOf(h); link != nil && link.Provider == provider && link.Workspace == workspace &&
-			p.hooks.OwnerOf(h.ID) != person {
-			return false
-		}
-	}
-	ss := p.SummariesFor(person)
-	for i := range ss {
-		s := &ss[i]
-		if string(s.ID) != provider {
-			continue
-		}
-		for i := range s.Workspaces {
-			w := &s.Workspaces[i]
-			if w.ID == workspace {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 func (p *Providers) link(request MachineLink) (any, error) {
 	return p.linkKeying(request, true)
@@ -1971,33 +1928,6 @@ func (p *Providers) StartForUse(host, by string) {
 	}
 }
 
-// StopFor stops (never deletes) each started workspace of a person's machines, so they
-// cost nothing while the person is suspended (#1002, D13, FR-018). Their disks, agents and
-// branches stay; they are started again by hand, once the suspension ends.
-func (p *Providers) StopFor(person, who string) {
-	if p.hooks.OwnerOf == nil {
-		return
-	}
-	hs := p.records.Hosts()
-	for i := range hs {
-		h := &hs[i]
-		if LinkOf(h) == nil || p.hooks.OwnerOf(h.ID) != person {
-			continue
-		}
-		if shown := p.overlay(h); shown != nil && deref(shown.HostState) == "stopped" && !p.router.Online(h.ID) {
-			continue
-		}
-		if _, err := p.begin(stopping, h.ID, who); err != nil {
-			p.log(fmt.Sprintf("workspace: stop %s for %s: refused: %s", h.Name, who, errorWords(err)))
-		}
-	}
-}
-
-// suspendedOwner says the host's person is suspended, so it is not started.
-func (p *Providers) suspendedOwner(host string) bool {
-	return p.hooks.Suspended != nil && p.hooks.OwnerOf != nil && p.hooks.Suspended(p.hooks.OwnerOf(host))
-}
-
 func (p *Providers) begin(kind activityKind, host, who string) (any, error) {
 	record := p.records.Host(host)
 	if record == nil {
@@ -2012,10 +1942,6 @@ func (p *Providers) begin(kind activityKind, host, who string) (any, error) {
 	if link == nil || !known {
 		p.mu.Unlock()
 		return nil, fail(CodeNotLinked, "%s isn’t linked to a workspace.", record.Name)
-	}
-	if kind == starting && p.suspendedOwner(host) {
-		p.mu.Unlock()
-		return nil, fail(CodeProviderFailed, "%s is not started: its person's organisation turned their access off.", record.Name)
 	}
 	if w := p.workspaceLocked(link); w != nil && w.Lost != nil && kind != deleting && p.activities[host] == nil {
 		// A guided AWS instance that lost its tag or is gone (#9951): no writes until a read

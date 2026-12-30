@@ -145,8 +145,9 @@ agentloops@fastmail.com where the site lets you, or make the account again with 
   again with WebAuthn. With the secret not set yet, choose the site's "Add a passkey" or "Set
   up a passkey": the passkey is saved as the secret, unseen. At the next sign-in, call it
   again with the same secret and choose "Sign in with a passkey". Record the second factor as
-  "software passkey" in `manage_accounts`. The Okta walk's own Chrome still uses
-  `scripts/okta-signin.mjs`, which keeps its key in `~/.agents/secrets/okta-integrator-passkey.json`.
+  "software passkey" in `manage_accounts`. The Okta Integrator and Entra test accounts, and
+  their secrets (`~/.agents/secrets/okta-integrator-passkey.json` too), stay, unused since
+  org sign-in went (#10656).
 - **Accounts:** `manage_accounts` with action `add` (#3967): service, a description (what it is
   for and who uses it, so another agent can tell it from the other accounts of the service, #4164), address, plan, monthly
   cost, card (its name in Status ▸ Secrets), secret (its name there, or where it is), the

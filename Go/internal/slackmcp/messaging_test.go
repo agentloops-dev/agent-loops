@@ -273,3 +273,27 @@ func TestReplyPostsAsTheBot(t *testing.T) {
 		t.Fatal("a refused reply reached Slack")
 	}
 }
+
+// #10631: the leader reads the project's channel with its own bot token, and only the channel.
+func TestReadProjectMessagesStaysInTheProjectChannel(t *testing.T) {
+	f := newFakeSlack(t)
+	f.answers["auth.test"] = map[string]any{"ok": true, "team_id": "T1", "bot_id": "B1"}
+	f.answers["bots.info"] = map[string]any{"ok": true, "bot": map[string]any{"id": "B1", "app_id": "A1"}}
+	f.answers["conversations.info"] = map[string]any{"ok": true, "channel": map[string]any{"id": "C1", "is_member": true}}
+	f.answers["conversations.history"] = map[string]any{"ok": true, "has_more": false, "messages": []any{
+		map[string]any{"ts": "1762300000.000100", "user": "U2", "text": "build is green"},
+	}}
+	w := f.workspace()
+	w.AppToken = ""
+	w.Project = &PlatformChannel{App: "A1", Workspace: "T1", Bot: "B1", Channel: "C1"}
+	got, err := ReadProjectMessages(t.Context(), w, json.RawMessage(`{"conversation":"C1"}`))
+	if err != nil || !strings.Contains(string(got), "build is green") {
+		t.Fatalf("the project channel was not read: %s, %v", got, err)
+	}
+	if _, err := ReadProjectMessages(t.Context(), w, json.RawMessage(`{"conversation":"C2"}`)); err == nil {
+		t.Fatal("another channel was read")
+	}
+	if _, err := ReadProjectMessages(t.Context(), &Workspace{BotToken: "x"}, json.RawMessage(`{"conversation":"C1"}`)); err == nil {
+		t.Fatal("a workspace with no project was read")
+	}
+}

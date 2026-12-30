@@ -10,6 +10,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -301,7 +302,6 @@ var toolsBriefSkips = map[string]string{
 	"hang_up":            "voice mode's own words (agents.go)",
 	"cancel_wait":        "every wait's answer",
 	"cancel_message":     "message_session's refusal of a second message",
-	"list_stores":        "its own description: only work on the app's own stores uses it",
 	"list_resources":     "lease_resource's description; the declared resources are in the brief",
 	"publish_artifact":   "artifactsBrief, said only where the folder's project keeps artifacts for the person (#5959)",
 	"read_artifacts":     "artifactsBrief, said only where the folder's project keeps artifacts for the person (#5959)",
@@ -327,7 +327,7 @@ func TestTheBriefNamesEveryAppTool(t *testing.T) {
 	}
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
-	full := d.brief(&wire.Agent{RuntimeID: "claude"}) + "\n" + toolsBrief(true, true, false, true)
+	full := d.brief(&wire.Agent{RuntimeID: "claude"}) + "\n" + toolsBrief(true, true, true)
 	for _, tool := range all {
 		if toolsBriefSkips[tool.Name] == "" && !strings.Contains(full, tool.Name) {
 			t.Errorf("the brief does not name %s: add a line to toolsBrief, or a reason to toolsBriefSkips", tool.Name)
@@ -342,16 +342,15 @@ func TestTheBriefNamesEveryAppTool(t *testing.T) {
 		t.Error("the brief does not name the browser tools")
 	}
 	for _, c := range []struct {
-		browser, screen, bot, github bool
-		named, unnamed               []string
+		browser, screen, github bool
+		named, unnamed          []string
 	}{
-		{false, false, false, false, nil, []string{"browser_", "fill_secret", "hand_to_person", "drive_screen", "make_public_repository"}},
-		{true, false, false, false, []string{"browser_* tools", "fill_secret", "hand_to_person", "take the browser lease themselves"}, []string{"drive_screen"}},
-		{true, false, true, false, []string{"browser_* tools", "fill_secret"}, []string{"hand_to_person"}},
-		{false, true, false, false, []string{"drive_screen", "takes the screen lease itself"}, []string{"browser_"}},
-		{false, false, false, true, []string{"make_public_repository"}, []string{"browser_", "set_ci_secret"}},
+		{false, false, false, nil, []string{"browser_", "fill_secret", "hand_to_person", "drive_screen", "make_public_repository"}},
+		{true, false, false, []string{"browser_* tools", "fill_secret", "hand_to_person", "take the browser lease themselves"}, []string{"drive_screen"}},
+		{false, true, false, []string{"drive_screen", "takes the screen lease itself"}, []string{"browser_"}},
+		{false, false, true, []string{"make_public_repository"}, []string{"browser_", "set_ci_secret"}},
 	} {
-		got := toolsBrief(c.browser, c.screen, c.bot, c.github)
+		got := toolsBrief(c.browser, c.screen, c.github)
 		for _, w := range c.named {
 			if !strings.Contains(got, w) {
 				t.Errorf("%+v: no %q in %q", c, w, got)
@@ -443,6 +442,7 @@ func TestSessionStartsIgnoreRetiredPersonas(t *testing.T) {
 // characters that the daemon holds back until the turn ends (#1001, chunkseam.go), so
 // each answer is read only after its turn has ended (#5924).
 func TestVoiceModeTextGoesBeforeTheWords(t *testing.T) {
+	flaky.UnderLoad(t, "#10712")
 	t.Parallel()
 
 	fakeRuntimes(t)

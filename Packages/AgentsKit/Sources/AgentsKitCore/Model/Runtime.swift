@@ -184,9 +184,6 @@ public struct RuntimeStatus: Codable, Hashable, Sendable, Identifiable {
     /// Nil when it is in, or when only some of its models are out. For a client with no
     /// allowances of its own to split a chooser into Available and Out, as the page's (#257).
     public var isOut: Bool?
-    /// Set when the organisation's policy does not allow this runtime here (#998, FR-010):
-    /// the row is dimmed with **Set by your organisation**. Nil with no policy, or when allowed.
-    public var setBy: DaemonAPI.PolicySetBy?
     /// Whether it is signed in on the machine itself (#3349): Claude and Codex on a server,
     /// which a client signs in there with no browser on the machine. Nil on a Mac.
     public var signIn: SignIn?
@@ -203,13 +200,12 @@ public struct RuntimeStatus: Codable, Hashable, Sendable, Identifiable {
 
     public var id: String { runtime.id }
 
-    /// Installed and allowed by the organisation's policy: a new agent can start on it.
-    public var canStart: Bool { availability.isAvailable && setBy == nil }
+    /// Installed: a new agent can start on it.
+    public var canStart: Bool { availability.isAvailable }
 
     /// Why it cannot be started, in the runtime's own terms, or nil when it can. One
     /// sentence, the same on the Mac and on a phone (029).
     public var unavailableReason: String? {
-        if let setBy { return OrgPolicyWords.line(setBy) }
         switch availability {
         case .available:
             return nil

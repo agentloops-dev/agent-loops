@@ -791,6 +791,25 @@ extension DaemonAPI {
     public struct ProjectConnectors: Codable, Sendable {
         public var connectors: [ProjectConnector]
         public var eventSources: [ProjectConnectorEventSource]?
+        public var leader: ProjectEventLeader?
+    }
+
+    /// The project leader machine (#10633): the folder and machine that hold the project's event lease.
+    public struct ProjectEventLeader: Codable, Sendable, Hashable {
+        public var machine: String
+        public var folder: String?
+        public var online: Bool
+
+        /// "Leader: Mac mini · agent-loops" or "… (offline)".
+        public var words: String {
+            var text = "Leader: \(machine)"
+            if let name = folder.flatMap({ URL(string: $0)?.lastPathComponent }), !name.isEmpty {
+                text += " · \(name)"
+            }
+            return online ? text : text + " (offline)"
+        }
+
+        public static let noneWords = "No leader machine now"
     }
 
     public struct ProjectConnectorEventSource: Codable, Sendable, Identifiable {
@@ -801,7 +820,20 @@ extension DaemonAPI {
         public var owner: String
         public var machine: String?
         public var state: String
+        /// A platform source only (#10633): whether the leader answers its reads.
+        public var read: String?
         public var id: String { topicId }
+
+        public var readWords: String? {
+            switch read {
+            case "ready": "Reads answered by the leader"
+            case "noLeader": "Reads unavailable: no leader machine"
+            case "leaderOffline": "Reads unavailable: the leader machine is offline"
+            case "noCredential": "Reads unavailable: no credential on the leader"
+            case "noHistory": "Reads unavailable: the leader holds no history"
+            default: nil
+            }
+        }
 
         public var providerName: String {
             switch provider {

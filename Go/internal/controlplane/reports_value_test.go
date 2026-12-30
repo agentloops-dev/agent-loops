@@ -15,15 +15,13 @@ import (
 )
 
 // Reports ▸ Value (#2351): the machines' copies of a node add up; an issue's cost is its
-// own and its PRs', a closed PR is waste, a merged one gives the lead time, and a member
-// sees only their own machines.
+// own and its PRs', a closed PR is waste, and a merged one gives the lead time.
 func TestReportsValueAddsUpTheWork(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	owner := p.host("OWNERS-MAC")
 	_, admin := p.client("Owner's window")
-	bea := p.invite(admin, "Bea", wire.UserRoleMember)
-	beas := p.machine(bea, "BEAS-MAC")
+	beas := p.host("BEAS-MAC")
 
 	now := time.Now()
 	at := func(ago time.Duration) *wire.Date { d := wire.DateOf(now.Add(-ago)); return &d }
@@ -47,7 +45,7 @@ func TestReportsValueAddsUpTheWork(t *testing.T) {
 	release := node("release", "github:release:o/r#v1.0.0", 0.25)
 	old := node("issue", "github:issue:o/r#9", 100)
 	old.LastAt = wire.DateOf(now.Add(-40 * 24 * time.Hour))
-	// Bea's machine banked its own turns on the same issue.
+	// The second machine banked its own turns on the same issue.
 	beaIssue := node("issue", "github:issue:o/r#1", 2)
 	beaIssue.FirstAt = at(20 * time.Hour)
 
@@ -86,7 +84,7 @@ func TestReportsValueAddsUpTheWork(t *testing.T) {
 		org.Issues[0].Waste.Cost["USD"] != 3 {
 		t.Fatalf("%+v", org.Issues)
 	}
-	// From Bea's first work, 20 hours ago, to the merge an hour ago.
+	// From the second machine's first work, 20 hours ago, to the merge an hour ago.
 	if lead := org.Issues[0].LeadTimeSeconds; lead == nil || *lead < 18.9*3600 || *lead > 19.1*3600 ||
 		org.LeadTimeSeconds == nil || *org.LeadTimeSeconds != *lead {
 		t.Fatalf("%v %v", lead, org.LeadTimeSeconds)
@@ -94,17 +92,6 @@ func TestReportsValueAddsUpTheWork(t *testing.T) {
 	if all := value(admin, wire.ReportRangeThreeMonths, &wire.ReportScope{Kind: wire.ReportScopeKindOrg}); len(all.Issues) != 2 ||
 		all.Issues[0].Node.Ref != "github:issue:o/r#9" {
 		t.Fatalf("%+v", all.Issues)
-	}
-
-	// Bea sees her own machine's share only, and not the organisation.
-	mine := value(bea.window, wire.ReportRangeWeek, nil)
-	if mine.Scope.Kind != wire.ReportScopeKindMe || mine.Total.Cost["USD"] != 2 || mine.PrsMerged != 0 ||
-		len(mine.PerMergedPR) != 0 || len(mine.Issues) != 1 || mine.Issues[0].LeadTimeSeconds != nil {
-		t.Fatalf("%+v", mine)
-	}
-	if e := callError(t, bea.window, "", "reports/value", wire.ReportQuery{Range: wire.ReportRangeWeek,
-		Scope: &wire.ReportScope{Kind: wire.ReportScopeKindOrg}}); e == "" {
-		t.Fatal("a member read the organisation")
 	}
 }
 

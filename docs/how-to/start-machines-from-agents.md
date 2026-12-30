@@ -26,7 +26,7 @@ waits for its agentsd to connect, and the server comes online by itself.
 
 ## Add a provider
 
-1. Open **Settings ▸ Machine Providers** on the Mac or the web page and choose **Add Provider…**.
+1. Open **Settings ▸ Machine Providers** on the Mac and choose **Add Provider…**.
 2. Choose the kind from the list. Each row has a line that says what it is, and the rows are in
    groups:
    - **Cloud**: **DigitalOcean Droplets** (droplets with a tag; Dragon Rider reaches each one as
@@ -38,9 +38,6 @@ waits for its agentsd to connect, and the server comes online by itself.
    - **Custom**: **Your commands**, one machine given as the commands you already use to start
      and stop it, such as `cws start devstack-1` (a status command is optional; it prints
      `running` or `stopped`). See [Add a machine provider](add-a-machine-provider.md).
-
-   The web page adds the kinds that work through their API with a token. The other rows say
-   **In the Mac app**.
 3. Fill in the form. Its sections are **Provider** (the name, and the machine that carries it),
    **Access** (tokens and keys) and **Machines** (tag, label, region, zone, ssh). The help under
    each field says what it needs, and **How to set up** opens the kind's part of these docs. If
@@ -99,14 +96,13 @@ A linked server's `···` menu has three settings:
 - **Stop when idle**, after 2 hours by default (#3729), or **Never**.
 - **Start for scheduled workflows**, on by default.
 
-All three are kept with the link. On the web page, **Stop when idle** and **Unlink** are on the
-machine's page, under **Provider**: click the machine under **Machines** in the sidebar.
+All three are kept with the link.
 
 ### Start when used
 
 With **Start when used** on, you don't have to press **Start**. Send a prompt to an agent on
 the stopped server, or start a new agent in one of its folders, on the Mac, the iPhone or
-the web page:
+the iPad:
 
 - The control plane keeps what you sent and starts the machine.
 - The chat shows your prompt as a dashed bubble, with **Waiting for devbox to start** under
@@ -156,7 +152,7 @@ scheduled workflow is due:
 - **Stop when idle** does not stop a server whose next scheduled workflow is due within its
   idle time. After the run, the server is idle again and stops as usual.
 
-A stopped server's row, and the strip over its chats on the Mac, the iPhone and the web page,
+A stopped server's row, and the strip over its chats on the Mac, the iPhone and the iPad,
 say when it starts and for which workflow: **Starts at 02:55 for Nightly review**. **Stop**
 says it too, before it stops the server.
 

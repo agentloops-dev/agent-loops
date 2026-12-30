@@ -1,6 +1,6 @@
 ---
 diataxis: reference
-devices: [mac, web, server]
+devices: [mac, server]
 description: The tools, input and structuredContent that a messaging MCP server gives, so that the Messages page can read Mail, Slack, Google Chat, WhatsApp and any other server that follows the contract.
 ---
 

@@ -28,8 +28,6 @@ something up, not for reading through.
   how the control plane checks and calls them.
 - [Integrations](integrations.md): every third-party service and tool the app talks to,
   starts, installs or signs in to, with its state and when it was last checked.
-- [Sign-in providers](sign-in.md): org sign-in providers, claimed domains, their methods and
-  the `/v1/oidc` routes on the control plane.
 - [ssh options](ssh-options.md): how each option in your `~/.ssh/config` fares when the
   control plane connects to a server.
 - [Personas](personas.md): the persona file format, where personas live, and what picking one does.
@@ -39,8 +37,7 @@ something up, not for reading through.
   acts only as the person who approved it.
 - [Messaging contract](messaging-contract.md): the tools and shapes that a messaging MCP
   server gives, so that the Messages page can read it.
-- [Groups](groups.md): groups of people, and the machine providers each group may start
-- [Policy](policy.md): the organisation's policy, its rules, its signature and its methods
+- [Agent settings](policy.md): commit trailers, connector tools, notice limits and the helper total, where they are kept, and their methods
   machines from.
 - [Secrets and what follows you](on-every-machine.md): the settings and secrets
   the control plane keeps for you and sends to each machine of yours.

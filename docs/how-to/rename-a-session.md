@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: Rename a session, and see how a session links to the issues and pull requests it works on.
 ---
 
@@ -16,11 +16,8 @@ title stays: the runtime's later names do not replace it.
   becomes a field in the row, or in a popover under the toolbar.
 - **iPhone and iPad:** long-press the session and tap **Rename…**, or tap **···** in the
   chat and tap **Rename…**. Type the title in **Rename Session** and tap **Rename**.
-- **Web page:** choose **Rename…** from the session's menu in the sidebar or from **···**
-  in the chat's header, or double-click the session's row. The title becomes a field in
-  the row or in the header.
 
-On the Mac and the web page, press Return to keep the title, or Escape to cancel. A
+On the Mac, press Return to keep the title, or Escape to cancel. A
 title is one line, with runs of spaces made into one, and 80 characters at most.
 
 To give the session back the runtime's name, empty the field and keep it. The field shows

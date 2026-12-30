@@ -40,9 +40,7 @@ In every column:
 - **On a server**: an agent in a server folder is offered only the runtimes on that
   server. Claude, Codex and OpenCode are the exceptions: Dragon Rider installs them on the
   server itself. Claude and Codex sign in there through this Mac's own sign-ins, and OpenCode
-  borrows the provider keys it is signed in with on this Mac, for each run. With no Mac,
-  the web page signs Claude and Codex in on the server itself, with a link and a code or
-  an API key (#3349). Grok on a server signs in there with `grok login --device-auth`.
+  borrows the provider keys it is signed in with on this Mac, for each run. Grok on a server signs in there with `grok login --device-auth`.
   The link and the code are a question card. Grok keeps the session in `~/.grok/auth.json`
   (or `$GROK_HOME/auth.json` when that variable is already set). The app does not set
   `GROK_HOME` and does not copy this Mac's session (#7716). See [Add a machine](../how-to/add-a-machine.md).
@@ -147,9 +145,9 @@ keeps its sign-in:
   delete its folder. Every client asks first, and says how many sessions it stops and that
   this cannot be undone (#2264).
 
-### Organisation routes are removed
+### Model routes on the control plane are removed
 
-Organisation routes (org keys and gateways that an admin kept on the control plane) are
+Model routes (provider keys and gateways kept on the control plane) are
 removed (#10658). A session that used one cannot continue on it: use **Continue in New**
 and select another account. To reach the model through a provider key or a gateway,
 configure it directly in the runtime, with that runtime's own account settings:
@@ -164,12 +162,12 @@ configure it directly in the runtime, with that runtime's own account settings:
 | Microsoft Azure | Configure the runtime's Azure or Foundry integration with customer-managed credentials and endpoint. |
 
 Compatibility depends on the runtime's current provider support. If it has no direct
-integration for the former route, choose a runtime that does, or have the admin provide a
+integration for the former route, choose a runtime that does, or use a
 customer-managed gateway that speaks a supported API. The old route cannot be resumed.
 Customer AI credentials stay outside the control plane. A control plane that kept routes
 before #10658 still has their sealed records under `v1/org/routes/`; nothing reads them, and
 nothing on it can open them. Direct credentials are managed by the runtime or the
-customer gateway, under the member's account. Ordinary runtime sign-ins use their normal
+customer gateway, under the person's account. Ordinary runtime sign-ins use their normal
 trust store and require no relay certificate.
 
 Reports and token limits now use usage reported by the runtime. The provider-side

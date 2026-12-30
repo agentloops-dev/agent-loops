@@ -3,7 +3,6 @@ package controlplane
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -91,11 +90,6 @@ var own = methodSet(
 	"artifacts/versions",
 	"audit/export",
 	"audit/list",
-	"audit/setSinks",
-	"audit/sinks",
-	"bots/make",
-	"bots/setCaps",
-	"bots/stopRun",
 	"bus/log",
 	"events/log",
 	"clients/connections",
@@ -135,16 +129,6 @@ var own = methodSet(
 	"forge/projectList",
 	"forge/projectPull",
 	"forge/projectPulls",
-	"governance/approvals",
-	"governance/decide",
-	"governance/request",
-	"governance/requests",
-	"governance/revoke",
-	"governance/usage",
-	"groups/list",
-	"groups/remove",
-	"groups/set",
-	"groups/setRole",
 	"machineGroups/approveInstall",
 	"machineGroups/discover",
 	"machineGroups/get",
@@ -194,17 +178,7 @@ var own = methodSet(
 	"lock/joinReveal",
 	"lock/reset",
 	"people/forViews",
-	"people/invite",
-	"people/list",
-	"people/remove",
-	"people/removePreview",
-	"people/removeRequests",
 	"people/setForgeLogins",
-	"people/setRole",
-	"policy/get",
-	"policy/mine",
-	"policy/set",
-	"policy/stopAll",
 	"pool/claim",
 	"pool/delete",
 	"pool/list",
@@ -223,18 +197,11 @@ var own = methodSet(
 	"projects/setSlot",
 	"projects/setUserGrant",
 	"projects/userGrants",
-	"providers/setGroup",
 	"reports/changes",
 	"reports/export",
 	"reports/nodes",
-	"reports/sendStoreSizes",
-	"reports/storeSizes",
 	"reports/usage",
 	"reports/value",
-	"scim/set",
-	"scim/tokens/list",
-	"scim/tokens/make",
-	"scim/tokens/revoke",
 	"sealing/add",
 	"sealing/work",
 	"sessions/previewStart",
@@ -242,23 +209,10 @@ var own = methodSet(
 	"signIn/approve",
 	"signIn/configure",
 	"signIn/deny",
-	"signIn/discover",
-	"signIn/domains/check",
-	"signIn/domains/claim",
-	"signIn/domains/list",
-	"signIn/domains/preview",
-	"signIn/domains/remove",
-	"signIn/domains/set",
-	"signIn/orgProviders/check",
-	"signIn/orgProviders/list",
-	"signIn/orgProviders/remove",
-	"signIn/orgProviders/set",
-	"signIn/orgStart",
 	"signIn/pair",
 	"signIn/providers",
 	"signIn/removeFromMe",
 	"signIn/requests",
-	"signIn/ticket",
 	"user/dropSecretOffer",
 	"user/removeSecret",
 	"user/sealedSecret",
@@ -300,9 +254,6 @@ var writes = methodSet(
 	"artifacts/put",
 	"artifacts/restore",
 	"artifacts/setPolicy",
-	"audit/setSinks",
-	"bots/make",
-	"bots/setCaps",
 	"clients/forget",
 	"clients/setActivityToken",
 	"clients/setPushToken",
@@ -311,12 +262,6 @@ var writes = methodSet(
 	"control/setAuditDays",
 	"devices/forget",
 	"devices/startPairing",
-	"governance/decide",
-	"governance/request",
-	"governance/revoke",
-	"groups/remove",
-	"groups/set",
-	"groups/setRole",
 	"machineGroups/approveInstall",
 	"machineGroups/installAgain",
 	"machineGroups/linkMember",
@@ -345,12 +290,7 @@ var writes = methodSet(
 	"lock/joinDeny",
 	"lock/joinReveal",
 	"lock/reset",
-	"people/invite",
-	"people/remove",
 	"people/setForgeLogins",
-	"people/setRole",
-	"policy/set",
-	"policy/stopAll",
 	"pool/claim",
 	"pool/delete",
 	"pool/set",
@@ -359,24 +299,12 @@ var writes = methodSet(
 	"projects/setBoards",
 	"projects/setRepository",
 	"projects/setSlot",
-	"providers/setGroup",
-	"scim/set",
-	"scim/tokens/make",
-	"scim/tokens/revoke",
 	"sealing/add",
 	"signIn/addToMe",
 	"signIn/approve",
 	"signIn/configure",
 	"signIn/deny",
-	"signIn/domains/check",
-	"signIn/domains/claim",
-	"signIn/domains/remove",
-	"signIn/domains/set",
-	"signIn/orgProviders/remove",
-	"signIn/orgProviders/set",
-	"signIn/orgStart",
 	"signIn/removeFromMe",
-	"signIn/ticket",
 	"user/dropSecretOffer",
 	"user/removeSecret",
 	"user/setAgentConfigFile",
@@ -434,11 +362,8 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.artifactsMethod(ctx, method, params, from)
 	case "clients/list", "devices/list":
 		return m.ownClients(from), nil
-	case "people/list", "people/invite", "people/setRole", "people/remove", "people/removePreview", "people/removeRequests",
-		"people/forViews", "people/setForgeLogins":
+	case "people/forViews", "people/setForgeLogins":
 		return m.peopleMethod(ctx, method, params, from)
-	case "groups/list", "groups/set", "groups/remove", "groups/setRole", "providers/setGroup":
-		return m.groupsMethod(ctx, method, params, from)
 	case "forge/projectList":
 		request, err := require[wire.ForgeListAllRequest](params, "ForgeListAllRequest")
 		if err != nil {
@@ -461,12 +386,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 			return nil, err
 		}
 		return m.previewStart(ctx, request, from)
-	case "scim/set", "scim/tokens/list", "scim/tokens/make", "scim/tokens/revoke":
-		return m.scimMethod(ctx, method, params, from)
-	case "bots/make", "bots/setCaps", "bots/stopRun":
-		return m.botsMethod(ctx, method, params, from)
-	case "policy/get", "policy/mine", "policy/set", "policy/stopAll":
-		return m.policyMethod(ctx, method, params, from)
 	case "pool/list", "pool/set", "pool/delete", "pool/claim":
 		return m.poolMethod(ctx, method, params, from)
 	case wire.CallMachineImagesList.Name, wire.CallMachineImagesRefresh.Name:
@@ -493,13 +412,9 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 	case "lock/join", "lock/joinRequests", "lock/joinAnswer", "lock/joinReveal", "lock/joinDeny":
 		return m.lockJoinMethod(ctx, method, params, from)
 	case "signIn/providers", "signIn/pair", "signIn/addToMe", "signIn/removeFromMe", "signIn/configure",
-		"signIn/requests", "signIn/approve", "signIn/deny", "signIn/discover", "signIn/orgStart", "signIn/ticket",
-		"signIn/orgProviders/check", "signIn/orgProviders/list", "signIn/orgProviders/remove", "signIn/orgProviders/set",
-		"signIn/domains/check", "signIn/domains/claim", "signIn/domains/list", "signIn/domains/preview",
-		"signIn/domains/remove", "signIn/domains/set":
+		"signIn/requests", "signIn/approve", "signIn/deny":
 		return m.signInMethod(ctx, method, params, from)
-	case "reports/usage", "reports/export", "reports/value", "reports/nodes", "reports/changes", wire.CallReportsStoreSizes.Name,
-		wire.CallReportsSendStoreSizes.Name:
+	case "reports/usage", "reports/export", "reports/value", "reports/nodes", "reports/changes":
 		return m.reportMethod(ctx, method, params, from)
 	case "user/settings", "user/setAgentConfigFile", "user/setSettings", "user/setSecret", "user/removeSecret", "user/secretNames",
 		"user/secretRecipients", "user/sealedSecret", "user/secretOffers", "user/dropSecretOffer":
@@ -566,10 +481,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return map[string]any{}, m.s.installer.CheckAgain(ctx, string(request.Host))
 	case "audit/list", "audit/export", "control/setAuditDays":
 		return m.auditMethod(ctx, method, params, from)
-	case "audit/sinks", "audit/setSinks":
-		return m.auditSinksMethod(ctx, method, params, from)
-	case "governance/usage", "governance/request", "governance/requests", "governance/decide", "governance/approvals", "governance/revoke":
-		return m.governanceMethod(ctx, method, params, from)
 	case "control/connectAnother", "control/connectReport":
 		return m.connectAnotherMethod(method, params, from)
 	case "control/planeMove", "control/planeMoveReport":
@@ -632,13 +543,6 @@ func (m *Methods) beforeDispatch(method string, params json.RawMessage, from Cal
 	}
 	if m.s.cfg.Hosted && overSSH[method] {
 		return nil, true, noSSHHere
-	}
-	// Another user's machine is not there (#994, FR-018); bots/stopRun names a bot's, an
-	// admin's to stop (#1761), and console/stopAgent anyone's, an admin's to stop (#2019, M9).
-	if method != "bots/stopRun" && method != "console/stopAgent" {
-		if err := m.refuseOthersHosts(params, from); err != nil {
-			return nil, true, err
-		}
 	}
 	if ownersSSH[method] && m.callerPerson(from) != m.s.localOwner() {
 		return nil, true, notOwnersSSH
@@ -765,30 +669,17 @@ func (m *Methods) saveActivityToken(ctx context.Context, params json.RawMessage,
 	return map[string]any{}, nil
 }
 
-// startEnroll is machines/startEnroll: a code to enrol a machine. With as, a machine for a
-// bot, which an admin enrols (#1761, FR-030).
+// startEnroll is machines/startEnroll: a code to enrol the caller's own machine.
 func (m *Methods) startEnroll(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
 	var enroll wire.MachineEnroll
 	// The params are optional: none, or ones that do not read, are the defaults.
 	_ = json.Unmarshal(params, &enroll)
 	if deref(enroll.PendingSetup) {
-		if deref(enroll.As) != "" {
-			return nil, fail(invalidParams, "A pending setup is for your own machine.")
-		}
 		shown, setup, err := m.s.beginPendingJoin(ctx, m.callerPerson(from), true, false, controllink.CodeLifetime)
 		if err == nil {
 			shown.SetupId = &setup
 		}
 		return shown, err
-	}
-	if bot := deref(enroll.As); bot != "" {
-		if !m.s.isAdmin(m.callerPerson(from)) {
-			return nil, fail(notPermitted, "Only an admin can add a machine for a bot.")
-		}
-		if !m.s.isBot(bot) {
-			return nil, fail(invalidParams, "There is no such bot.")
-		}
-		ctx = withCodeOwner(ctx, bot)
 	}
 	return m.s.codes.Issue(ctx, true, controllink.CodeLifetime)
 }
@@ -858,7 +749,7 @@ func (m *Methods) ownMachine(params json.RawMessage, from Caller) (string, error
 	if err != nil {
 		return "", err
 	}
-	if m.records.Host(host) == nil || !m.owns(from, host) {
+	if m.records.Host(host) == nil {
 		return "", fail(noSuchHost, "No machine is called %s.", host)
 	}
 	if err := m.refuseControlOnly(host); err != nil {
@@ -970,14 +861,10 @@ func (m *Methods) machinesLastHeardAll(ctx context.Context, from Caller) (any, e
 // offlineOwned is the caller's machines that do not answer, by name, then id. The same
 // machines machines/list shows, and the ones a client used to ask machines/lastHeard for.
 func (m *Methods) offlineOwned(from Caller) []records.MachineRecord {
-	admin := m.s.isAdmin(m.callerPerson(from))
 	var rows []records.MachineRecord
 	machines := m.records.Machines()
 	for k := range machines {
 		h := &machines[k]
-		if !((h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID))) {
-			continue
-		}
 		if m.hostAnswers(h.ID) {
 			continue
 		}
@@ -1079,7 +966,7 @@ func (m *Methods) status(from Caller) wire.ControlStatus {
 			status.UnjoinedTunnels = nil
 		}
 	}
-	needed := requiredNow(m.router.Team())
+	needed := required
 	status.Capabilities, status.Required = capabilities(), &needed
 	status.Maturity = wire.MaturityOf(status.Capabilities)
 	return status
@@ -1107,7 +994,6 @@ func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project 
 	var rows []machineFacts
 	groupNames := map[string]string{}
 	person := m.callerPerson(from)
-	admin := m.s.isAdmin(person)
 	var held poolInventory
 	if m.s.pools != nil {
 		var err error
@@ -1124,26 +1010,23 @@ func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project 
 	machines := m.records.Machines()
 	for i := range machines {
 		h := &machines[i]
-		// A machine with only the control role is shown to admins only (#6609).
-		if (h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID)) {
-			// A pool's machine is listed as its pool's (#10625), and in the window of a
-			// project the pool is for, before it has the project's folders.
-			pool := held.of(h)
-			if _, ok := inProject[h.ID]; project != nil && !ok && (pool == nil || !slices.Contains(pool.projects, *project)) {
-				continue
-			}
-			groupID := deref(h.Group)
-			name, cached := groupNames[groupID]
-			if !cached && groupID != "" {
-				name = m.machineGroupLabel(h)
-				groupNames[groupID] = name
-			}
-			facts := m.machineFactsOf(h, name)
-			if pool != nil {
-				facts.pool = &pool.pool
-			}
-			rows = append(rows, facts)
+		// A pool's machine is listed as its pool's (#10625), and in the window of a
+		// project the pool is for, before it has the project's folders.
+		pool := held.of(h)
+		if _, ok := inProject[h.ID]; project != nil && !ok && (pool == nil || !slices.Contains(pool.projects, *project)) {
+			continue
 		}
+		groupID := deref(h.Group)
+		name, cached := groupNames[groupID]
+		if !cached && groupID != "" {
+			name = m.machineGroupLabel(h)
+			groupNames[groupID] = name
+		}
+		facts := m.machineFactsOf(h, name)
+		if pool != nil {
+			facts.pool = &pool.pool
+		}
+		rows = append(rows, facts)
 	}
 	return rows, nil
 }
@@ -1159,7 +1042,7 @@ func (m *Methods) ownHostNamed(from Caller, named string) (string, error) {
 	hosts := m.records.Hosts()
 	for i := range hosts {
 		h := &hosts[i]
-		if !strings.EqualFold(h.Name, strings.TrimSpace(named)) || !m.owns(from, h.ID) {
+		if !strings.EqualFold(h.Name, strings.TrimSpace(named)) {
 			continue
 		}
 		if found != "" {
@@ -1198,8 +1081,6 @@ func (m *Methods) removeHostIf(ctx context.Context, host string, from Caller, st
 	defer m.s.machineLeft(host, owner, name)
 	m.router.ForgetHost(host)
 	m.s.copies.forget(host)
-	// What it said it had from a catalogue (#2019, M5).
-	_ = m.s.cfg.Store.Delete(ctx, governanceHostKey(host))
 	// Its folders, which no list shows again (#3125); the sweep deletes one this misses.
 	_ = m.s.cfg.Store.Delete(ctx, projectFoldersKey(host))
 	// Its Agents versions (#5272).
@@ -1249,9 +1130,7 @@ func (m *Methods) hostRowWithLabels(h *records.MachineRecord, labels, automatic 
 	}
 	row.Maturity = hostMaturity(h)
 	if list := hostCapabilities(h); list != nil {
-		row.Capabilities, row.Missing = list, wire.Missing(list, requiredNow(m.router.Team()).Host)
-	} else if m.router.Team() {
-		row.Missing = []string{wire.CapHostTeam1}
+		row.Capabilities, row.Missing = list, wire.Missing(list, required.Host)
 	}
 	if !h.ControlOnly() {
 		row.UpdateTo = updateTo(h.Version, m.s.cfg.Version)
@@ -1525,23 +1404,8 @@ func samePushToken(a, b *records.PushToken) bool {
 	return *a == *b
 }
 
-// startsWork is what a machine says that starts work or uses its person's access, refused
-// while its person is suspended (D13). What it says to stop their work still goes. One a
-// line, sorted (#2020).
-var startsWork = methodSet(
-	"backups/commit",
-	"backups/upload",
-	"links/check",
-	"machine/offerSecret",
-	"workflows/claimRun",
-	"workflows/trigger",
-)
-
 func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, error) {
 	ctx := context.Background()
-	if startsWork[method] && m.s.suspended(m.s.ownerOf(host)) {
-		return nil, fail(personSuspended, "This machine's person was suspended by their organisation.")
-	}
 	if answer, ok, err := m.hostReported(ctx, host, method, params); ok {
 		return answer, err
 	}
@@ -1567,8 +1431,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		return map[string]any{}, nil
 	case "notices/take":
 		return m.takeNotice(ctx, host, params)
-	case "user/setPolicy":
-		return m.setYourPolicy(ctx, host, params)
 	case "machine/lockAdd", "machine/lockAgain", "machine/lockJoin", "machine/lockJoinReveal":
 		return m.hostLockMethod(ctx, host, method, params)
 	case wire.CallMachineSecretKey.Name, wire.CallMachineSecretRelease.Name:
@@ -1637,8 +1499,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.claimRun(ctx, host, claim, time.Now())
-	case "workflows/trigger":
-		return m.triggerWorkflow(ctx, host, params)
 	case "links/check":
 		// May a channel message start work (#1762, FR-037)?
 		sender, err := require[wire.ChannelSender](params, "ChannelSender")
@@ -1711,12 +1571,6 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 	case wire.CallMachineSetupWork.Name:
 		work, err := m.s.setupWork(ctx, host)
 		return work, true, err
-	case "machine/policyApplied":
-		applied, err := require[wire.PolicyApplied](params, "PolicyApplied")
-		if err != nil {
-			return nil, true, err
-		}
-		return map[string]any{}, true, m.s.policyApplied(ctx, host, applied)
 	case "attention/turn":
 		turn, err := require[wire.AttentionTurn](params, "AttentionTurn")
 		if err != nil {
@@ -1724,12 +1578,6 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 		}
 		m.s.turnMoved(turn)
 		return map[string]any{}, true, nil
-	case "governance/report":
-		report, err := require[wire.MachineCatalog](params, "MachineCatalog")
-		if err != nil {
-			return nil, true, err
-		}
-		return map[string]any{}, true, m.s.keepGovernanceReport(ctx, host, report, time.Now())
 	case wire.CallProjectsChatQuestion.Name:
 		return wire.Empty{}, true, m.s.postProjectChatQuestionReport(ctx, host, params)
 	case wire.CallProjectsCheckAction.Name:
@@ -1790,36 +1638,6 @@ func (m *Methods) takeNotice(ctx context.Context, host string, params json.RawMe
 	return m.s.users.TakeNotice(ctx, m.s.ownerOf(host), limits)
 }
 
-// setYourPolicy is user/setPolicy. Your layer changed on its keeper (#2957, research R11):
-// stored as the part policy, and pushed on to the person's other machines. Only the keeper
-// may set it: a machine named elsewhere in the signed layer is refused notKeeper.
-func (m *Methods) setYourPolicy(ctx context.Context, host string, params json.RawMessage) (any, error) {
-	signed, err := require[wire.SignedYourPolicy](params, "SignedYourPolicy")
-	if err != nil {
-		return nil, err
-	}
-	if m.s.users == nil {
-		return nil, fail(notSupported, "This control plane keeps no user settings.")
-	}
-	decoded, derr := base64.StdEncoding.DecodeString(signed.Policy)
-	var policy wire.YourPolicy
-	if derr != nil || json.Unmarshal(decoded, &policy) != nil {
-		return nil, fail(invalidParams, "The policy is not a signed YourPolicy.")
-	}
-	if policy.Keeper != host {
-		return nil, fail(notKeeper, "Only %s keeps your policy.", policy.Keeper)
-	}
-	user := m.s.ownerOf(host)
-	changed, err := m.s.users.SetPolicy(ctx, user, signed)
-	if err != nil {
-		return nil, userFailure(err)
-	}
-	if changed {
-		m.s.userChanged(user, []wire.UserSettingsPartName{wire.UserSettingsPartNamePolicy}, false, host)
-	}
-	return map[string]any{}, nil
-}
-
 // countMultiplier is multiplier/count. An older host sends {}: its weeks are UTC's, and its
 // baseline is 1.4.
 func (m *Methods) countMultiplier(ctx context.Context, host string, params json.RawMessage) (any, error) {
@@ -1844,24 +1662,7 @@ func (m *Methods) keepUsageRollup(ctx context.Context, host string, params json.
 	if err := m.s.keepRollup(ctx, host, rollup, time.Now()); err != nil {
 		return nil, err
 	}
-	// A bot's spend against its caps (#1761, FR-033).
-	if owner := m.s.ownerOf(host); m.s.isBot(owner) {
-		go m.s.checkCaps(owner)
-	}
 	return map[string]any{}, nil
-}
-
-// triggerWorkflow is workflows/trigger: a team event, sent once by the control plane
-// (#2011, FR-035).
-func (m *Methods) triggerWorkflow(ctx context.Context, host string, params json.RawMessage) (any, error) {
-	trigger, err := require[wire.TeamTrigger](params, "TeamTrigger")
-	if err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(trigger.Workflow) == "" || strings.TrimSpace(trigger.Trigger) == "" {
-		return nil, fail(invalidParams, "Say the workflow and the trigger.")
-	}
-	return m.s.teamTrigger(ctx, host, trigger, time.Now())
 }
 
 // machineAccounts is machine/accounts, for an agent on the machine (#3967): it adds and
@@ -1920,9 +1721,6 @@ func (m *Methods) backupsSaid(host, method string, params json.RawMessage) (any,
 // something, and the home host settled.
 func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHello) error { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	known := m.records.Host(host)
-	if err := m.s.refuseMovedHello(known, hello.MachineID); err != nil {
-		return err
-	}
 	changed := known == nil
 	if known == nil {
 		record := records.MachineRecord{ID: host, Name: host}
@@ -1949,10 +1747,6 @@ func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHell
 	}
 	if moved {
 		changed = true
-	}
-	// A suspended person's machine that cannot stop their work is refused (#1002, FR-018).
-	if err := m.s.refuseSuspendedHost(host, hello.Capabilities); err != nil {
-		return err
 	}
 	m.noteCapabilities(host, hello.Capabilities, hello.Version)
 	m.router.SetControlAddress(host, validControlAddress(hello.Control))
@@ -2035,25 +1829,14 @@ func (m *Methods) settleHomeHost(ctx context.Context, host string, hello *wire.M
 
 // sendAtJoin sends a host what it gets at every join, after its hello.
 func (m *Methods) sendAtJoin(host string) {
-	// Whether its person is suspended, before anything they set (#1002, FR-018).
-	m.s.sendUserSuspended(host)
 	// Its person's settings and secrets, at every join (#1760, FR-024).
 	go m.s.sendUserSettings(host, true)
 	// Its person's machine lock, at every join (#3399).
 	go m.s.sendLock(host, true)
-	// The organisation's policy, or none, at every join (#998, FR-006).
-	go m.s.sendPolicy(host, true)
 	// The release it names, for a Mac's Agents Host to update itself to (#2178).
 	go m.s.sendRelease(host)
-	// Its user, their kind and labels (#1761); a bot's cap is weighed again.
-	go func() {
-		m.s.sendHostUser(host)
-		if owner := m.s.ownerOf(host); m.s.isBot(owner) {
-			m.s.checkCaps(owner)
-			// What waited for a bot's machine (#2011, FR-034).
-			m.s.botMachineJoined(host)
-		}
-	}()
+	// Its user, their kind and labels (#1761).
+	go m.s.sendHostUser(host)
 }
 
 func sameHost(a, b *records.MachineRecord) bool {

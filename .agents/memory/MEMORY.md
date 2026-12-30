@@ -34,7 +34,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [leftover-launchd-jobs-look-like-crashes](leftover-launchd-jobs-look-like-crashes.md) — An app that "keeps crashing" every ~60s with no crash report is usually a leftover launchctl-submitted helper 
 - [Local first, no cloud login](local-first-no-cloud-login.md) — every cloud service has a local version; backend store is plain files, no SQLite; client caches may use SQLite/IndexedDB (#6253)
 - [mac-swipe-walk-needs-hid-and-a-wide-window](mac-swipe-walk-needs-hid-and-a-wide-window.md) — Walking a trackpad swipe on a scratch window needs HID-tap scroll events with the window in front, and a windo
-- [Machines and groups](machines-and-groups.md) — Alex 2026-10-15: one user per machine, scopes control plane/user/project, approve-to-join…
+- [Machines and groups](machines-and-groups.md) — Alex 2026-10-15: one user per machine, scopes control plane/user/project, approve-to-join; groups and bots removed (#10655)…
 - [message_session goes downward](message-session-goes-downward.md) — a session takes messages only from its starter; a lane reports by ending its turn, a lead messages only lanes it started
 - [model-menu-comes-from-the-acp-adapter](model-menu-comes-from-the-acp-adapter.md) — A missing or mislabelled model in the app's start form is almost always the globally installed ACP adapter lag
 - [Never copy real agent records](never-copy-real-agent-records.md) — a scratch daemon resumes them live in the real…
@@ -69,6 +69,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [TOTP for agent sign-ins](totp-for-agent-sign-ins.md) — scripts/totp.sh <service>, seeds in ~/.agents/secrets/<service>-totp; otpauth, not pyotp/pquerna (stale)
 - [Walks and the machine lock](remote-walk-machine-lock.md) — Remote: pair first, approve hosts with walk.py "=Approve"; host to host on the Mac: approve both scratch hosts first; re-pair loses the lock
 - [Go's test cache reads mtimes](go-test-cache-reads-mtimes.md) — a fresh checkout misses it; CI runs scripts/ci-mtimes.py after checkout (#5677)
+- [Go test reader map](go-test-reader-map.md) — a test reading outside Go/ needs its glob and package in goTestReaders; go:test checks it first (#10703)
 - [go fmt rewrites other files](go-fmt-rewrites-other-files.md) — Go/scripts/go.sh fmt touches files on main that are not gofmt-clean; restore them
 - [The Mac executable keeps the Agents Host name](one-app-program-keeps-agents-host-name.md) — Dragon Rider.app (#7868) keeps Contents/MacOS/Agents Host and the three legacy update ZIP names.
 - [Developer ID has no Apple sign-in](developer-id-has-no-apple-sign-in.md) — Apple leaves applesignin out of Developer ID profiles; only the Live build has it (#4283); no release secret
@@ -100,7 +101,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Second scratch host by a second root](second-scratch-host-by-a-second-root.md) — an online second machine for a walk: agentsd on its own root, real HOME, --control-code + --host-name; set-up records are store files (#7558)
 - [Xcode tests see a mapped #filePath](xcode-tests-see-a-mapped-filepath.md) — build-cache.sh maps it to /^worktree; pass the root by TEST_RUNNER_ env (#8629)
 - [set_session_refs item kinds](set-session-refs-item-kind.md) — `itemKind` is `issue` or `pullRequest`; `pr` and `pull_request` are refused as an unknown kind
-- [Helper limits refuse another machine's start](helper-limits-refuse-another-machine-start.md) — start_session refuses at the project's 5 of 5 total and 3 of 3 running, on every machine; the policy ceiling is not the limit that applies
+- [Helper limits refuse another machine's start](helper-limits-refuse-another-machine-start.md) — start_session refuses at the project's total (N of M), on every machine; read the refusal's own numbers
 - [show_file opens only inside the agent's folders](show-file-opens-only-inside-the-agent-folders.md) — a draft under /tmp is refused "Outside this agent's folders"; write it in the worktree
 - [wait_for_event names its subject](wait-for-event-names-its-subject.md) — a wait needs `where` for each event (`pr`, `branch`, `fixes`, `agent`, `issue`) or `any: true`; `agent.ended` alone
 - [Docs pages cannot link the repo](docs-pages-cannot-link-the-repo.md) — docs-check refuses github.com/agentloops-dev/agent-loops links (#1064); cite "#N comment <id>" as text

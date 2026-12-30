@@ -100,10 +100,7 @@ func TestApprovedProjectGitHubConnectorChecksGrantsAtExecution(t *testing.T) {
 	if err != nil || len(tools.Tools) != 6 {
 		t.Fatalf("tools/list: %v, %v", tools, err)
 	}
-	must(t, d.editYoursLocked(func(rules *wire.PolicyRules) error {
-		*rules = withToolLevel(*rules, "github", new(projectGitHubCommentTool), new(wire.ConnectorToolLevelAllow))
-		return nil
-	}))
+	must(t, d.saveYourSettings(withToolLevel(cloneSettings(d.yourSettings()), "github", new(projectGitHubCommentTool), new(wire.ConnectorToolLevelAllow))))
 	send := func(number int) (bool, error) {
 		result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
 			Name: projectGitHubCommentTool, Arguments: projectGitHubComment{Number: number, Body: "Hello"},

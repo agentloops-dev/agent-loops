@@ -8,7 +8,7 @@ description: The secrets and settings that follow you across your machines.
 
 The control plane keeps your secrets and the settings that follow you, and sends them to
 each machine of yours when it joins and when they change
-(#1760, #2410). Nobody else's machine gets them. On the Mac, open **Settings ▸ You ▸ Secrets**; the Remote and the web page have it there too.
+(#1760, #2410). Nobody else's machine gets them. On the Mac, open **Settings ▸ You ▸ Secrets**; the Remote has it there too.
 
 ## Secrets
 
@@ -24,7 +24,7 @@ A command of yours reads one with `agents-secret NAME`.
 - When a machine of yours is removed, the secrets it had say so. Change each one where it
   was issued, then replace it here.
 
-The client you use (the web page, the Mac window or the Remote) seals each secret with
+The client you use (the Mac window or the Remote) seals each secret with
 HPKE to the key of each machine that can use it. It also seals a copy to each of your
 clients that can seal it again. The control plane stores and forwards the encrypted
 values. It has no key that can open them.
@@ -49,4 +49,4 @@ Each setting has one scope:
 - Resources are **This Mac's**. Each machine keeps and edits its own `resources.json`.
 - Runtime sign-ins stay on each machine.
 
-On the Mac, Remote and web, the sidebar lists **Secrets**, **Accounts** and **Environment** under **Status**.
+On the Remote, the sidebar lists **Secrets**, **Accounts** and **Environment** under **Status**. On the Mac, they are in **Settings ▸ You**.

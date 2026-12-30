@@ -60,9 +60,8 @@ func (d *Daemon) envFile(layer wire.EnvLayer, path, folder string) wire.EnvFile 
 	if p.Problem != "" {
 		out.Problem = &p.Problem
 	}
-	policy := d.orgPolicy()
 	for _, v := range p.Variables {
-		state, reason := envState(v.Name, v.Value, layer == wire.EnvLayerRepo, policy)
+		state, reason := envState(v.Name, v.Value, layer == wire.EnvLayerRepo)
 		ev := wire.EnvVariable{Name: v.Name, Value: v.Value, Line: int64(v.Line), State: state}
 		if v.Description != "" {
 			ev.Description = &v.Description
@@ -76,15 +75,12 @@ func (d *Daemon) envFile(layer wire.EnvLayer, path, folder string) wire.EnvFile 
 }
 
 // envState is what a session gets of one variable, and why.
-func envState(name, value string, repo bool, policy *wire.OrgPolicy) (wire.EnvVariableState, string) {
+func envState(name, value string, repo bool) (wire.EnvVariableState, string) {
 	if why := envRefusal(name, repo); why != "" {
 		return wire.EnvVariableStateRefused, why
 	}
 	if len(value) > envfile.ValueMost {
 		return wire.EnvVariableStateRefused, "The value of " + name + " is over 4 KB."
-	}
-	if !passThroughAllowed(policy, name) {
-		return wire.EnvVariableStatePolicyBlocked, passThroughWords
 	}
 	if why := envfile.SecretWords(name, value); why != "" {
 		return wire.EnvVariableStateSecretLooking, why
@@ -327,9 +323,6 @@ func (d *Daemon) envWrite(r wire.EnvWriteRequest) error {
 		}
 		if why := envfile.SecretWords(name, *r.Value); why != "" {
 			return Invalid("%s A repo's file is plain text, and many repos are public: keep the value in a secret instead.", why)
-		}
-		if !passThroughAllowed(d.orgPolicy(), name) {
-			return Invalid("%s", passThroughWords)
 		}
 	}
 	path := repoEnvPath(folder)

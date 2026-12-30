@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -30,30 +29,15 @@ type person struct {
 	actors []string
 }
 
-// invite has the local owner's window invite a person, who pairs with the code.
-func (p *plane) invite(owner *controllink.Session, name string, role wire.UserRole) *person {
+// me is the one person (#10657) and their window.
+func (p *plane) me(window *controllink.Session) *person {
 	p.t.Helper()
-	var invited wire.PersonInvited
-	must(p.t, json.Unmarshal(call(p.t, owner, "", "people/invite", wire.PersonInvite{Name: name, Role: role}), &invited))
-	code, err := controllink.ParseCode(invited.Text)
-	if err != nil {
-		p.t.Fatal(err)
-	}
-	m, err := controllink.PairClient(context.Background(), code, name+"'s Mac")
-	if err != nil {
-		p.t.Fatal(err)
-	}
-	s, err := controllink.DialClient(context.Background(), m)
-	if err != nil {
-		p.t.Fatal(err)
-	}
-	p.t.Cleanup(s.Close)
 	var status wire.ControlStatus
-	must(p.t, json.Unmarshal(call(p.t, s, "", "control/status", nil), &status))
-	if status.Person == nil || status.Person.Name != name || status.Person.Role != role {
-		p.t.Fatalf("%+v", status.Person)
+	must(p.t, json.Unmarshal(call(p.t, window, "", "control/status", nil), &status))
+	if status.Person == nil {
+		p.t.Fatal("control/status says no person")
 	}
-	return &person{id: status.Person.ID, member: m, window: s}
+	return &person{id: status.Person.ID, window: window}
 }
 
 // machine joins a machine with a code the person's window made.
@@ -104,17 +88,8 @@ func listedHosts(t *testing.T, s *controllink.Session) []string {
 	return out
 }
 
-func idsOf(hosts []*fakeHost) []string {
-	out := make([]string, 0, len(hosts))
-	for _, h := range hosts {
-		out = append(out, h.member.Host)
-	}
-	sort.Strings(out)
-	return out
-}
-
 // US1 (T012): one person sees no change. A code-paired client and a code-enrolled host
-// are the local owner's, who is the one admin.
+// are the local owner's, the control plane's one person (#10657).
 func TestOnePersonSeesNoChange(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
@@ -126,63 +101,92 @@ func TestOnePersonSeesNoChange(t *testing.T) {
 		t.Fatal(got)
 	}
 	call(t, window, box.member.Host, "agents/list", nil)
-	var people wire.PeopleList
-	must(t, json.Unmarshal(call(t, window, "", "people/list", nil), &people))
-	if !people.Admin || len(people.People) != 1 {
-		t.Fatalf("%+v", people)
+	var status wire.ControlStatus
+	must(t, json.Unmarshal(call(t, window, "", "control/status", nil), &status))
+	if me := status.Person; me == nil || me.ID != owner || me.LocalOwner == nil || !*me.LocalOwner {
+		t.Fatalf("%+v", status.Person)
 	}
-	me := people.People[0]
-	if me.ID != owner || me.Role != wire.UserRoleAdmin || me.LocalOwner == nil || me.You == nil ||
-		len(me.Machines) != 1 || len(me.Clients) != 1 || len(me.SignIns) != 1 || me.SignIns[0].Provider != records.ProviderLocal {
-		t.Fatalf("%+v", me)
+	if people := p.s.Records().People(); len(people) != 1 || len(people[0].SignIns) != 1 || people[0].SignIns[0].Provider != records.ProviderLocal {
+		t.Fatalf("%+v", people)
 	}
 	if h := p.s.Records().Host(box.member.Host); h.Owner == nil || *h.Owner != owner {
 		t.Fatalf("%+v", h.Owner)
 	}
 }
 
-// people/forViews is narrower than people/list, and open to a member as much as an
-// admin (#2951): every person's forge logins, not only the caller's own. Each person
-// sets only their own with people/setForgeLogins; blank clears a login, left out keeps
-// what was there.
-func TestForgeLoginsAreSelfOnlyAndSeenByEveryone(t *testing.T) {
+// #10657: a client or machine of another person, which an older build's invite made, is
+// not let in: it would have the one person's reach. An invite code an older build made, and
+// nobody spent, pairs nobody.
+func TestAnotherPersonIsNotLetIn(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	ctx := context.Background()
+	_, window := p.client("Alex's Mac")
+	sam := records.NewPersonID()
+	must(t, p.s.Records().SavePerson(ctx, records.Person{ID: sam, Name: "Sam", Kind: records.KindPerson}))
+
+	shown, err := p.s.Codes().Issue(withCodeOwner(ctx, sam), false, testCodeLife)
+	must(t, err)
+	code, err := controllink.ParseCode(shown.Text)
+	must(t, err)
+	m, err := controllink.PairClient(ctx, code, "Sam's Mac")
+	must(t, err)
+	if s, err := controllink.DialClient(ctx, m); err == nil {
+		t.Cleanup(s.Close)
+		callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if _, err := s.Call(callCtx, "", "control/status", nil); err == nil {
+			t.Fatal("another person's client was let in")
+		}
+	}
+
+	// An older build's invite: its code pairs nobody, not as the owner either.
+	invite, id, err := p.s.Codes().issue(ctx, false, testCodeLife, p.s.Codes().URL)
+	must(t, err)
+	object, err := p.s.cfg.Store.Get(ctx, codeKey(id))
+	must(t, err)
+	var stored map[string]any
+	must(t, json.Unmarshal(object.Data, &stored))
+	stored["invite"] = map[string]string{"name": "Kim", "role": "member", "by": p.s.localOwner()}
+	data, _ := json.Marshal(stored)
+	_, err = p.s.cfg.Store.Put(ctx, codeKey(id), data, store.Always)
+	must(t, err)
+	before := len(p.s.Records().Clients())
+	code, err = controllink.ParseCode(invite.Text)
+	must(t, err)
+	if _, err := controllink.PairClient(ctx, code, "Kim's Mac"); err == nil || !strings.Contains(err.Error(), "Invites are gone") {
+		t.Fatalf("an old invite: %v", err)
+	}
+	if got := len(p.s.Records().Clients()); got != before {
+		t.Fatalf("%d clients were added", got-before)
+	}
+	call(t, window, "", "control/status", nil)
+}
+
+// people/forViews says the one person's forge logins (#2951), which they set with
+// people/setForgeLogins; blank clears a login, left out keeps what was there.
+func TestTheOnePersonsForgeLogins(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	_, alexWindow := p.client("Alex's Mac")
-	sam := p.invite(alexWindow, "Sam", wire.UserRoleMember)
 	owner := p.s.localOwner()
 
 	call(t, alexWindow, "", "people/setForgeLogins",
 		wire.ForgeLogins{Github: optional("alexec"), Gitlab: optional("alex"), Linear: optional("alex@example.com"),
 			Jira: optional("Alex Collins"), Forgejo: optional("alex-fj"), Bitbucket: optional("alex-bb"),
 			AzureDevOps: optional("alex@example.com")})
-	call(t, sam.window, "", "people/setForgeLogins", wire.ForgeLogins{Github: optional("sam-gh")})
-
-	var forSam wire.PeopleForViews
-	must(t, json.Unmarshal(call(t, sam.window, "", "people/forViews", nil), &forSam))
-	if len(forSam.People) != 2 {
-		t.Fatalf("a member sees every person's forge logins, not only their own: %+v", forSam)
-	}
 
 	var forAlex wire.PeopleForViews
 	must(t, json.Unmarshal(call(t, alexWindow, "", "people/forViews", nil), &forAlex))
-	var me, them *wire.TeamPerson
-	for i := range forAlex.People {
-		switch forAlex.People[i].ID {
-		case owner:
-			me = &forAlex.People[i]
-		case sam.id:
-			them = &forAlex.People[i]
-		}
+	if len(forAlex.People) != 1 {
+		t.Fatalf("%+v", forAlex)
 	}
-	if me == nil || me.You == nil || !*me.You || me.GithubLogin == nil || *me.GithubLogin != "alexec" ||
+	me := &forAlex.People[0]
+	if me.ID != owner || me.You == nil || !*me.You || me.GithubLogin == nil || *me.GithubLogin != "alexec" ||
 		me.GitlabLogin == nil || *me.GitlabLogin != "alex" || me.JiraLogin == nil || *me.JiraLogin != "Alex Collins" ||
 		me.ForgejoLogin == nil || *me.ForgejoLogin != "alex-fj" || me.BitbucketLogin == nil || *me.BitbucketLogin != "alex-bb" ||
 		me.AzureDevOpsLogin == nil || *me.AzureDevOpsLogin != "alex@example.com" {
 		t.Fatalf("alex's own row: %+v", me)
-	}
-	if them == nil || (them.You != nil && *them.You) || them.GithubLogin == nil || *them.GithubLogin != "sam-gh" {
-		t.Fatalf("sam's row, from alex's own answer: %+v", them)
 	}
 
 	// Blank clears github; gitlab, left out, stays. optional("") is nil (#1313), not a
@@ -192,97 +196,11 @@ func TestForgeLoginsAreSelfOnlyAndSeenByEveryone(t *testing.T) {
 	// A fresh PeopleForViews: json.Unmarshal leaves a field its JSON omits as it found it.
 	var cleared wire.PeopleForViews
 	must(t, json.Unmarshal(call(t, alexWindow, "", "people/forViews", nil), &cleared))
-	for i := range cleared.People {
-		if cleared.People[i].ID != owner {
-			continue
-		}
-		if cleared.People[i].GithubLogin != nil {
-			t.Errorf("blank cleared github: %+v", cleared.People[i])
-		}
-		if cleared.People[i].GitlabLogin == nil || *cleared.People[i].GitlabLogin != "alex" {
-			t.Errorf("left out kept gitlab: %+v", cleared.People[i])
-		}
+	if len(cleared.People) != 1 || cleared.People[0].GithubLogin != nil {
+		t.Errorf("blank cleared github: %+v", cleared.People)
 	}
-}
-
-// FR-018 (SC-003): with three people and two machines each, every person reaches only
-// their own machines; another's is not found, through the router and through every
-// control-plane method that names a machine. Admins see the name, user and state only.
-func TestEachPersonReachesOnlyTheirOwnMachines(t *testing.T) {
-	t.Parallel()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	_, alexWindow := p.client("Alex's Mac")
-	alex := &person{id: p.s.localOwner(), window: alexWindow}
-	sam := p.invite(alexWindow, "Sam", wire.UserRoleMember)
-	kim := p.invite(alexWindow, "Kim", wire.UserRoleAdmin)
-	everyone := []*person{alex, sam, kim}
-	for i, who := range everyone {
-		p.machine(who, "MACHINE-"+itoa(10+2*i))
-		p.machine(who, "MACHINE-"+itoa(11+2*i))
-	}
-
-	assertReachesOnlyOwnMachines(t, everyone)
-	// Each machine opened channels for its own person's clients only.
-	assertChannelsOnlyForOwnPerson(t, everyone[1:])
-
-	// People: an admin sees everyone's machines by name and state; a member only themselves.
-	var list wire.PeopleList
-	must(t, json.Unmarshal(call(t, kim.window, "", "people/list", nil), &list))
-	if !list.Admin || len(list.People) != 3 || len(list.People[1].Machines) != 2 {
-		t.Fatalf("%+v", list)
-	}
-	must(t, json.Unmarshal(call(t, sam.window, "", "people/list", nil), &list))
-	if list.Admin || len(list.People) != 1 || list.People[0].ID != sam.id {
-		t.Fatalf("%+v", list)
-	}
-	if e := callError(t, sam.window, "", "people/invite", wire.PersonInvite{Name: "Eve", Role: wire.UserRoleAdmin}); !strings.Contains(e, "-32045") {
-		t.Fatal(e)
-	}
-	// Clients: each person's own.
-	var clients []wire.ClientRecord
-	must(t, json.Unmarshal(call(t, sam.window, "", "clients/list", nil), &clients))
-	if len(clients) != 1 || string(clients[0].ID) != sam.member.Client {
-		t.Fatalf("%+v", clients)
-	}
-	if e := callError(t, sam.window, "", "clients/forget", wire.ClientRequest{Client: wire.UUID(kim.member.Client)}); !strings.Contains(e, "-32602") {
-		t.Fatal(e)
-	}
-}
-
-// assertReachesOnlyOwnMachines checks that each person lists and reaches their own
-// machines, and that another's is not found.
-func assertReachesOnlyOwnMachines(t *testing.T, everyone []*person) {
-	t.Helper()
-	for _, who := range everyone {
-		if got, want := listedHosts(t, who.window), idsOf(who.machines); strings.Join(got, ",") != strings.Join(want, ",") {
-			t.Fatalf("%s lists %v, owns %v", who.id, got, want)
-		}
-		for _, other := range everyone {
-			for _, h := range other.machines {
-				if other == who {
-					call(t, who.window, h.member.Host, "agents/list", nil)
-					continue
-				}
-				if e := callError(t, who.window, h.member.Host, "agents/list", nil); !strings.Contains(e, "-32091") {
-					t.Fatalf("%s reached %s's machine: %s", who.id, other.id, e)
-				}
-			}
-		}
-	}
-}
-
-// assertChannelsOnlyForOwnPerson checks that each person's machines opened channels for
-// that person's clients only.
-func assertChannelsOnlyForOwnPerson(t *testing.T, people []*person) {
-	t.Helper()
-	for _, who := range people {
-		who.mu.Lock()
-		for _, user := range who.actors {
-			if user != who.id {
-				t.Fatalf("%s's machine opened a channel for %s", who.id, user)
-			}
-		}
-		who.mu.Unlock()
+	if cleared.People[0].GitlabLogin == nil || *cleared.People[0].GitlabLogin != "alex" {
+		t.Errorf("left out kept gitlab: %+v", cleared.People[0])
 	}
 }
 
@@ -294,197 +212,22 @@ var hostNamingMethods = map[string]bool{
 	"machines/deleteMachine": true, "machines/setMachineOptions": true, "machines/deletePreview": true,
 }
 
-// hostNamingParams are params that would do something with host for each of them.
-func hostNamingParams(host string) map[string]any {
-	return map[string]any{"host": host, "from": host, "runtime": "claude", "allowed": true, "server": "github.com",
-		"provider": "x", "method": "agents/start", "params": map[string]any{}}
-}
-
-// T010: every control-plane method a client may call says whether it names a machine,
-// and each that does refuses another person's as not found. A method added with no
-// entry here fails.
-func TestEveryClientMethodChecksTheOwner(t *testing.T) {
-	t.Parallel()
-	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(c *Config) { c.ProviderHome = t.TempDir() })
-	_, alexWindow := p.client("Alex's Mac")
-	alexMachine := p.host("MACHINE-2")
-	sam := p.invite(alexWindow, "Sam", wire.UserRoleMember)
-	samMachine := p.machine(sam, "MACHINE-3")
-
-	// Methods that name no machine: answered for the caller alone.
-	namesNone := map[string]bool{
-		"daemon/ping": true, "control/status": true, "machines/list": true, "machines/lastHeardAll": true, "machines/setLabels": true, "machines/startEnroll": true, "machines/install": true,
-		"machines/cancelSetup": true, "machines/detect": true, "machines/sshHosts": true, "clients/list": true,
-		"clients/startPairing": true, "clients/stopPairing": true, "clients/setGrant": true, "clients/forget": true,
-		"clients/connections": true, "clients/forgetSelf": true, "clients/setPushToken": true, "clients/setActivityToken": true, "devices/list": true,
-		"devices/startPairing": true, "devices/stopPairing": true, "devices/forget": true, "audit/list": true, "audit/sinks": true, "audit/setSinks": true,
-		"audit/export": true, "control/setAuditDays": true, "people/list": true, "people/invite": true,
-		"people/setRole": true, "people/remove": true, "people/removePreview": true, "people/forViews": true,
-		"people/setForgeLogins": true, "machines/joinRequests": true, "machines/approveJoin": true,
-		"machines/denyJoin": true, "control/rotate": true, "maturity/complete": true,
-		// An admin's, of any machine: it checks that itself (#6611).
-		"control/eligible": true, "control/move": true, "control/moves/list": true,
-		"control/connectAnother": true, "control/connectReport": true, "control/planeMove": true, "control/planeMoveReport": true,
-		"providers/list": true, "providers/refresh": true, "providers/add": true, "providers/update": true,
-		"providers/remove": true, "providers/options": true, "providers/create": true, "providers/deleteWorkspace": true, "providers/makeDefault": true, "providers/oauthStart": true, "providers/oauthFinish": true, "providers/discover": true, "providers/stage": true, "providers/cancelCreate": true, "providers/awsConnectStart": true, "providers/awsConnectCheck": true, "providers/awsConnectCancel": true, "providers/awsInstances": true, "machines/listKept": true,
-		"machines/retryKept": true, "machines/dropKept": true, "reports/usage": true, "reports/export": true, "reports/value": true, "reports/nodes": true, "reports/changes": true, "reports/output": true, "reports/statement": true, "reports/storeSizes": true, "reports/sendStoreSizes": true, "lineage/walkAll": true, "lineage/sessionsOn": true, "builds/historyAll": true, "builds/runAll": true, "bus/log": true, "events/log": true,
-		"user/settings": true, "user/setSettings": true, "user/setAgentConfigFile": true, "user/setSecret": true, "user/removeSecret": true,
-		"user/secretNames": true, "groups/list": true, "groups/set": true, "groups/remove": true,
-		"providers/setGroup": true, "bots/make": true, "bots/setCaps": true,
-		"links/list": true, "links/requests": true, "links/approve": true, "links/deny": true, "links/remove": true,
-		"signIn/providers": true, "signIn/pair": true, "signIn/addToMe": true, "signIn/removeFromMe": true,
-		"signIn/configure": true, "signIn/requests": true, "signIn/approve": true, "signIn/deny": true,
-		"signIn/discover": true, "signIn/orgStart": true, "signIn/ticket": true, "signIn/orgProviders/list": true,
-		"signIn/orgProviders/set": true, "signIn/orgProviders/check": true, "signIn/orgProviders/remove": true,
-		"signIn/domains/list": true, "signIn/domains/claim": true, "signIn/domains/check": true, "signIn/domains/set": true,
-		"signIn/domains/preview": true, "signIn/domains/remove": true,
-		"policy/get": true, "policy/mine": true, "policy/set": true, "policy/stopAll": true,
-		"machineGroups/get": true, "machineGroups/list": true, "machineGroups/set": true,
-		"machineGroups/discover": true, "machineGroups/register": true, "machineGroups/refresh": true,
-		"machineGroups/history": true, "machineGroups/remove": true, "machineGroups/approveInstall": true,
-		"machineGroups/stopInstall": true, "machineGroups/installAgain": true,
-		// It names a machine, and checks itself that it is the group owner's (#7970).
-		"machineGroups/linkMember": true,
-		"pool/list":                true, "pool/set": true, "pool/delete": true, "pool/claim": true,
-		"sealing/work": true, "sealing/add": true, "user/secretRecipients": true, "user/sealedSecret": true, "user/secretOffers": true, "user/dropSecretOffer": true,
-		"lock/get": true, "lock/add": true, "lock/join": true, "lock/joinRequests": true, "lock/joinAnswer": true,
-		"lock/joinReveal": true, "lock/joinDeny": true, "lock/reset": true,
-		"scim/set": true, "scim/tokens/list": true, "scim/tokens/make": true, "scim/tokens/revoke": true,
-		"groups/setRole": true, "people/removeRequests": true,
-		"projects/list": true, "projects/set": true, "projects/remove": true, "projects/setSlot": true, "projects/setBoards": true, "projects/setRepository": true, "projects/sessions": true, "sessions/previewStart": true, "docs/listAll": true, "messages/conversationsAll": true,
-		"forge/listAll": true, "forge/boardsAll": true, "lineage/forecastAll": true, "reports/featuresAll": true, "events/listAll": true, "connections/listAll": true,
-		// These methods name a project. The control plane checks access before choosing a machine.
-		"forge/projectChecks": true, "forge/projectComment": true, "forge/projectIssue": true, "forge/projectIssues": true,
-		"forge/projectList": true, "forge/projectPull": true, "forge/projectPulls": true,
-		"projects/actionGrants": true, "projects/connectors": true, "projects/setActionGrant": true, "projects/setConnector": true, "projects/decideUserCall": true, "projects/setUserGrant": true, "projects/userGrants": true,
-		"governance/usage": true, "governance/request": true, "governance/requests": true, "governance/decide": true,
-		"governance/approvals": true, "governance/revoke": true,
-		"readApi/list": true, "readApi/make": true, "readApi/revoke": true,
-		"artifacts/get": true, "artifacts/getPolicy": true, "artifacts/list": true, "artifacts/put": true, "artifacts/restore": true, "artifacts/search": true, "artifacts/setPolicy": true, "artifacts/verify": true, "artifacts/versions": true,
-		"control/restart": true,
-		// It names a bot's machine, an admin's to stop, and checks that itself (#1761).
-		"bots/stopRun": true,
-	}
-	namesHost := hostNamingMethods
-	all := map[string]bool{}
-	for method := range own {
-		all[method] = true
-	}
-	for method := range workspaceMethods {
-		all[method] = true
-	}
-	for method := range all {
-		if namesNone[method] == namesHost[method] {
-			t.Errorf("%s: say whether it names a machine (#994)", method)
-		}
-	}
-	for method := range namesHost {
-		if !all[method] {
-			t.Errorf("%s is not a method any more", method)
-		}
-		for _, field := range []string{"host", "from"} {
-			params := hostNamingParams(samMachine.member.Host)
-			params[field] = alexMachine.member.Host
-			e := callError(t, sam.window, "", method, params)
-			if !strings.Contains(e, "-32091") {
-				t.Errorf("%s with Alex's machine as %s: %s", method, field, e)
-			}
-		}
-	}
-	if p.s.Records().Host(alexMachine.member.Host) == nil {
-		t.Fatal("Sam removed Alex's machine")
-	}
-}
-
-// FR-006: a control plane keeps one admin at least; a removed person's clients are cut
-// off and their machines leave, and the code they paired with does nothing again.
-func TestRolesAndRemoval(t *testing.T) {
-	t.Parallel()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	_, alexWindow := p.client("Alex's Mac")
-	alex := p.s.localOwner()
-	if e := callError(t, alexWindow, "", "people/setRole", wire.PersonRoleRequest{User: alex, Role: wire.UserRoleMember}); !strings.Contains(e, "only admin") {
-		t.Fatal(e)
-	}
-	sam := p.invite(alexWindow, "Sam", wire.UserRoleMember)
-	samMachine := p.machine(sam, "MACHINE-3")
-	call(t, alexWindow, "", "people/setRole", wire.PersonRoleRequest{User: sam.id, Role: wire.UserRoleAdmin})
-	call(t, sam.window, "", "people/setRole", wire.PersonRoleRequest{User: alex, Role: wire.UserRoleMember})
-	if e := callError(t, sam.window, "", "people/setRole", wire.PersonRoleRequest{User: sam.id, Role: wire.UserRoleMember}); !strings.Contains(e, "only admin") {
-		t.Fatal(e)
-	}
-	call(t, sam.window, "", "people/setRole", wire.PersonRoleRequest{User: alex, Role: wire.UserRoleAdmin})
-	if e := callError(t, alexWindow, "", "people/remove", wire.PersonRequest{User: alex}); !strings.Contains(e, "yourself") {
-		t.Fatal(e)
-	}
-	if e := callError(t, sam.window, "", "people/remove", wire.PersonRequest{User: alex}); !strings.Contains(e, "local owner") {
-		t.Fatal(e)
-	}
-	// An invite not used yet, and a code Sam made, are spent by nobody after the removal.
-	var shown wire.ControlCodeShown
-	must(t, json.Unmarshal(call(t, sam.window, "", "clients/startPairing", nil), &shown))
-	if _, err := p.s.busPublish(context.Background(), samMachine.member.Host,
-		busTestPublish{Events: []wire.BusEvent{prMerged(6671)}}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-
-	names := providers.MachineNamesPrefix + sam.id + ".json"
-	if _, err := p.store.Put(context.Background(), names, []byte(`{"next":3}`), store.Absent); err != nil {
-		t.Fatal(err)
-	}
-	approval := approvalsOf(sam.id) + "workflow-x.json"
-	if _, err := p.store.Put(context.Background(), approval, []byte("{}"), store.Absent); err != nil {
-		t.Fatal(err)
-	}
-
-	call(t, alexWindow, "", "people/remove", wire.PersonRequest{User: sam.id})
-	if o, err := p.store.Get(context.Background(), approval); err != nil || o != nil {
-		t.Fatalf("a removed person's approval stayed: %v %v", o, err)
-	}
-	if o, err := p.store.Get(context.Background(), names); err != nil || o != nil {
-		t.Fatalf("a removed person's machine names stayed: %v %v", o, err)
-	}
-	if keys, err := p.store.List(context.Background(), busPrefix+busOf(sam.id)+"/"); err != nil || len(keys) != 0 {
-		t.Fatalf("removed person's bus still has %d keys: %v", len(keys), err)
-	}
-	p.waitFor(func() bool { return p.s.Records().Client(sam.member.Client) == nil }, "Sam's client forgotten")
-	if p.s.Records().Host(samMachine.member.Host) != nil {
-		t.Fatal("Sam's machine is still there")
-	}
-	// people/remove closes Sam's sockets before it replies (#5843); the wait is for the
-	// close to reach Sam's end of the socket.
-	p.waitFor(func() bool {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		_, err := sam.window.Call(ctx, "", "daemon/ping", nil)
-		return err != nil
-	}, "Sam's window cut off")
-	code, _ := controllink.ParseCode(shown.Text)
-	if _, err := controllink.PairClient(context.Background(), code, "Sam's phone"); err == nil {
-		t.Fatal("a removed person's code paired")
-	}
-	var list wire.PeopleList
-	must(t, json.Unmarshal(call(t, alexWindow, "", "people/list", nil), &list))
-	if len(list.People) != 1 {
-		t.Fatalf("%+v", list)
-	}
-}
-
-// FR-017: a machine with no code asks to join as a person, and joins once that person
-// approves it, as theirs. Another person cannot decide it, and a denied one ends.
+// FR-017: a machine with no code asks to join, and joins once the person approves it, as
+// theirs. A denied one ends, and the machine hears so.
 func TestAMachineJoinsByApproval(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	_, alexWindow := p.client("Alex's Mac")
-	sam := p.invite(alexWindow, "Sam", wire.UserRoleMember)
+	// A call first: a window hears notices once it has said how it reads them.
+	owner := p.me(alexWindow).id
 
 	root, private := t.TempDir(), controllink.NewPrivateKey()
 	codes := make(chan string, 1)
 	joined := make(chan *controllink.Membership, 1)
 	failed := make(chan error, 1)
 	go func() {
-		m, err := controllink.AskToJoin(context.Background(), root, controllink.JoinAsk{URL: p.url, Pin: "-", Person: "sam"},
-			private, fakeHello("sam-build"), func(code string) { codes <- code })
+		m, err := controllink.AskToJoin(context.Background(), root, controllink.JoinAsk{URL: p.url, Pin: "-"},
+			private, fakeHello("alex-build"), func(code string) { codes <- code })
 		if err != nil {
 			failed <- err
 			return
@@ -492,22 +235,19 @@ func TestAMachineJoinsByApproval(t *testing.T) {
 		joined <- m
 	}()
 	code := <-codes
-	note := waitNote(t, sam.window, "control/joinRequested")
+	note := waitNote(t, alexWindow, "control/joinRequested")
 	var asked wire.JoinRequest
 	must(t, json.Unmarshal(note.Params, &asked))
-	if asked.Code != code || asked.For != sam.id || asked.Name != "box sam-build" {
+	if asked.Code != code || asked.Name != "box alex-build" {
 		t.Fatalf("%+v", asked)
 	}
 	var waiting []wire.JoinRequest
 	must(t, json.Unmarshal(call(t, alexWindow, "", "machines/joinRequests", nil), &waiting))
-	if len(waiting) != 0 {
-		t.Fatalf("Alex sees Sam's request: %+v", waiting)
-	}
-	if e := callError(t, alexWindow, "", "machines/approveJoin", wire.JoinRequestDecide{Request: asked.Request}); !strings.Contains(e, "no such request") {
-		t.Fatal(e)
+	if len(waiting) != 1 || waiting[0].Request != asked.Request {
+		t.Fatalf("%+v", waiting)
 	}
 	var approved wire.JoinApproved
-	must(t, json.Unmarshal(call(t, sam.window, "", "machines/approveJoin", wire.JoinRequestDecide{Request: asked.Request}), &approved))
+	must(t, json.Unmarshal(call(t, alexWindow, "", "machines/approveJoin", wire.JoinRequestDecide{Request: asked.Request}), &approved))
 	var member *controllink.Membership
 	select {
 	case member = <-joined:
@@ -519,19 +259,19 @@ func TestAMachineJoinsByApproval(t *testing.T) {
 	if member.Host != string(approved.Host) {
 		t.Fatalf("%s %s", member.Host, approved.Host)
 	}
-	p.serveHost(root, member, private, fakeHello("sam-build"), nil)
-	if got := listedHosts(t, sam.window); len(got) != 1 || got[0] != member.Host {
+	if h := p.s.Records().Host(member.Host); h == nil || h.Owner == nil || *h.Owner != owner {
+		t.Fatalf("%+v", h)
+	}
+	p.serveHost(root, member, private, fakeHello("alex-build"), nil)
+	if got := listedHosts(t, alexWindow); len(got) != 1 || got[0] != member.Host {
 		t.Fatal(got)
 	}
-	call(t, sam.window, member.Host, "agents/list", nil)
-	if e := callError(t, alexWindow, member.Host, "agents/list", nil); !strings.Contains(e, "-32091") {
-		t.Fatal(e)
-	}
-	if e := callError(t, sam.window, "", "machines/approveJoin", wire.JoinRequestDecide{Request: asked.Request}); !strings.Contains(e, "ended") {
+	call(t, alexWindow, member.Host, "agents/list", nil)
+	if e := callError(t, alexWindow, "", "machines/approveJoin", wire.JoinRequestDecide{Request: asked.Request}); !strings.Contains(e, "ended") {
 		t.Fatal(e)
 	}
 
-	// One that names nobody is an admin's to decide; denied, the machine hears so.
+	// Denied, the machine hears so.
 	body, _ := json.Marshal(wire.MachineJoinAsk{Name: "stray", Platform: "Linux", PublicKey: mustPublic(t)})
 	resp, err := http.Post(p.url+"/v1/join", "application/json", bytes.NewReader(body))
 	if err != nil {
@@ -540,10 +280,6 @@ func TestAMachineJoinsByApproval(t *testing.T) {
 	var ticket wire.MachineJoinTicket
 	must(t, json.NewDecoder(resp.Body).Decode(&ticket))
 	resp.Body.Close()
-	must(t, json.Unmarshal(call(t, sam.window, "", "machines/joinRequests", nil), &waiting))
-	if len(waiting) != 0 {
-		t.Fatalf("a member sees a request that names nobody: %+v", waiting)
-	}
 	must(t, json.Unmarshal(call(t, alexWindow, "", "machines/joinRequests", nil), &waiting))
 	if len(waiting) != 1 || waiting[0].Request != ticket.Request {
 		t.Fatalf("%+v", waiting)
@@ -629,127 +365,44 @@ func TestAnInstallsHostCodeNamesItsWorkspace(t *testing.T) {
 	}
 }
 
-// A machine hears only its own user's windows.
-func TestWindowsStayWithinOneUser(t *testing.T) {
-	t.Parallel()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	ctx := context.Background()
-	_, alexWindow := p.client("Alex's Mac")
-	alex := &person{id: p.s.localOwner(), window: alexWindow}
-	sam := p.invite(alexWindow, "Sam", wire.UserRoleMember)
-	alexMac := p.machine(alex, "ALEX-MAC").member.Host
-	samBox := p.machine(sam, "SAM-BOX").member.Host
-	samMac := p.machine(sam, "SAM-MAC").member.Host
-	for _, mac := range []string{alexMac, samMac} {
-		record := *p.s.Records().Host(mac)
-		record.Platform = "macOS arm64"
-		if err := p.s.Records().SaveHost(ctx, record); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	// machine/clients names the host's user, and only that user's windows.
-	clients := p.s.hostClients(samBox)
-	if clients.User == nil || *clients.User != sam.id {
-		t.Fatalf("user: %+v", clients.User)
-	}
-	for _, c := range clients.Clients {
-		if c.Person == nil || *c.Person != sam.id {
-			t.Fatalf("another person's window told to Sam's machine: %+v", c)
-		}
-	}
-}
-
-// FR-029, T036: Remove first lists the person's started machines, each with the work on it
-// that is not pushed, and their registered machines. Only an admin may ask. Remove then
-// takes every machine off at once.
-func TestRemoveFirstSaysWhatWorkIsNotPushed(t *testing.T) {
-	t.Parallel()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	ctx := context.Background()
-	_, alexWindow := p.client("Alex's Mac")
-	sam := p.invite(alexWindow, "Sam", wire.UserRoleMember)
-	started := p.machine(sam, "SAM-WS").member.Host
-	registered := p.machine(sam, "SAM-MAC").member.Host
-	record := *p.s.Records().Host(started)
-	record.Workspace, _ = json.Marshal(providers.WorkspaceLink{Provider: "docker", Workspace: "sam-ws"})
-	if err := p.s.Records().SaveHost(ctx, record); err != nil {
-		t.Fatal(err)
-	}
-
-	if e := callError(t, sam.window, "", "people/removePreview", wire.PersonRequest{User: sam.id}); !strings.Contains(e, "-32045") {
-		t.Fatalf("a member asked: %s", e)
-	}
-	var preview wire.PersonRemovePreview
-	must(t, json.Unmarshal(call(t, alexWindow, "", "people/removePreview", wire.PersonRequest{User: sam.id}), &preview))
-	if len(preview.RegisteredMachines) != 1 || string(preview.RegisteredMachines[0].ID) != registered {
-		t.Fatalf("registered: %+v", preview.RegisteredMachines)
-	}
-	if len(preview.StartedMachines) != 1 || string(preview.StartedMachines[0].Host) != started || preview.StartedMachines[0].Unknown != nil {
-		t.Fatalf("started: %+v", preview.StartedMachines)
-	}
-	// The fake host's worktrees: one ahead, one with no upstream and commits not on main,
-	// one with changes not committed, and one pushed, which is left out.
-	work := preview.StartedMachines[0].Unpushed
-	if len(work) != 3 || deref(work[0].Branch) != "agents/ahead" || deref(work[0].Ahead) != 2 ||
-		deref(work[1].Unmerged) != 4 || deref(work[2].Uncommitted) != 1 {
-		t.Fatalf("unpushed: %+v", work)
-	}
-
-	call(t, alexWindow, "", "people/remove", wire.PersonRequest{User: sam.id})
-	if p.s.Records().Host(started) != nil || p.s.Records().Host(registered) != nil {
-		t.Fatal("a machine of Sam's is still there")
-	}
-	if e := callError(t, alexWindow, "", "people/removePreview", wire.PersonRequest{User: sam.id}); !strings.Contains(e, "no such person") {
-		t.Fatalf("a removed person: %s", e)
-	}
-}
-
 // Delete on a machine's row (#3979) first asks the machine which worktrees have work not
-// pushed; only its owner, or an admin, may ask.
+// pushed.
 func TestDeleteFirstSaysWhichWorktreesAreNotPushed(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	_, alexWindow := p.client("Alex's Mac")
-	sam := p.invite(alexWindow, "Sam", wire.UserRoleMember)
-	bea := p.invite(alexWindow, "Bea", wire.UserRoleMember)
-	box := p.machine(sam, "SAM-WS").member.Host
+	box := p.machine(p.me(alexWindow), "ALEX-WS").member.Host
 
 	var preview wire.StartedMachinePreview
-	must(t, json.Unmarshal(call(t, sam.window, "", "machines/deletePreview", wire.MachineRequest{Host: wire.MachineRef(box)}), &preview))
+	must(t, json.Unmarshal(call(t, alexWindow, "", "machines/deletePreview", wire.MachineRequest{Host: wire.MachineRef(box)}), &preview))
 	if string(preview.Host) != box || preview.Unknown != nil || len(preview.Unpushed) != 3 || deref(preview.Unpushed[0].Ahead) != 2 {
 		t.Fatalf("%+v", preview)
 	}
-	if e := callError(t, bea.window, "", "machines/deletePreview", wire.MachineRequest{Host: wire.MachineRef(box)}); e == "" {
-		t.Fatal("another person's machine was asked")
+	if e := callError(t, alexWindow, "", "machines/deletePreview", wire.MachineRequest{Host: "nobody"}); e == "" {
+		t.Fatal("a machine that is not there was asked")
 	}
 }
 
-// machines/remove takes a machine's name as well as its id (#3426), but only a name of the
-// caller's own machines; two of its own with one name are refused, to be named by id.
+// machines/remove takes a machine's name as well as its id (#3426); two with one name are
+// refused, to be named by id.
 func TestRemoveAMachineByItsName(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	_, admin := p.client("Alex's Mac")
-	sam := p.invite(admin, "Sam", wire.UserRoleMember)
-	bea := p.invite(admin, "Bea", wire.UserRoleMember)
-	samBox := p.machine(sam, "Sam").member.Host
-	p.machine(bea, "Bea")
-	p.machine(bea, "bea")
+	_, window := p.client("Alex's Mac")
+	alex := p.me(window)
+	alexBox := p.machine(alex, "Alex").member.Host
+	p.machine(alex, "Bea")
+	p.machine(alex, "bea")
 
-	// Another person's machine, by its name: there is no such machine.
-	if e := callError(t, bea.window, "", "machines/remove", map[string]string{"host": "box Sam"}); !strings.Contains(e, "No machine is called box Sam.") {
+	if e := callError(t, window, "", "machines/remove", map[string]string{"host": "nobody"}); !strings.Contains(e, "No machine is called nobody.") {
 		t.Fatal(e)
 	}
-	if e := callError(t, sam.window, "", "machines/remove", map[string]string{"host": "nobody"}); !strings.Contains(e, "No machine is called nobody.") {
+	if e := callError(t, window, "", "machines/remove", map[string]string{"host": "box bea"}); !strings.Contains(e, "Name it by its id") {
 		t.Fatal(e)
 	}
-	if e := callError(t, bea.window, "", "machines/remove", map[string]string{"host": "box bea"}); !strings.Contains(e, "Name it by its id") {
-		t.Fatal(e)
-	}
-	// Its own, by its name in any case.
-	call(t, sam.window, "", "machines/remove", map[string]string{"host": " BOX sam "})
-	if got := listedHosts(t, sam.window); slices.Contains(got, samBox) {
+	// By its name in any case.
+	call(t, window, "", "machines/remove", map[string]string{"host": " BOX alex "})
+	if got := listedHosts(t, window); slices.Contains(got, alexBox) {
 		t.Fatalf("%v", got)
 	}
 }

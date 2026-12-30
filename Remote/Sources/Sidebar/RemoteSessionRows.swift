@@ -327,9 +327,9 @@ private struct RemoteNeedsYouCardRow: View {
             SignInRequestCard(request: request, isAnswering: model.signIn.answering.contains(request.request),
                               answer: { approve, code in Task { await model.answerSignIn(request, approve: approve, code: code) } })
         case .channel(let request):
-            ChannelLinkCard(request: request, people: model.people.linkPeople,
+            ChannelLinkCard(request: request,
                             isAnswering: model.people.answering.contains(request.request),
-                            answer: { approve, to in Task { await model.answerLink(request, approve: approve, to: to) } })
+                            answer: { approve in Task { await model.answerLink(request, approve: approve) } })
         case .request(let request, let folder):
             RemoteRequestRow(request: request, place: places[folder])
         case .approval(let approval, let folder):

@@ -26,5 +26,4 @@ func (d *Daemon) SetMember(m *controllink.Membership) {
 	d.machineMemberMu.Lock()
 	d.machineMember = m
 	d.machineMemberMu.Unlock()
-	d.tellPolicyState()
 }

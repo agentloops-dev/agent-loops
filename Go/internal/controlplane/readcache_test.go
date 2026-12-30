@@ -2,16 +2,12 @@ package controlplane
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"sync/atomic"
 	"testing"
-	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // getCounting counts the reads of a store.
@@ -69,48 +65,5 @@ func TestStoreReadsAreReadOnceByTag(t *testing.T) {
 	}
 	if c.bytes != sum {
 		t.Fatalf("%d bytes counted, %d held", c.bytes, sum)
-	}
-}
-
-// #2056: past the most claims read in a week, the newest are counted, not the oldest. The
-// bound is 40 here, not mostRunsRead: 5000 reads through the store took more than the
-// call's 10 s on a loaded runner with -race (#7061).
-func TestTeamWorkflowsCountsTheNewestRuns(t *testing.T) {
-	t.Parallel()
-	const most = 40
-	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(c *Config) {
-		c.ProviderHome, c.runsRead = t.TempDir(), most
-	})
-	_, admin := p.client("Alex's Mac")
-	var made wire.BotMade
-	var platform wire.Group
-	must(t, json.Unmarshal(call(t, admin, "", "groups/set", wire.GroupSet{Name: "Platform"}), &platform))
-	must(t, json.Unmarshal(call(t, admin, "", "bots/make", wire.BotMake{Name: "review-bot", Group: platform.ID}), &made))
-	host := p.botMachine(admin, made.User, "MACHINE-B1").member.Host
-
-	ctx := context.Background()
-	now := time.Now()
-	old := now.Add(-3 * 24 * time.Hour)
-	for i := range most {
-		if _, err := p.s.claimRun(ctx, host, wire.WorkflowClaim{Workflow: "old", Trigger: strconv.Itoa(i)}, old); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for i := range 3 {
-		if _, err := p.s.claimRun(ctx, host, wire.WorkflowClaim{Workflow: "new", Trigger: strconv.Itoa(i)}, now); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var board wire.TeamWorkflows
-	raw := call(t, admin, "", "console/teamWorkflows", map[string]any{})
-	must(t, json.Unmarshal(raw, &board))
-	runs := map[string]int64{}
-	for _, b := range board.Bots {
-		for _, w := range b.Workflows {
-			runs[w.Workflow] = w.Runs
-		}
-	}
-	if runs["new"] != 3 || runs["old"] != most-3 {
-		t.Fatalf("%v", runs)
 	}
 }

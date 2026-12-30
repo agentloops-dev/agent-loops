@@ -14,8 +14,7 @@ store. A copy of the store alone does not restore it:
 - **Without the certificate,** it makes a new one. Every window, phone and machine refuses the
   new certificate (`the certificate is not the pinned one`), and each one must pair again.
 - **Without the secrets key,** the restored control plane cannot open records such as
-  organisation sign-in credentials, audit sink tokens and Linux release keys for
-  **Ask before use**.
+  the Linux release keys for **Ask before use**.
 
 `agents-control backup` puts all of these into one folder. `agents-control restore` puts
 them back. This page is about the control plane. For the agents and conversations on a
@@ -25,7 +24,7 @@ machine, see [Back up and restore a machine](back-up-and-restore.md).
 
 | In the backup | What it is |
 | --- | --- |
-| `store/` | The control plane's records, including clients, machines, people, settings and the encrypted copies of your synced secrets. Your clients seal those copies to the recipients' keys. Machine records are under `v1/machines/`. The servers' backups, sealed with their own key, are under `v1/backups/`, and that key, sealed with the control key, is `v1/backups.key`. On a cloud machine, the store also contains the control key sealed by KMS. |
+| `store/` | The control plane's records, including clients, machines, settings and the encrypted copies of your synced secrets. Your clients seal those copies to the recipients' keys. Machine records are under `v1/machines/`. The servers' backups, sealed with their own key, are under `v1/backups/`, and that key, sealed with the control key, is `v1/backups.key`. On a cloud machine, the store also contains the control key sealed by KMS. |
 | `control-key` | The control key, when it is in a file or handed in (a Mac). |
 | `secrets-key` | The local key that protects records the control plane needs to open. A cloud machine can use its KMS for these records. |
 | `tls/cert.pem`, `tls/key.pem` | The certificate that every device and machine is pinned to, when the control plane makes its own. |
@@ -129,7 +128,7 @@ With the same KMS key, start it.
 With a new KMS key, add `--new-kms` to `restore`, which leaves out the key the old KMS
 sealed. Then seal the exported key with the new one (`key seal --key-fd 0 < control-key`,
 as in the cloud how-to), and start it. Devices and machines stay paired. The secrets that the
-old KMS sealed (people's and the machine providers') do not open: give them again.
+old KMS sealed (yours and the machine providers') do not open: give them again.
 
 ## Check a restore
 

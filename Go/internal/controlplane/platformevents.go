@@ -320,7 +320,7 @@ func (s *Service) platformActorAllowed(ctx context.Context, project *records.Pro
 		return false, nil
 	}
 	linked, err := s.links.linked(ctx, sender)
-	if err != nil || linked == nil || linked.User != project.Owner || s.suspended(linked.User) {
+	if err != nil || linked == nil || linked.User != project.Owner {
 		return false, err
 	}
 	if strings.HasPrefix(connection, "project-googlechat:") || occurrence.Name == googlechatmcp.AnswerEvent {

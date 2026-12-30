@@ -1564,90 +1564,6 @@ func TestARemovedPersonsMachineIsDeletedThroughItsProvider(t *testing.T) {
 	}
 }
 
-// #1002, D13, FR-018: a suspended person's started machines are stopped through their
-// provider, never deleted, and are not started while the suspension lasts.
-func TestASuspendedPersonsMachinesAreStoppedNotDeleted(t *testing.T) {
-	h := newHarness(t)
-	suspended := false
-	h.providers.hooks.OwnerOf = func(host string) string {
-		switch host {
-		case devbox:
-			return "kim"
-		case carrier:
-			return ""
-		}
-		return "lee"
-	}
-	h.providers.hooks.Suspended = func(person string) bool { return suspended && person == "kim" }
-	id := h.add()
-	h.link(id, devbox, "scratch-1")
-	h.router.setOnline(devbox, true)
-	suspended = true
-	h.providers.StopFor("kim", "suspension (Acme Okta)")
-	h.waitFor("stopped", devbox, 5, func(r row) bool { return r.Workspace.CanStart })
-	if _, stops := h.provider.count(); stops != 1 {
-		t.Fatalf("stops %d", stops)
-	}
-	if h.records.Host(devbox) == nil || h.row(devbox).Workspace == nil {
-		t.Fatal("the machine or its link went")
-	}
-	// Not started while suspended; by hand, for use, or again by StopFor.
-	_, err := h.call(MethodHostsStart, map[string]string{"host": devbox})
-	if f := failureOf(err); f == nil || f.Code != CodeProviderFailed {
-		t.Fatalf("%v", err)
-	}
-	h.providers.StartForUse(devbox, "a kept prompt")
-	h.providers.StopFor("kim", "suspension (Acme Okta)")
-	if starts, stops := h.provider.count(); starts != 0 || stops != 1 {
-		t.Fatalf("starts %d stops %d", starts, stops)
-	}
-	// Once it ends, the person starts it again by hand.
-	suspended = false
-	h.must(MethodHostsStart, map[string]string{"host": devbox})
-}
-
-// A member links only a workspace they are shown: one on none of the machines or on
-// their own, never one on another person's machine, nor one not listed.
-func TestAMemberCannotLinkAnotherPersonsWorkspace(t *testing.T) {
-	h := newHarness(t)
-	h.providers.hooks.IsAdmin = func(person string) bool { return person == "admin" }
-	h.providers.hooks.InGroup = func(string, string) bool { return true }
-	h.providers.hooks.OwnerOf = func(host string) string {
-		switch host {
-		case devbox:
-			return "lee"
-		case carrier:
-			return "admin"
-		}
-		return "kim"
-	}
-	h.caller.Person = "admin"
-	id := h.add()
-	group := "crew"
-	if err := h.providers.SetGroup(id, &group); err != nil {
-		t.Fatal(err)
-	}
-	h.link(id, devbox, "scratch-1")
-
-	h.caller.Person = "kim"
-	for _, workspace := range []string{"scratch-1", "not-listed"} {
-		_, err := h.call(MethodHostsLink, map[string]string{"host": other, "provider": id, "workspace": workspace})
-		if f := failureOf(err); f == nil || f.Code != CodeInvalidParams {
-			t.Fatalf("%s: %v", workspace, err)
-		}
-	}
-	if link := LinkOf(h.records.Host(devbox)); link == nil || link.Workspace != "scratch-1" {
-		t.Fatalf("lee's link moved: %+v", link)
-	}
-	if LinkOf(h.records.Host(other)) != nil {
-		t.Fatal("kim's machine was linked")
-	}
-	h.link(id, other, "agents-devbox")
-	if link := LinkOf(h.records.Host(other)); link == nil || link.Workspace != "agents-devbox" {
-		t.Fatalf("%+v", link)
-	}
-}
-
 // A codespace is reached through gh with its provider's token (#3347), which stays on the
 // machine that carries the provider (#3398): its agentsd is started over ssh from there,
 // and the control plane's own ssh start is not used. The token went to that machine once,
@@ -1931,17 +1847,10 @@ func TestARunningWorkspaceThatStartsItsOwnHostIsNotStartedOverSSH(t *testing.T) 
 }
 
 // Delete on a failed make's row takes the row away, also after a restart, and asks the
-// provider for nothing: it never made the machine (#6078). Only its maker or an admin
-// may.
+// provider for nothing: it never made the machine (#6078).
 func TestDeleteOnAFailedMakesRowForgetsIt(t *testing.T) {
 	h := newHarness(t)
 	id := h.add()
-	h.providers.hooks.IsAdmin = func(person string) bool { return person == "admin" }
-	h.providers.hooks.InGroup = func(string, string) bool { return true }
-	group := "crew"
-	if err := h.providers.SetGroup(id, &group); err != nil {
-		t.Fatal(err)
-	}
 	h.provider.mu.Lock()
 	h.provider.failCreate = "api.digitalocean.com answered 403"
 	h.provider.mu.Unlock()
@@ -1962,12 +1871,6 @@ func TestDeleteOnAFailedMakesRowForgetsIt(t *testing.T) {
 	}
 	if got := failedNames(h.providers); !reflect.DeepEqual(got, []string{"machine-1", "machine-2"}) {
 		t.Fatalf("failed rows %v", got)
-	}
-	// Another member may not delete kim's row.
-	h.caller.Person = "lee"
-	_, err := h.call(MethodProvidersDeleteWorkspace, map[string]string{"id": id, "workspace": "failed-machine-1"})
-	if f := failureOf(err); f == nil || f.Code != CodeNotPermitted {
-		t.Fatalf("%v", err)
 	}
 	// Kim deletes one, an admin the other.
 	h.caller.Person = "kim"

@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Connect Linear, see a folder's open Linear issues on a page with Start Agent, give its agents Linear's tools, and start an agent when a Linear issue is opened, labelled, commented on or closed.
 ---
 
@@ -27,7 +27,7 @@ Dragon Rider on the Mac carries `linear-mcp`, and every Linux host installs it b
 ## Connect Linear
 
 On **Connectors**, choose **Connect… ▸ Linear** on the Mac (**Connect Linear…** on the
-Remote and the web page), then **Continue on linear.app**. Approve on linear.app; Dragon Rider comes
+Remote), then **Continue on linear.app**. Approve on linear.app; Dragon Rider comes
 back by itself. The host keeps the tokens and renews them. `linear-mcp` reads this connection,
 so it needs no key.
 

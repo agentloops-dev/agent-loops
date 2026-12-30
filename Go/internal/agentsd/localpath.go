@@ -250,14 +250,6 @@ func (d *Daemon) Told(method string, params json.RawMessage) {
 		}
 		return
 	}
-	if method == wire.NotifyMachinePolicy.Name {
-		d.toldPolicy(params)
-		return
-	}
-	if method == wire.NotifyUserSuspended.Name {
-		d.toldUserSuspended(params)
-		return
-	}
 	if method == wire.NotifyMachineRelease.Name {
 		d.toldRelease(params)
 		return
@@ -402,15 +394,6 @@ func (d *Daemon) acceptLocal(c net.Conn, policy SocketPolicy, host string, priva
 	}
 	d.localConns[sc] = client
 	d.localMu.Unlock()
-	if d.suspension() != nil {
-		// Suspended after the exchange said ok and before the window was in localConns
-		// (#5744): closeLocalWindows did not see it, so it is cut off here.
-		d.localMu.Lock()
-		delete(d.localConns, sc)
-		d.localMu.Unlock()
-		sc.Close()
-		return
-	}
 	log.Printf("local: window %s connected", client)
 	defer func() {
 		d.localMu.Lock()
@@ -455,10 +438,6 @@ func (d *Daemon) localExchange(c net.Conn, r *bufio.Reader, host string, private
 	})
 	if err != nil {
 		return "", err
-	}
-	if d.suspension() != nil {
-		// The person is suspended (#1002, FR-018): their window is refused here too.
-		return "", controllink.Refuse(controllink.Suspended)
 	}
 	ok2 := controllink.Message{OK: &wire.ControlOK{Mac: controllink.B64URL(mac), Host: new(wire.MachineRef(host))}}
 	if _, err := c.Write([]byte(ok2.Line() + "\n")); err != nil {

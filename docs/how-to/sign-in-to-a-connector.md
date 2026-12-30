@@ -63,7 +63,7 @@ by you. The folder is apart from `~/.agents` because `~/.agents` is settings tha
 copy, sync or commit, and secrets are not settings. Never in `mcp.json`, so a folder's
 committed entry carries no one's sign-in. The app logs the server's name and what
 happened, never an address, a code or a token, and it never sends a sign-in to your
-iPhone, iPad or the web page. Do not copy, sync or commit `~/.agents-secrets`.
+iPhone or iPad. Do not copy, sync or commit `~/.agents-secrets`.
 
 A sign-in is for the server's address, so a server in both your own `mcp.json` and a
 folder's is signed in to once.

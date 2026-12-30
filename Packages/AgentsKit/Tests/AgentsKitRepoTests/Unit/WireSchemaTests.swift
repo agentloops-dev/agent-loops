@@ -253,8 +253,8 @@ struct WireSchemaTests {
             "ControlAuth": Self.through(ControlAuth.Auth.self),
             "ControlOK": Self.through(ControlAuth.OK.self),
             "ChannelOpen": Self.through(ControlWire.ChannelOpen.self),
-            // A layer keeps its commitTrailers, a key this build does not know too (#6365).
-            "PolicyRules": Self.through(DaemonAPI.PolicyRules.self),
+            // Agent settings keep their commitTrailers, a key this build does not know too (#6365, #10659).
+            "AgentSettings": Self.through(DaemonAPI.AgentSettings.self),
             "AttentionNeed": Self.through(DaemonAPI.AttentionNeed.self),
             "RelayDelivery": Self.through(DaemonAPI.RelayDelivery.self),
             "DetectedServer": Self.through(DaemonAPI.DetectedServer.self),
@@ -312,15 +312,6 @@ struct WireSchemaTests {
             // People and approve-to-join (#994).
             "ControlPerson": Self.through(DaemonAPI.ControlPerson.self),
             "SignIn": Self.through(DaemonAPI.SignIn.self),
-            "PersonClient": Self.through(DaemonAPI.PersonClient.self),
-            "PersonMachine": Self.through(DaemonAPI.PersonMachine.self),
-            "PersonRow": Self.through(DaemonAPI.PersonRow.self),
-            "PeopleList": Self.through(DaemonAPI.PeopleList.self),
-            "PersonInvite": Self.through(DaemonAPI.PersonInvite.self),
-            "PersonInvited": Self.through(DaemonAPI.PersonInvited.self),
-            "PersonRequest": Self.through(DaemonAPI.PersonRequest.self),
-            "PersonRoleRequest": Self.through(DaemonAPI.PersonRoleRequest.self),
-            "PeopleChanged": Self.through(DaemonAPI.PeopleChanged.self),
             "JoinRequest": Self.through(DaemonAPI.JoinRequest.self),
             "JoinRequestDecide": Self.through(DaemonAPI.JoinRequestDecide.self),
             "JoinApproved": Self.through(DaemonAPI.JoinApproved.self),

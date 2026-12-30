@@ -7,7 +7,7 @@ description: The words on every approval a person gives an agent, on every clien
 # Approval words
 
 Every approval that a person gives an agent uses the same words (#4263): on the Mac window,
-the Remote, the web page, in notifications, and in agentsd's replies to the agent.
+the Remote, in notifications, and in agentsd's replies to the agent.
 
 | Answer | Word | Wire option id |
 |---|---|---|
@@ -23,10 +23,8 @@ the Remote, the web page, in notifications, and in agentsd's replies to the agen
   Approve, Approve for This Session, Always Approve and Deny. A terminal's
   `agents-secret NAME` has Approve, Approve for 1 Hour and Deny.
 - **A file write the app asks about for the agent** (the edit card): Approve or Deny.
-- **A deploy** in Review: Approve or Deny.
-- **A change to a folder's policy file**: Approve, Keep <old value> or Show Change.
 - **A workflow that waits for this machine**: Approve or Deny.
-- **Join and policy requests** on the web console: Approve or Deny.
+- **Join requests** in Needs you: Approve or Deny.
 - **The permission requests setting** for Cursor, Grok and OpenCode: **Request cards** or
   **Always Approve**.
 
@@ -39,7 +37,7 @@ the Remote, the web page, in notifications, and in agentsd's replies to the agen
   change, **Archive** and **Keep Session** on an archive.
 - A runtime's own permission options (such as Claude's) show the words the runtime sends:
   they often state a scope, such as a command, that these words do not.
-- A policy value (a connector tool's or custom servers' **Allow**, **Ask**, **Deny**) is a
+- A connector tool's level (**Allow**, **Ask**, **Off**) is a
   setting, not an answer.
 
 `scripts/check-approval-words.py`, one of `scripts/lint.sh`'s text checks, fails on an old

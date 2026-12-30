@@ -28,6 +28,8 @@ const (
 // artifacts/document and artifacts/put, which the control plane serves.
 var folderMethods = map[string]folderKey{
 	wire.CallAgentConfigEditorSave.Name:            folderParam,
+	wire.CallAgentSettingsGet.Name:                 folderParam,
+	wire.CallAgentSettingsSetFolder.Name:           folderParam,
 	wire.CallAgentsImport.Name:                     folderParam,
 	wire.CallAgentsMoveIn.Name:                     folderParam,
 	wire.CallAgentsOptions.Name:                    folderCwd,
@@ -89,8 +91,6 @@ var folderMethods = map[string]folderKey{
 	wire.CallPinsUnpinWorkflow.Name:                folderParam,
 	wire.CallPinsWrite.Name:                        folderParam,
 	wire.CallPluginsList.Name:                      folderParam,
-	wire.CallPolicyFolder.Name:                     folderParam,
-	wire.CallPolicySetFolder.Name:                  folderParam,
 	wire.CallReviewsDismiss.Name:                   folderParam,
 	wire.CallReviewsOpen.Name:                      folderParam,
 	wire.CallRuntimesAssess.Name:                   folderParam,

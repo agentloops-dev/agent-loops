@@ -20,11 +20,10 @@ func TestAnAgentAsksToBeArchived(t *testing.T) {
 
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
-	// The person's own chat, with the person's setting off: it waits for approval (#1802).
-	if _, err := d.setPreferences(map[string]wire.JSONValue{agentsMayArchiveMyChatsKey: wire.JSONValue("false")}); err != nil {
-		t.Fatal(err)
-	}
-	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) { a.State, a.EndedReason = wire.AgentStateRunning, nil })
+	// A workflow's run, which nobody may archive without the person: it waits for approval (#1802).
+	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
+		a.State, a.EndedReason, a.StartedByWorkflow = wire.AgentStateRunning, nil, new("wf")
+	})
 	m := appClient(t, d, a.ID)
 	m.post("initialize", map[string]any{}, 1)
 	if text, _ := m.tool(2, "archive_session", map[string]any{"reason": "Done here."}); text != "Once this turn ends, this conversation waits for the person to approve archiving it. Anything the person sends before then drops it." {
@@ -32,7 +31,7 @@ func TestAnAgentAsksToBeArchived(t *testing.T) {
 	}
 	got := d.Store.Agent(a.ID)
 	report := &wire.WorkReport{Outcome: wire.WorkOutcomeDone, Message: "Done.", At: now()}
-	requested, archiveNow := d.settleArchiveRequest(&wire.Agent{ID: got.ID, AfterTurn: got.AfterTurn, Report: report, State: wire.AgentStateFinished},
+	requested, archiveNow := d.settleArchiveRequest(&wire.Agent{ID: got.ID, AfterTurn: got.AfterTurn, Report: report, State: wire.AgentStateFinished, StartedByWorkflow: got.StartedByWorkflow},
 		wire.AgentStateFinished, wire.EndedReasonEndTurn, false)
 	if !requested || archiveNow {
 		t.Fatal(requested, archiveNow)
@@ -61,7 +60,7 @@ func TestThePersonsChatArchivesItself(t *testing.T) {
 	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) { a.State, a.EndedReason = wire.AgentStateRunning, nil })
 	m := appClient(t, d, a.ID)
 	m.post("initialize", map[string]any{}, 1)
-	if text, _ := m.tool(2, "archive_session", map[string]any{"reason": "Done here."}); !strings.Contains(text, "as the person lets agents archive the chats they start") {
+	if text, _ := m.tool(2, "archive_session", map[string]any{"reason": "Done here."}); !strings.Contains(text, "as agents may archive the chats the person starts") {
 		t.Fatal(text)
 	}
 	after := d.Store.Agent(a.ID).AfterTurn
@@ -208,10 +207,9 @@ func TestAnAgentSaysWhyItAsksToBeArchived(t *testing.T) {
 
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
-	if _, err := d.setPreferences(map[string]wire.JSONValue{agentsMayArchiveMyChatsKey: wire.JSONValue("false")}); err != nil {
-		t.Fatal(err)
-	}
-	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) { a.State, a.EndedReason = wire.AgentStateRunning, nil })
+	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
+		a.State, a.EndedReason, a.StartedByWorkflow = wire.AgentStateRunning, nil, new("wf")
+	})
 	m := appClient(t, d, a.ID)
 	m.post("initialize", map[string]any{}, 1)
 	for i, args := range []map[string]any{nil, {"reason": " \n "}, {"id": string(a.ID)}, {"description": "Done."}} {
@@ -236,7 +234,7 @@ func TestAnAgentSaysWhyItAsksToBeArchived(t *testing.T) {
 		return d.settleArchiveRequest(to, wire.AgentStateFinished, wire.EndedReasonEndTurn, false)
 	}
 	// On the request that the person approves, and no longer beside it.
-	var asks wire.Agent
+	asks := wire.Agent{StartedByWorkflow: new("wf")}
 	if requested, _ := settle(&asks); !requested || deref(asks.ArchiveRequest.Requested.Reason) != why || asks.ArchiveWhy != nil {
 		t.Fatalf("%+v", asks)
 	}

@@ -112,14 +112,6 @@ func (p *Provider) SignInAs(c Claims) {
 	p.who = c
 }
 
-// Mutate changes each ID token's claims before it is signed, as a broken or hostile
-// provider would; nil stops.
-func (p *Provider) Mutate(f func(Claims)) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.mutate = f
-}
-
 // Deny makes authorize send the browser back with this error ("" stops).
 func (p *Provider) Deny(code string) {
 	p.mu.Lock()
@@ -133,27 +125,6 @@ func (p *Provider) CheckSecret(ok func(secret string) bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.secretOK = ok
-}
-
-// ChangeDiscovery changes the discovery document the fake serves.
-func (p *Provider) ChangeDiscovery(f func(map[string]any)) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.discovery = f
-}
-
-// Issued is every token the fake gave.
-func (p *Provider) Issued() []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]string{}, p.issued...)
-}
-
-// Authorized is the query of each authorize request, oldest first.
-func (p *Provider) Authorized() []url.Values {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]url.Values{}, p.authorized...)
 }
 
 func (p *Provider) serveDiscovery(w http.ResponseWriter, r *http.Request) {
@@ -293,17 +264,6 @@ func (p *Provider) serveToken(w http.ResponseWriter, r *http.Request) {
 	// The client has gone; there is nobody to tell.
 	_ = json.NewEncoder(w).Encode(map[string]any{"token_type": "Bearer", "expires_in": 3600, "id_token": idToken,
 		"access_token": access, "refresh_token": refresh})
-}
-
-// MintID signs claims as the provider's ID token, with iss, aud, iat and exp filled in
-// when absent: a token the test hands somewhere it was not made for.
-func (p *Provider) MintID(c Claims) string {
-	now := time.Now()
-	full := Claims{"iss": p.Issuer, "aud": p.ClientID, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()}
-	for k, v := range c {
-		full[k] = v
-	}
-	return p.sign(full)
 }
 
 func (p *Provider) sign(c Claims) string {

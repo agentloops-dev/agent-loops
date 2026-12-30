@@ -156,8 +156,8 @@ struct LockChannelTests {
         machine.say.yield(channel.seal(#"{"jsonrpc":"2.0","method":"agent/changed","params":{"id":"real"}}"#))
         #expect(try await heard.next() == #"{"jsonrpc":"2.0","method":"agent/changed","params":{"id":"real"}}"#)
         // The control plane's own notifications are not the machine's.
-        machine.say.yield(#"{"jsonrpc":"2.0","method":"control/cutOff","params":{}}"#)
-        #expect(try await heard.next() == #"{"jsonrpc":"2.0","method":"control/cutOff","params":{}}"#)
+        machine.say.yield(#"{"jsonrpc":"2.0","method":"control/linksChanged","params":{}}"#)
+        #expect(try await heard.next() == #"{"jsonrpc":"2.0","method":"control/linksChanged","params":{}}"#)
         transport.close()
     }
 

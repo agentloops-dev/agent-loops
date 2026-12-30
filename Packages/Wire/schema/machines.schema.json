@@ -2353,11 +2353,7 @@
         },
         "ownerName": {
           "type": "string",
-          "description": "Its person's or bot's name; empty when nobody owns it."
-        },
-        "bot": {
-          "type": "boolean",
-          "description": "Whether its owner is a bot (#1761)."
+          "description": "Its person's name; empty when nobody owns it."
         },
         "running": {
           "type": "integer",
@@ -2370,8 +2366,7 @@
       },
       "required": [
         "host",
-        "ownerName",
-        "bot"
+        "ownerName"
       ],
       "additionalProperties": false
     },
@@ -2991,9 +2986,6 @@
       "type": "object",
       "description": "machines/startEnroll (#1761): with as, a bot's machine code, an admin's only. Without, the caller's own, as before.",
       "properties": {
-        "as": {
-          "type": "string"
-        },
         "pendingSetup": {
           "type": "boolean",
           "description": "Keep a pending setup for a pasted install command, so Retry can give that setup a new code."
@@ -7656,10 +7648,6 @@
         "problem": {
           "type": "string"
         },
-        "group": {
-          "type": "string",
-          "description": "The group whose users may use it (#1761); none is the admins' alone."
-        },
         "mayUse": {
           "type": "boolean",
           "description": "The caller may start machines from it (#1761): they are in its group. Absent from an older control plane, which lets everyone."
@@ -8359,10 +8347,6 @@
         },
         "isOut": {
           "type": "boolean"
-        },
-        "setBy": {
-          "$ref": "org.schema.json#/definitions/PolicySetBy",
-          "description": "Set when the organisation's policy does not allow this runtime here (#998, FR-010)."
         },
         "signIn": {
           "$ref": "org.schema.json#/definitions/RuntimeSignIn"

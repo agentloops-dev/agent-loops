@@ -125,7 +125,7 @@ func (s *Service) pendingJoinProof(id string, pub, private []byte) ([]byte, erro
 		return nil, controllink.Refuse(controllink.Unknown)
 	}
 	p := st.PendingJoin
-	if p.Bootstrap == "" || !p.Deadline.After(time.Now()) || s.suspended(p.Owner) {
+	if p.Bootstrap == "" || !p.Deadline.After(time.Now()) {
 		return nil, controllink.Refuse(controllink.Unknown)
 	}
 	var secret []byte
@@ -174,7 +174,7 @@ func (s *Service) guestPendingJoin(ctx context.Context, setup, workspace string,
 	st, err := s.changeMachineSetup(ctx, setup, false, func(st *storedSetup) error {
 		p := st.PendingJoin
 		if workspace == "" || workspace != st.Workspace || st.Provider == "" || p == nil ||
-			p.Bootstrap == "" || !p.Deadline.After(time.Now()) || s.records.Host(setup) != nil || s.suspended(p.Owner) {
+			p.Bootstrap == "" || !p.Deadline.After(time.Now()) || s.records.Host(setup) != nil {
 			return controllink.Refuse(controllink.Unknown)
 		}
 		if attempt == 0 {
@@ -398,7 +398,7 @@ func (s *Service) deliverPendingJoin(setup string, attempt int64) {
 
 func (s *Service) deliverJoinMarker(ctx context.Context, setup string, st *storedSetup) error {
 	p := st.PendingJoin
-	if !s.providers.MayRetryJoin(p.Owner, st.Provider) || s.suspended(p.Owner) {
+	if !s.providers.MayRetryJoin(p.Owner, st.Provider) {
 		return fail(notPermitted, "The owner can no longer use this provider.")
 	}
 	if p.RemoveAttempt > 0 {

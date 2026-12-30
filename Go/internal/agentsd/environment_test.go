@@ -74,22 +74,15 @@ func TestRepoFileRefusesNamesThatRunCode(t *testing.T) {
 		{"TMPDIR", false, wire.EnvVariableStateRefused},
 		{"REGION", true, wire.EnvVariableStateGiven},
 	} {
-		if got, _ := envState(c.name, "v", c.repo, nil); got != c.want {
+		if got, _ := envState(c.name, "v", c.repo); got != c.want {
 			t.Errorf("%s (repo %v): %s, want %s", c.name, c.repo, got, c.want)
 		}
 	}
-	if got, _ := envState("DEPLOY_TOKEN", "abc", true, nil); got != wire.EnvVariableStateSecretLooking {
+	if got, _ := envState("DEPLOY_TOKEN", "abc", true); got != wire.EnvVariableStateSecretLooking {
 		t.Errorf("a secret's name: %s", got)
 	}
-	if got, _ := envState("BIG", strings.Repeat("x", 4<<10+1), false, nil); got != wire.EnvVariableStateRefused {
+	if got, _ := envState("BIG", strings.Repeat("x", 4<<10+1), false); got != wire.EnvVariableStateRefused {
 		t.Errorf("a value over 4 KB: %s", got)
-	}
-	policy := &wire.OrgPolicy{Environment: &wire.PolicyEnvironment{PassThrough: []string{"REGION"}}}
-	if got, _ := envState("OTHER", "v", false, policy); got != wire.EnvVariableStatePolicyBlocked {
-		t.Errorf("a name the organisation's policy does not allow: %s", got)
-	}
-	if got, _ := envState("REGION", "v", false, policy); got != wire.EnvVariableStateGiven {
-		t.Errorf("a name the policy allows: %s", got)
 	}
 }
 

@@ -14,14 +14,14 @@ extension RemoteModel {
 
     var startAccountChoices: AccountChoices? {
         guard startHost == .mac, let startRuntimeID, startRuntimeID != LevelWords.autoID else { return nil }
-        return AccountChoices(runtimeID: startRuntimeID, profiles: accountProfiles, policy: policyState?.policy)
+        return AccountChoices(runtimeID: startRuntimeID, profiles: accountProfiles)
     }
 
     /// Why a session on the Mac can no longer reach the model on its account (#999): the
     /// organisation removed it, or its policy refuses it now. Nil when it can.
     func accountMoveReason(_ agent: Agent) -> String? {
         guard agent.host == .mac, agent.state != .archived else { return nil }
-        return AccountChoices(runtimeID: agent.runtimeID, profiles: accountProfiles, policy: policyState?.policy)
+        return AccountChoices(runtimeID: agent.runtimeID, profiles: accountProfiles)
             .moveReason(accountID: agent.accountID, loaded: accountProfilesRead)
     }
 

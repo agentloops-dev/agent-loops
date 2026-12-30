@@ -217,13 +217,6 @@ func TestAnAgentsSecretBecomesThePersonsThroughTheirClient(t *testing.T) {
 		t.Fatalf("%+v", u)
 	}
 
-	// Another person sees none of Alex's offers.
-	sam := p.invite(window, "Sam", wire.UserRoleMember)
-	offerFrom(t, devbox, "0FFE0000-0000-4000-8000-000000000003", "NPM_TOKEN", "npm_xyz")
-	if got := offersOf(t, sam.window); len(got.Offers) != 0 {
-		t.Fatalf("%+v", got)
-	}
-
 	// An offer that user/setSecret could never take (its id is not a UUID) is refused.
 	if _, err := devbox.uplink.Ask(t.Context(), wire.CallMachineOfferSecret.Name, wire.AgentSecretOffer{Offer: "abc123", Name: "NPM_TOKEN",
 		Sealed: map[string]wire.SealedEnvelope{controllink.ClientRecipient(member.Client): {}}}); err == nil || !strings.Contains(err.Error(), "UUID") {
