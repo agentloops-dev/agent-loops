@@ -29,7 +29,6 @@ import (
 //	/account/keep      Keep My Account: a paused account runs again (#7626)
 //	/account/delete    the account and its store, once its name is typed
 //	/signout           the session ends
-//	/account/upgrade, /account/billing, /billing/webhook   with billing on (billing.go)
 
 func (s *Service) pages(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
@@ -55,11 +54,6 @@ func (s *Service) pages(w http.ResponseWriter, r *http.Request) {
 		s.keepAccount(w, r, account)
 	case r.URL.Path == "/account/delete" && r.Method == http.MethodPost:
 		s.deleteAccount(w, r, account)
-	case r.URL.Path == "/account/upgrade" && r.Method == http.MethodPost && s.billingOn(),
-		r.URL.Path == "/account/billing" && r.Method == http.MethodPost && s.billingOn():
-		s.billingForm(w, r, account)
-	case r.URL.Path == "/billing/webhook" && r.Method == http.MethodPost && s.billingOn():
-		s.webhook(w, r)
 	case r.URL.Path == "/signout" && r.Method == http.MethodPost:
 		endCookie(w, sessionCookie)
 		http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -120,28 +114,11 @@ func (s *Service) signInChecked(w http.ResponseWriter, r *http.Request) {
 	s.startSignIn(w, r, r.PostFormValue("with"), invite)
 }
 
-// billingForm is Upgrade and Manage Billing, for the account's own form.
-func (s *Service) billingForm(w http.ResponseWriter, r *http.Request, account string) {
-	if account == "" || !s.sessions.formOK(r, account) {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
-	if r.URL.Path == "/account/upgrade" {
-		s.upgrade(w, r, account)
-	} else {
-		s.manageBilling(w, r, account)
-	}
-}
-
 // policy is the pages' Content-Security-Policy. A form's redirect counts for form-action:
-// Upgrade and Manage Billing go on to Stripe, and with Turnstile on (#3388) the sign-up
-// form goes on to each provider; Turnstile's widget is a script and a frame of its own.
+// with Turnstile on (#3388) the sign-up form goes on to each provider; Turnstile's widget is a script and a frame of its own.
 func (s *Service) policy() string {
 	var formAction strings.Builder
 	formAction.WriteString("'self'")
-	if s.billingOn() {
-		formAction.WriteString(" https://checkout.stripe.com https://billing.stripe.com")
-	}
 	extra := ""
 	if s.turnstile != nil {
 		for _, p := range signin.Providers {
@@ -404,7 +381,6 @@ func (s *Service) accountPage(w http.ResponseWriter, r *http.Request, account, p
 	if err != nil {
 		s.log(acc.ID + ": use: " + err.Error())
 	}
-	billingOn := s.billingOn()
 	p := page{Title: "Your account", Account: acc, LastUsed: lastUsedText(acc.LastUsed, s.cfg.Now())}
 	if idlePaused(acc) {
 		p.Paused, p.Token, p.Problem = true, s.sessions.form(acc.ID), problem
@@ -418,9 +394,7 @@ func (s *Service) accountPage(w http.ResponseWriter, r *http.Request, account, p
 	s.page(w, http.StatusOK, &page{Title: "Your account", Account: acc, Address: s.accountURL(acc.ID),
 		LastUsed: p.LastUsed, Back: shownBack(r.URL.Query().Get("back")),
 		Token: s.sessions.form(acc.ID), Problem: problem, Use: &use, StorageUsed: bytesText(use.Storage),
-		StorageAllowed: bytesText(use.Plan.Storage), EventsDays: int(use.Plan.EventsKept / day),
-		Upgrade: billingOn && use.Plan.ID == PlanFree, ManageBilling: billingOn && acc.StripeCustomer != "",
-		Confirming: billingOn && use.Plan.ID == PlanFree && r.URL.Query().Get("upgraded") == "1"})
+		StorageAllowed: bytesText(use.Plan.Storage), EventsDays: int(use.Plan.EventsKept / day)})
 }
 
 func (s *Service) deleteAccount(w http.ResponseWriter, r *http.Request, account string) {
@@ -478,9 +452,6 @@ type page struct {
 	Use                         *Use
 	StorageUsed, StorageAllowed string
 	EventsDays                  int
-	// Billing (#2225): Upgrade and Manage Billing, each only with billing on; Confirming
-	// is back from Checkout before Stripe's event came.
-	Upgrade, ManageBilling, Confirming bool
 	// Idle accounts (#7626): when it was last used ("today", "on 3 Mar 2027"); paused for
 	// idle, with the day it stopped and the day it is deleted; and, after a sign-in or
 	// Keep My Account lifted a pause, the day that pause began (Welcome back).
@@ -595,9 +566,6 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 </table>
 <p class="quiet">At a limit, nothing is deleted: the next machine, client or write is refused, with words that say which limit.</p>
 {{if eq .Plan.ID "free"}}<p>{{if $.LastUsed}}Last used {{$.LastUsed}}. {{end}}A free account that nobody uses for 90 days is paused, and deleted 90 days after that. Pro accounts are never paused.</p>{{end}}
-{{if $.Confirming}}<p role="status">Stripe is confirming your payment. Your account is on Pro in a minute; reload this page.</p>{{end}}
-{{if $.Upgrade}}<form method="post" action="/account/upgrade"><input type="hidden" name="token" value="{{$.Token}}"><button class="prominent">Upgrade</button></form>{{end}}
-{{if $.ManageBilling}}<form method="post" action="/account/billing"><input type="hidden" name="token" value="{{$.Token}}"><button>Manage Billing</button></form>{{end}}
 </section>{{end}}
 <section>
 <h2>Delete Account</h2>

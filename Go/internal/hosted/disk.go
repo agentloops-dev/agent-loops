@@ -9,12 +9,11 @@ import (
 // The disk as a whole (#3121): every account's store, and the service's own records, are
 // on one disk. Two checks keep it from filling:
 //
-//   - a new account, and an upgrade, are refused when the plans' storage would add up to
-//     more than the disk can hold (Config.StorageTotal, or the disk's size to its
-//     high-water mark), so each plan's promise can be kept;
+//   - a new account is refused when the plans' storage would add up to more than the
+//     disk can hold (Config.StorageTotal, or the disk's size to its high-water mark), so
+//     each plan's promise can be kept;
 //   - an account's write that grows its store is refused once the disk is past its
-//     high-water mark, so the service's own records (sign-ups, plans, Stripe events) still
-//     have room. The metrics say how full the disk is.
+//     high-water mark, so the service's own records (sign-ups, plans) still have room. The metrics say how full the disk is.
 
 // Space is a disk's size and what is free on it, in bytes.
 type Space struct{ Total, Free int64 }
@@ -73,8 +72,8 @@ func (s *Service) storageTotal() (int64, bool) {
 	return sp.Total / 100 * diskHighWater, true
 }
 
-// roomFor says whether the plans' storage, every account's, has room for more bytes:
-// a new account's plan, or what an upgrade adds.
+// roomFor says whether the plans' storage, every account's, has room for more bytes: a
+// new account's plan.
 func (s *Service) roomFor(ctx context.Context, more int64) (bool, error) {
 	most, ok := s.storageTotal()
 	if !ok {

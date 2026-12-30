@@ -70,13 +70,6 @@ func TestHostedUpSaysWhatIsMissing(t *testing.T) {
 	if calls != "" {
 		t.Fatal("gcloud ran:", calls)
 	}
-	// Billing is all three or none.
-	env := ready(t)
-	env["AGENTS_HOSTED_STRIPE_KEY"] = "sk_test_x"
-	out, calls, err = hostedUp(t, env, "--check")
-	if err == nil || !strings.Contains(out, "AGENTS_HOSTED_STRIPE_PRICE") || !strings.Contains(out, "AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET") || calls != "" {
-		t.Fatal(out, calls, err)
-	}
 }
 
 func ready(t *testing.T) map[string]string {

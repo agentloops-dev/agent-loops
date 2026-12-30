@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/hosted/billing"
 )
 
 // ask is what an account's address answers to a request, with its refusal.
@@ -263,20 +262,17 @@ func TestAUseIsWrittenOnceADay(t *testing.T) {
 	}
 }
 
-// The idle clock starts on the day a paid plan ends.
+// The idle clock starts on the day Pro ends.
 func TestAPlansEndIsAUse(t *testing.T) {
 	s, _, now, ids := idleService(t, 1)
 	ctx := context.Background()
 	if _, err := s.accounts.update(ctx, ids[0], func(a *Account) {
-		a.Plan, a.StripeSubscription, a.LastUsed = PlanPro, "sub_1", "2020-01-01"
+		a.Plan, a.LastUsed = PlanPro, "2020-01-01"
 	}); err != nil {
 		t.Fatal(err)
 	}
 	now.add(400 * day)
-	var e billing.Event
-	e.Type = billing.SubscriptionDeleted
-	e.Data.Object = billing.Object{ID: "sub_1", Metadata: map[string]string{"account": ids[0]}}
-	if err := s.actOn(ctx, &e); err != nil {
+	if err := (Admin{Store: s.cfg.Store, Now: now.Now}).SetPlan(ctx, ids[0], PlanFree); err != nil {
 		t.Fatal(err)
 	}
 	if acc := account(t, s, ids[0]); acc.Plan != PlanFree || acc.LastUsed != dayOf(now.Now()) {

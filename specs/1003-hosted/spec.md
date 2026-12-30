@@ -23,7 +23,7 @@
 
 - **Sign-up is by invitation at the start.** Other people go on a waitlist.
 - **Rates, caps and limits** keep one account, or many, from using up the machine.
-- **Each account has a plan:** Free, with small limits, or Pro, bought through Stripe Checkout.
+- **Each account has a plan:** Free, with small limits, or Pro, bought through Stripe Checkout (removed in #10729: Pro is set by hand).
 - **An operator can run it:** a deploy script, backups, metrics, an admin command and a runbook.
 - **Each client says what is wrong** when an account is on the waitlist, suspended or at a limit.
 
@@ -33,7 +33,7 @@
 
 | Question | Answer | Who, when |
 |---|---|---|
-| Who can sign up | **Invite only at the start**, with a waitlist and an allowlist. Open sign-up is a setting for later. | Decided on #2223, 2026-10-22 |
+| Who can sign up | **Invite only at the start**, with a waitlist and an allowlist. Open sign-up is a setting for later. | Decided on #2223, 2026-10-22; billing removed in #10729 |
 | Plans and billing | **One Free plan with limits, one paid plan (Pro) through Stripe Checkout.** Billing is off when no Stripe key is set, and every account is then on Free. | Decided on #2223, 2026-10-22 |
 | How an invitation works | **Two ways:** an operator allows a GitHub login (the allowlist), or makes a one-use invite link. Both are admin commands. | Decided 2026-10-22, see Clarifications |
 | Minimum GitHub account age | **30 days**, also for an invited person. An invite link does not skip it; an allowlist entry does. | Decided 2026-10-22 |
@@ -298,20 +298,22 @@ Alex runs `deploy/gcp/hosted-up.sh` with a project, a zone, the names and the se
   - **Connections:** the proxy counts each account's open WebSockets. One over the limit gets `429` and the words.
   - **Events:** a sweep each hour deletes the account's events older than the plan keeps.
   - **Agents running at once** (#2243): the control plane's router refuses `agents/start` and the other ways to begin another running agent, at the plan's limit, through a hook (`Config.AgentsRunningGate`) `agents-hosted` sets per account.
-- **FR-022**: A refusal names the limit and the plan: "Your Free plan allows 2 machines. Remove one, or upgrade at https://<domain>/account." The words reach the client that asked, as the control plane passes a store error on. Where the control plane does not pass it on, the words go in the service's log and the gap goes on the 0.12 follow-up list for the control-plane hook.
+- **FR-022**: A refusal names the limit and the plan: "Your Free plan allows 2 machines. Remove one." (Before #10729 it ended ", or upgrade at https://<domain>/account.") The words reach the client that asked, as the control plane passes a store error on. Where the control plane does not pass it on, the words go in the service's log and the gap goes on the 0.12 follow-up list for the control-plane hook.
 - **FR-023**: A refusal at a limit deletes nothing. A downgrade deletes nothing, except events past the plan's days.
 - **FR-024**: The account page shows the plan and the use of each limit ("Machines: 1 of 2", "Storage: 120 MB of 1 GB").
 - **FR-025**: Workspace providers are off on every hosted account (no `ProviderHome`).
 - **FR-026**: A test shows two accounts' policies, records and secrets apart: neither copy can read or change the other's keys.
 
-### Functional Requirements: billing (#2225)
+### Functional Requirements: billing (#2225), removed (#10729)
 
-- **FR-030**: `Go/internal/hosted/billing/` talks to Stripe through an interface: make a Checkout session, make a portal session, and check a webhook's signature. The tests use a fake.
-- **FR-031**: With no `AGENTS_HOSTED_STRIPE_KEY`, billing is off: no **Upgrade**, no **Manage Billing**, no webhook route, and every account is on Free unless the operator sets a plan.
-- **FR-032**: **Upgrade** makes a Checkout session for `AGENTS_HOSTED_STRIPE_PRICE` with the account's id as `client_reference_id`, and sends the browser to it. Success and cancel come back to `/account`.
-- **FR-033**: `/billing/webhook` checks the `Stripe-Signature` with `AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET`, refuses a bad or old one (5 minutes), and acts on `checkout.session.completed` (Pro, keep the customer id), `customer.subscription.updated` (Pro while `active` or `trialing`, else Free) and `customer.subscription.deleted` (Free). Each event id is acted on once.
-- **FR-034**: **Manage Billing** makes a customer portal session for the account's customer and sends the browser to it.
-- **FR-035**: Billing keeps no card data. The account record keeps the Stripe customer id and subscription id only.
+Alex chose on 2026-12-30 to remove the paid plan: the hosted service stays, free. FR-030..FR-035 are removed; #10729 says what they did and how to bring them back. Pro stays a plan the operator sets by hand.
+
+- ~~**FR-030**~~ (removed, #10729): `Go/internal/hosted/billing/` talks to Stripe through an interface: make a Checkout session, make a portal session, and check a webhook's signature. The tests use a fake.
+- ~~**FR-031**~~ (removed, #10729): With no `AGENTS_HOSTED_STRIPE_KEY`, billing is off: no **Upgrade**, no **Manage Billing**, no webhook route, and every account is on Free unless the operator sets a plan.
+- ~~**FR-032**~~ (removed, #10729): **Upgrade** makes a Checkout session for `AGENTS_HOSTED_STRIPE_PRICE` with the account's id as `client_reference_id`, and sends the browser to it. Success and cancel come back to `/account`.
+- ~~**FR-033**~~ (removed, #10729): `/billing/webhook` checks the `Stripe-Signature` with `AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET`, refuses a bad or old one (5 minutes), and acts on `checkout.session.completed` (Pro, keep the customer id), `customer.subscription.updated` (Pro while `active` or `trialing`, else Free) and `customer.subscription.deleted` (Free). Each event id is acted on once.
+- ~~**FR-034**~~ (removed, #10729): **Manage Billing** makes a customer portal session for the account's customer and sends the browser to it.
+- ~~**FR-035**~~ (removed, #10729): Billing keeps no card data. The account record keeps the Stripe customer id and subscription id only.
 
 ### Functional Requirements: operations (#2226)
 
@@ -319,13 +321,13 @@ Alex runs `deploy/gcp/hosted-up.sh` with a project, a zone, the names and the se
 - **FR-041**: The VM's disk has a daily snapshot, kept 7 days, as #2136 does for the control plane. `agents-hosted admin backup <dir>` and `admin restore <dir> <account>` copy one account's prefix out of and into the store.
 - **FR-042**: `/metrics` (Prometheus text) answers only from loopback and the trusted proxies' network, never through Caddy. It has: accounts by plan and state, waitlist length, copies running, sign-ups and refusals by kind, certificates allowed, and requests by status. It uses the same names as #2176 where they overlap.
 - **FR-043**: The log is one line per event, as today, and never holds a code, a key, a token or an email.
-- **FR-044**: The runbook in `docs/how-to/run-the-hosted-service.md`: deploy, update, back up, restore, suspend, block, delete an account, raise the cap, admit from the waitlist, turn billing on.
+- **FR-044**: The runbook in `docs/how-to/run-the-hosted-service.md`: deploy, update, back up, restore, suspend, block, delete an account, raise the cap, admit from the waitlist (turn billing on: removed, #10729).
 
 ### Clients
 
-- **CL-001 web (the service's own pages):** the waitlist, rate, invite, blocked and suspended states (FR-011); the plan and use (FR-024); **Upgrade** and **Manage Billing** (FR-031).
+- **CL-001 web (the service's own pages):** the waitlist, rate, invite, blocked and suspended states (FR-011); the plan and use (FR-024). (**Upgrade** and **Manage Billing**, FR-031, removed in #10729.)
 - **CL-002 web (the control plane's page, `Web/src`):** a refusal at a limit is an error line with the refusal's words, as any error is today. A suspended address answers before the page loads; the browser shows the refusal's text.
-- **CL-003 Mac and Remote:** a suspended account's control plane refuses the connection; they show the line it answers as their connection error. A refusal at a limit shows its words as an error line. The waitlist: by design, nothing (no control plane to meet). Billing: by design, nothing (billing is on the web).
+- **CL-003 Mac and Remote:** a suspended account's control plane refuses the connection; they show the line it answers as their connection error. A refusal at a limit shows its words as an error line. The waitlist: by design, nothing (no control plane to meet). Billing: removed (#10729).
 
 ### Key Entities
 

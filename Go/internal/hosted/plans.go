@@ -62,10 +62,8 @@ type LimitError struct {
 	Limit string
 	// What the plan allows, in words: "2 machines".
 	Allows string
-	// What to do instead of upgrading: "Remove one".
+	// What to do: "Remove one".
 	Do string
-	// Where to upgrade: the account page.
-	Account string
 }
 
 // limitDisk is the refusal of a write while the service's disk is nearly full (#3121): no
@@ -76,7 +74,7 @@ func (e *LimitError) Error() string {
 	if e.Limit == limitDisk {
 		return "Dragon Rider's storage is nearly full just now, so nothing more can be saved. Delete something, or try again later."
 	}
-	return fmt.Sprintf("Your %s plan allows %s. %s, or upgrade at %s.", e.Plan.Name, e.Allows, e.Do, e.Account)
+	return fmt.Sprintf("Your %s plan allows %s. %s.", e.Plan.Name, e.Allows, e.Do)
 }
 
 // bytesText is a size in words: "1 GB", "120 MB".

@@ -17,7 +17,7 @@ import (
 
 // limited is a store held to p, on a memory store of its own.
 func limited(p Plan) *limitedStore { //nolint:gocritic // a test helper; its callers pass map values, which have no address
-	return &limitedStore{Store: store.NewMemory(), account: "https://" + domain + "/account", plan: p}
+	return &limitedStore{Store: store.NewMemory(), plan: p}
 }
 
 // #2224 US5: machines and clients over the plan are refused with words that name the limit
@@ -32,7 +32,7 @@ func TestMachinesAndClientsHoldToThePlan(t *testing.T) {
 	}
 	_, err := l.Put(ctx, "v1/machines/c.json", []byte(`{"id":"c"}`), store.Absent)
 	var limit *LimitError
-	if !errors.As(err, &limit) || err.Error() != "Your Free plan allows 2 machines. Remove one, or upgrade at https://hosted.test/account." {
+	if !errors.As(err, &limit) || err.Error() != "Your Free plan allows 2 machines. Remove one." {
 		t.Fatalf("%v", err)
 	}
 	if o, _ := l.Get(ctx, "v1/machines/c.json"); o != nil {
@@ -147,13 +147,13 @@ func TestACountReadsNoObject(t *testing.T) {
 // the plan; under the limit, and a plan change, are not refused.
 func TestAgentsRunningHoldsToThePlan(t *testing.T) {
 	p := plans[PlanFree] // AgentsRunning: 3
-	a := &agentsCap{plan: p, account: "https://" + domain + "/account"}
+	a := &agentsCap{plan: p}
 	if err := a.gate(2); err != nil {
 		t.Fatal("under the limit was refused:", err)
 	}
 	err := a.gate(3)
 	var limit *LimitError
-	if !errors.As(err, &limit) || err.Error() != "Your Free plan allows 3 agents running at once. Wait for one to finish, or upgrade at https://hosted.test/account." {
+	if !errors.As(err, &limit) || err.Error() != "Your Free plan allows 3 agents running at once. Wait for one to finish." {
 		t.Fatalf("%v", err)
 	}
 	if err := a.gate(4); !errors.As(err, &limit) {

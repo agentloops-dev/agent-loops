@@ -21,9 +21,7 @@
 # Google's sign-up (AGENTS_HOSTED_APPLE_SERVICES_ID, _TEAM_ID, _KEY_ID and _KEY, a .p8 on one
 # line; AGENTS_HOSTED_GOOGLE_CLIENT_ID and _SECRET; #3386), the sign-up
 # settings and limits (AGENTS_HOSTED_SIGNUP, AGENTS_HOSTED_MAX_ACCOUNTS, …), Turnstile's
-# AGENTS_HOSTED_TURNSTILE_SITE_KEY and _SECRET (#3388), and billing's
-# AGENTS_HOSTED_STRIPE_KEY, AGENTS_HOSTED_STRIPE_PRICE and AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET
-# (all three, or none). AGENTS_HOSTED_MACHINE_TYPE (e2-medium) and AGENTS_HOSTED_DISK_GB (50)
+# AGENTS_HOSTED_TURNSTILE_SITE_KEY and _SECRET (#3388). AGENTS_HOSTED_MACHINE_TYPE (e2-medium) and AGENTS_HOSTED_DISK_GB (50)
 # size the VM.
 #
 # With any of them missing it says each, and exits having made nothing. --check stops there.
@@ -77,16 +75,6 @@ for need in AGENTS_GCP_PROJECT AGENTS_GCP_ZONE AGENTS_HOSTED_DOMAIN AGENTS_HOSTE
 	[[ -n ${!need:-} ]] || missing+=("$need")
 done
 [[ -s $key_file ]] || ((dry_run)) || missing+=("AGENTS_GCP_KEY_FILE (no key at $key_file)")
-stripe=(AGENTS_HOSTED_STRIPE_KEY AGENTS_HOSTED_STRIPE_PRICE AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET)
-stripe_set=0
-for v in "${stripe[@]}"; do
-	[[ -z ${!v:-} ]] || stripe_set=1
-done
-if ((stripe_set)); then
-	for v in "${stripe[@]}"; do
-		[[ -n ${!v:-} ]] || missing+=("$v (billing needs all three)")
-	done
-fi
 [[ -z $zone || $zone =~ ^[a-z]+-[a-z]+[0-9]+-[a-z]$ ]] || missing+=("AGENTS_GCP_ZONE (\"$zone\" is not a zone, such as us-west1-b)")
 [[ $disk_gb =~ ^[0-9]+$ ]] || missing+=("AGENTS_HOSTED_DISK_GB (a whole number of GB)")
 if ((${#missing[@]})); then
@@ -247,7 +235,7 @@ cp "$root/deploy/compose.hosted.yaml" "$root/deploy/Caddyfile.hosted" "$stage/de
 		AGENTS_HOSTED_VIEWS_DOMAIN AGENTS_HOSTED_SIGNUP AGENTS_HOSTED_MAX_ACCOUNTS \
 		AGENTS_HOSTED_MIN_GITHUB_AGE AGENTS_HOSTED_SIGNUPS_PER_ADDRESS AGENTS_HOSTED_SIGNUPS_PER_HOUR \
 		AGENTS_HOSTED_MAX_COPIES AGENTS_HOSTED_CERTS_PER_HOUR AGENTS_HOSTED_CERTS_PER_WEEK AGENTS_HOSTED_STORAGE_TOTAL_GB \
-		AGENTS_HOSTED_TURNSTILE_SITE_KEY AGENTS_HOSTED_TURNSTILE_SECRET "${stripe[@]}"; do
+		AGENTS_HOSTED_TURNSTILE_SITE_KEY AGENTS_HOSTED_TURNSTILE_SECRET; do
 		[[ -z ${!v:-} ]] || printf '%s=%s\n' "$v" "${!v}"
 	done
 } >"$stage/deploy/.env.new"
