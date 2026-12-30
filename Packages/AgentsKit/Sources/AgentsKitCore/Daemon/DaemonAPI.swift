@@ -430,7 +430,6 @@ public enum DaemonAPI {
         public static let usageSpend = "usage/spend"
         /// One project's use on this machine (#8772), for a project window's Cost report.
         public static let usageProject = "usage/project"
-        public static let agentsCharge = "agents/charge"
         /// Where the time of running chats went by hour and by day, per runtime (#852).
         /// No params.
         public static let timeHistory = "time/history"

@@ -37,10 +37,6 @@ struct PromptBar: View {
     private var sentPrompts: [String] { agent == nil ? [] : (popped?.work ?? model.work).sentPrompts }
     @State private var selectedCommand = 0
     @State private var attachments: [Attachment] = []
-    @State private var pickingCharge = false
-    /// The Unassigned pill's picker, a sheet of this bar's window: a project window has
-    /// no main window's sheet to open (#10002).
-    @State private var chargingAgent = false
     @State private var draftWorkRefs: [SessionRefInput]?
     @State private var mentions: [FileMention] = []
     /// The walk for the term typed so far. Each keystroke cancels the last.
@@ -162,7 +158,6 @@ struct PromptBar: View {
                 HStack {
                     SessionWorkPills(refs: draftWorkRefs ?? [], compact: true)
                     Spacer(minLength: 0)
-                    draftCharge
                 }
             } else {
                 whereAndWhat
@@ -207,22 +202,6 @@ struct PromptBar: View {
         // at every width (FR-021).
         .chatColumn()
         .padding(.vertical, 20)
-        .sheet(isPresented: $pickingCharge) {
-            if let key = folderKey {
-                ChargePicker(cost: nil, offersFeatures: false) { query in
-                    try await model.forgeList(.issue, .init(folder: key.folder.path, state: "open", query: query, limit: 50),
-                                              on: key.host)
-                } choose: { _, item in
-                    if let item, let ref = SessionWorkRefs.input(of: item) { draftWorkRefs = [ref] }
-                }
-                .paperSheet()
-            }
-        }
-        .sheet(isPresented: $chargingAgent) {
-            if let agent {
-                SessionChargeSheet(agent: agent)
-            }
-        }
         .sheet(isPresented: $isShowingRuntimeAccount) {
             if let runtimeID = agent?.runtimeID ?? model.draftRuntimeID {
                 RuntimeAccountView(runtimeID: runtimeID)
@@ -365,7 +344,7 @@ struct PromptBar: View {
     // MARK: The folder, and what runs in it
 
     /// Over the field once it has started, as before it did (#10093): its work refs on the
-    /// left, context and Charge to on the right. Where it runs is in the row under the box (#10126).
+    /// left, context on the right. Where it runs is in the row under the box (#10126).
     private var whereAndWhat: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let agent {
@@ -381,9 +360,6 @@ struct PromptBar: View {
                     Spacer(minLength: 0)
                     ContextMeter(agent: agent)
                         .layoutPriority(1)
-                    if agent.showsUnassignedCharge {
-                        unassignedCharge
-                    }
                 }
                 if let wait = agent.capacityWait {
                     Text(SessionWorkRefs.waitWords(wait))
@@ -1442,53 +1418,6 @@ struct PromptBar: View {
                 .paperLink().appText(.fine)
             }
         }
-    }
-
-    /// An unassigned session's Charge to, as the pill beside it (#10002): it opens the
-    /// same picker as the session's menu, with the name in its tooltip.
-    private var unassignedCharge: some View {
-        Button {
-            chargingAgent = true
-        } label: {
-            HStack(spacing: 4) {
-                Text("Unassigned")
-                Image(icon: "chevron.down")
-                    // Decorative: a glyph in a capsule, not text (FR-015).
-                    .glyph(size: 8, weight: .semibold)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, TouchTarget.capsuleVertical)
-            .contentShape(Capsule())
-            .paperPill()
-            .paperHitArea()
-        }
-        .paperRowButton()
-        .appText(.fine)
-        .fixedSize()
-        .help("Charge to")
-        .accessibilityLabel("Charge to, Unassigned")
-    }
-
-    /// Charge to, as the same pill as its neighbours (#8917): what the session is charged
-    /// to, the chosen issue or else its project (#10654) ("Unassigned" when nothing is), with the name in its tooltip and at the top of
-    /// its list.
-    private var draftCharge: some View {
-        let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs, prompt: text,
-                                                 project: model.projectNames.name(of: model.observedFolder(folderKey)?.project))
-        return SelectCapsule(name: "Charge to", title: title == "Unassigned" ? "" : title, icon: "receipt") { dismiss in
-            SelectChoice(title: "Search issues and epics…", description: nil, isChosen: false) {
-                dismiss()
-                Task { @MainActor in pickingCharge = true }
-            }
-            SelectChoice(title: "Clear choice", description: nil, isChosen: false) {
-                draftWorkRefs = nil
-                dismiss()
-            }
-            .disabled(draftWorkRefs == nil)
-        }
-        .accessibilityLabel("Charge to")
-        .accessibilityValue(title)
     }
 
     /// Words from voice mode: to this chat, or the start of a new session with this bar's

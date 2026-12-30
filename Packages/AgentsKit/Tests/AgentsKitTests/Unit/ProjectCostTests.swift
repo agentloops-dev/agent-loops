@@ -11,11 +11,10 @@ struct ProjectCostTests {
     private var today: String { ProjectCost.stamps(.week, now: now).last ?? "" }
 
     private func usage(_ periods: [DaemonAPI.ProjectUsagePeriod], folders: [String], byFolder: [(String, Decimal)],
-                       byFeature: [(String, Decimal)] = [], todayCost: Decimal = 0) -> DaemonAPI.ProjectUsage {
+                       todayCost: Decimal = 0) -> DaemonAPI.ProjectUsage {
         DaemonAPI.ProjectUsage(range: .week, periods: periods,
                                byFolder: byFolder.map { .init(key: $0.0, cost: ["USD": $0.1]) },
                                byRuntime: [.init(key: "claude", cost: ["USD": byFolder.reduce(0) { $0 + $1.1 }])],
-                               byFeature: byFeature.map { .init(key: $0.0, cost: ["USD": $0.1]) },
                                today: .init(at: "", cost: ["USD": todayCost], inputTokens: 10),
                                allTime: ["USD": byFolder.reduce(0) { $0 + $1.1 } + 100], since: "2026-08-12",
                                folders: folders, runtimes: ["claude"])
@@ -25,7 +24,7 @@ struct ProjectCostTests {
         let mac = usage([.init(at: today, cost: ["USD": 12], inputTokens: 2000, outputTokens: 500, thoughtTokens: 100,
                                cachedReadTokens: 9000, cachedWriteTokens: 400, turns: 3, unpricedTurns: 1, workingSeconds: 7200,
                                toolSeconds: 1800, othersSeconds: 360, waitingSeconds: 1800)],
-                        folders: ["web"], byFolder: [("web", 12)], byFeature: [(":overhead", 2), ("design", 10)], todayCost: 12)
+                        folders: ["web"], byFolder: [("web", 12)], todayCost: 12)
         let build = usage([.init(at: today, cost: ["USD": 8], inputTokens: 1000, turns: 1, workingSeconds: 3600)],
                           folders: ["api"], byFolder: [("api", 8)], todayCost: 8)
         return ProjectCost(range: .week, machines: [("This Mac", mac), ("build-01", build)], now: now)

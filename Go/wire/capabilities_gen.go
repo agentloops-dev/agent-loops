@@ -5,7 +5,6 @@ package wire
 // The capabilities that Packages/Wire names (#1748): x-capability on each method.
 const CapAgentSettings1 = "agent-settings/1"
 const CapAgent1 = "agent/1"
-const CapAgentsCharge1 = "agents.charge/1"
 const CapAgentsEditQueued1 = "agents.edit-queued/1"
 const CapAgentsExport1 = "agents.export/1"
 const CapAgentsFind1 = "agents.find/1"
@@ -316,7 +315,6 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/archive", "agents/1"},
 	{"agents/branchFrom", "chat.branch/1"},
 	{"agents/cancelContinue", "chat.continue-when-back/1"},
-	{"agents/charge", "agents.charge/1"},
 	{"agents/continueInFolder", "agents/1"},
 	{"agents/continueInNew", "host.org-routes/1"},
 	{"agents/continueInNewSession", "chat.continue-in-new-session/1"},

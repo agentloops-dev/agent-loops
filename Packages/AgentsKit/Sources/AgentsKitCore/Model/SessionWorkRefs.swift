@@ -213,30 +213,3 @@ public enum ProjectCapacityWords {
         return nil
     }
 }
-
-public extension Agent {
-    var canAssignCharge: Bool {
-        state != .archived && purpose == nil && startedByWorkflow == nil && chargeAssignment == nil
-            && !(worksOn ?? []).contains { $0.ref.key.itemKind == "issue" }
-    }
-
-    var showsUnassignedCharge: Bool {
-        canAssignCharge && costToDate.values.contains { $0 > 0 }
-    }
-}
-
-public extension SessionWorkRefs {
-    /// What a new session will be charged to: the chosen issue or epic, an issue linked in the
-    /// prompt, else its project's name (#10654), else "Unassigned".
-    static func chargePreview(refs: [SessionRefInput]?, prompt: String, project: String? = nil) -> String {
-        if let ref = refs?.first(where: { $0.key.itemKind == "issue" }) {
-            return ref.itemKey ?? (Int(ref.key.itemID) == nil ? ref.key.itemID : "#" + ref.key.itemID)
-        }
-        if let range = prompt.range(of: #"https?://[^\s/]+/[^\s]+/(?:issues|workitems/edit)/\d+"#, options: .regularExpression),
-           let number = prompt[range].split(separator: "/").last {
-            return "#" + number
-        }
-        if let project, !project.isEmpty { return project }
-        return "Unassigned"
-    }
-}

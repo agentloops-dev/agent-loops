@@ -275,7 +275,6 @@ enum Canned {
         let folder = request.folders?.first ?? "Harbor"
         return .init(range: request.range, periods: periods,
                      byFolder: [.init(key: folder, cost: total)], byRuntime: [.init(key: "codex", cost: total)],
-                     byFeature: [.init(key: "reports", cost: total)], byEpic: [.init(key: "#9260", cost: total)],
                      today: periods.last ?? .init(at: ""), allTime: total, since: periods.first?.at,
                      folders: [folder], runtimes: ["codex"])
     }

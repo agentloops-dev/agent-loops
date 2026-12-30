@@ -30,7 +30,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     /// What the runtime, or a title derived at a turn's end, last named the session while
     /// the person's title stood. Nil when the title is not the person's.
     public var runtimeTitle: String?
-    public var chargeAssignment: DaemonAPI.ChargeAssignment?
     public var worksOn: [SessionWorkRef]?
     public var refsRevision: Int?
     public var unresolvedRefs: [UnresolvedSessionRef]?
@@ -345,7 +344,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         runtimeID = try c.decode(String.self, forKey: .runtimeID)
         cwd = try c.decode(URL.self, forKey: .cwd)
         title = try c.decodeIfPresent(String.self, forKey: .title)
-        chargeAssignment = try c.decodeIfPresent(DaemonAPI.ChargeAssignment.self, forKey: .chargeAssignment)
         worksOn = try c.decodeIfPresent([SessionWorkRef].self, forKey: .worksOn)
         refsRevision = try c.decodeIfPresent(Int.self, forKey: .refsRevision)
         unresolvedRefs = try c.decodeIfPresent([UnresolvedSessionRef].self, forKey: .unresolvedRefs)
@@ -510,7 +508,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         try c.encode(runtimeID, forKey: .runtimeID)
         try c.encode(cwd, forKey: .cwd)
         try c.encodeIfPresent(title, forKey: .title)
-        try c.encodeIfPresent(chargeAssignment, forKey: .chargeAssignment)
         try c.encodeIfPresent(worksOn, forKey: .worksOn)
         try c.encodeIfPresent(refsRevision, forKey: .refsRevision)
         try c.encodeIfPresent(unresolvedRefs, forKey: .unresolvedRefs)
@@ -603,7 +600,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case chargeAssignment, worksOn, refsRevision, unresolvedRefs
+        case worksOn, refsRevision, unresolvedRefs
         case id, revision, runtimeID, cwd, title, state, runtimeSessionID, runtimeKeepsCopy, startOptions
         case advertisedOptions, availableCommands, createdAt, lastActivityAt, browserUsedAt, isUnread, reportSeenAt
         case endedReason, endedMessage, archivedReason

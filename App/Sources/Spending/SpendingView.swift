@@ -1,5 +1,4 @@
 import AgentsKitCore
-import AppKit
 import SwiftUI
 
 /// What all of the work has cost, and where it went.
@@ -21,33 +20,13 @@ struct SpendingView: View {
 
     /// The range every report keeps (#10522).
     @AppStorage(ReportRangeChoice.key, store: WindowDefaults.store) private var kept = ReportRangeChoice.standard
-    @State private var exportProblem: String?
 
     private var spending: Spending { Spending(model.folders) }
-    private var range: UsageChart.Range { UsageChart.Range(kept) }
     private var shownRange: Binding<UsageChart.Range> {
         Binding(get: { UsageChart.Range(kept) }, set: { kept = $0.reportRange })
     }
 
     var body: some View {
-        cost
-            .toolbar {
-                ToolbarItem {
-                    Button("Export CSV", icon: "square.and.arrow.up") { Task { await exportSpend() } }
-                        .help("Export CSV")
-                        .paperToolbarButton()
-                }
-                .paperToolbarBackground()
-            }
-            .heldProblem("Dragon Rider cannot export cost", problem: { exportProblem }, dismiss: { exportProblem = nil })
-    }
-
-    private func exportSpend() async {
-        let reports = await model.usageSpend(range.reportRange, exportCSV: true)
-        exportProblem = CostExport.save(reports.compactMap(\.csv), name: "Cost.csv")
-    }
-
-    private var cost: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // The day's ledger or the limits set aside as unreadable (#171).
@@ -59,8 +38,7 @@ struct SpendingView: View {
                 // Over time, as Health draws it (#823).
                 UsageChartsSection(metric: .cost, load: { await model.usageHistory() }, refresh: model.costState, shown: shownRange,
                                    alsoRead: model.work.costStateReadAt, showsEmptyRange: !spending.isEmpty,
-                                   loadSpend: { await model.usageSpend($0) },
-                                   projectName: { model.projectNames.name(of: $0) ?? $0 })
+                                   loadSpend: { await model.usageSpend($0) })
                     .padding(.bottom, 8)
                 if spending.isEmpty {
                     nothingSpent
@@ -161,27 +139,5 @@ private struct ShareRow: View {
     private var accessibilityLabel: String {
         let amount = share.amount.money(in: currency)
         return share.isArchived ? "\(share.name), archived, \(amount)" : "\(share.name), \(amount)"
-    }
-}
-
-/// Export CSV on Cost (#6884, #8772): each machine's CSV under one head, in a file the person
-/// chooses. Says what went wrong, or nil.
-@MainActor
-enum CostExport {
-    static func save(_ files: [String], name: String) -> String? {
-        guard let first = files.first else { return "Couldn’t read the cost to export." }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = name
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        let rest = files.dropFirst().compactMap { file in
-            file.firstIndex(of: "\n").map { String(file[file.index(after: $0)...]) }
-        }
-        do {
-            // store-bounds: not a store: a CSV export goes to the file the person chose.
-            try (first + rest.joined()).write(to: url, atomically: true, encoding: .utf8)
-            return nil
-        } catch {
-            return error.localizedDescription
-        }
     }
 }

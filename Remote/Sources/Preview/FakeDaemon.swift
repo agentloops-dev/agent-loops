@@ -141,19 +141,6 @@ private actor FakeState {
             case DaemonAPI.Method.runtimesAccounts:
                 return .success(try JSONValue.encoding([RuntimeAccount]()))
 
-            case DaemonAPI.Method.forgeIssues where promptBarWalk:
-                try checkReportProject(params)
-                let request = try params?.decode(DaemonAPI.ForgeListRequest.self)
-                if request?.query == "failed" {
-                    throw JSONRPCError(code: -32603, message: "Could not read the scratch issues.")
-                }
-                let issue = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/scratch#42"),
-                                                title: "Check the prompt bar", state: "open",
-                                                url: "https://github.com/example/scratch/issues/42", updatedAt: Date())
-                let query = request?.query ?? ""
-                let matches = query.isEmpty || issue.title.localizedCaseInsensitiveContains(query)
-                return .success(try JSONValue.encoding(DaemonAPI.ForgeList(items: matches ? [issue] : [])))
-
             case DaemonAPI.Method.agentsOptions:
                 return .success(try JSONValue.encoding(
                     DaemonAPI.OptionsResponse(draftID: UUID(), options: Canned.startOptions)))

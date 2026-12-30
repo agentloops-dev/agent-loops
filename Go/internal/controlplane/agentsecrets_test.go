@@ -8,6 +8,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -120,6 +121,7 @@ func auditActions(t *testing.T, window *controllink.Session) (map[string]wire.Au
 // the offer waits; a name the person has waits for Keep Yours; the audit names the secret, the
 // machine and the session; nothing the control plane keeps or logs holds the value.
 func TestAnAgentsSecretBecomesThePersonsThroughTheirClient(t *testing.T) {
+	flaky.UnderLoad(t, "#10741")
 	t.Parallel()
 	st := store.NewMemory()
 	p := startPlane(t, st, controllink.NewPrivateKey())

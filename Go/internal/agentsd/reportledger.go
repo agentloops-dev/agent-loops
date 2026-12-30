@@ -97,7 +97,7 @@ func reportFolder(a *wire.Agent) string {
 }
 
 // reportProject is the project of an agent's folder now, or "" (#9460): a row keeps the
-// project its folder was in when the row was added, as a charge does.
+// project its folder was in when the row was added.
 func reportProject(a *wire.Agent) string {
 	if a == nil {
 		return ""

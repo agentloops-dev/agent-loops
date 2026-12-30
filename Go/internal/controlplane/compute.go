@@ -225,10 +225,10 @@ func (s *Service) rollComputeDay(ctx context.Context, day string, now time.Time)
 
 // computeRows is a metered hour split over the machine's usage rows of that hour: each
 // row's working time over the hour (or over all the working time, when parallel agents
-// worked more than an hour) takes that part of the price, with the row's work; the rest is
-// idle. Idle takes the project when all the work was in one, and otherwise none, so the
-// allocation key spreads it (spec #5519 question 3). A row with no charge, from a machine
-// before #5531, is direct work of its folder's project.
+// worked more than an hour) takes that part of the price, with the row's folder and project;
+// the rest is idle, with no folder. Idle takes the project when all the work was in one, and
+// otherwise none (spec #5519 question 3). A row with no project, from a machine before
+// #9460, is its folder's project's. A compute row has no runtime (#10728).
 func computeRows(price wire.MachinePrice, usage []wire.UsageRollupRow, projectOf func(folder string) string) []wire.UsageRollupRow {
 	hourly := price.Amount
 	if price.Per == "month" {
@@ -237,7 +237,7 @@ func computeRows(price wire.MachinePrice, usage []wire.UsageRollupRow, projectOf
 	working := 0.0
 	for i := range usage {
 		r := &usage[i]
-		if r.WorkingSeconds > 0 && !isCompute(r.Charge) {
+		if r.WorkingSeconds > 0 {
 			working += r.WorkingSeconds
 		}
 	}
@@ -247,46 +247,44 @@ func computeRows(price wire.MachinePrice, usage []wire.UsageRollupRow, projectOf
 	projects := map[string]bool{}
 	for i := range usage {
 		r := &usage[i]
-		if r.WorkingSeconds <= 0 || isCompute(r.Charge) {
+		if r.WorkingSeconds <= 0 {
 			continue
 		}
-		charge := wire.ChargeWork{Project: projectOf(r.Folder), Method: wire.ChargeMethodDirect}
-		if r.Charge != nil {
-			charge = *r.Charge
-			charge.Account, charge.Model = nil, nil
+		project := deref(r.Project)
+		if project == "" {
+			project = projectOf(r.Folder)
 		}
-		charge.Kind = new(wire.ChargeKindCompute)
 		part := hourly * r.WorkingSeconds / whole
 		spent += part
-		projects[charge.Project] = true
-		rows = append(rows, computeRow(r.Folder, charge, price.Currency, part))
+		projects[project] = true
+		rows = append(rows, computeRow(r.Folder, project, price.Currency, part))
 	}
 	if idle := hourly - spent; idle > hourly*1e-9 {
-		charge := wire.ChargeWork{Method: wire.ChargeMethodIdle, Kind: new(wire.ChargeKindCompute)}
+		project := ""
 		if len(projects) == 1 {
 			for p := range projects {
-				charge.Project = p
+				project = p
 			}
 		}
-		rows = append(rows, computeRow("", charge, price.Currency, idle))
+		rows = append(rows, computeRow("", project, price.Currency, idle))
 	}
 	return mergeComputeRows(rows)
 }
 
-func computeRow(folder string, charge wire.ChargeWork, currency string, amount float64) wire.UsageRollupRow { //nolint:gocritic // hugeParam: its result points into its copy
-	return wire.UsageRollupRow{Folder: folder, Charge: &charge, Cost: map[string]float64{currency: amount}}
+func computeRow(folder, project, currency string, amount float64) wire.UsageRollupRow {
+	row := wire.UsageRollupRow{Folder: folder, Cost: map[string]float64{currency: amount}}
+	if project != "" {
+		row.Project = &project
+	}
+	return row
 }
 
-func isCompute(c *wire.ChargeWork) bool {
-	return c != nil && c.Kind != nil && *c.Kind == wire.ChargeKindCompute
-}
-
-// mergeComputeRows adds up rows of the same folder and work, in a stable order.
+// mergeComputeRows adds up rows of the same folder and project, in a stable order. A row
+// from before #10728 had its project in a charge, which is no longer read.
 func mergeComputeRows(rows []wire.UsageRollupRow) []wire.UsageRollupRow {
 	byKey := map[string]*wire.UsageRollupRow{}
 	for _, r := range rows { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
-		charge, _ := json.Marshal(r.Charge)
-		key := r.Folder + "\x00" + string(charge)
+		key := r.Folder + "\x00" + deref(r.Project)
 		if m := byKey[key]; m != nil {
 			for currency, amount := range r.Cost {
 				m.Cost[currency] += amount

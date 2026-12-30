@@ -359,8 +359,6 @@ type Agent struct {
 
 	WorksOn []SessionWorkRef `json:"worksOn,omitzero"`
 
-	ChargeAssignment *ChargeAssignment `json:"chargeAssignment,omitzero"`
-
 	RefsRevision *int64 `json:"refsRevision,omitzero"`
 
 	UnresolvedRefs []UnresolvedSessionRef `json:"unresolvedRefs,omitzero"`
@@ -3122,62 +3120,6 @@ type ChannelSender struct {
 	Email *string `json:"email,omitzero"`
 
 	Dkim *ChannelDKIM `json:"dkim,omitzero"`
-}
-
-type ChargeAssignment struct {
-	Target LineageNode `json:"target"`
-
-	At Date `json:"at"`
-
-	Epic *string `json:"epic,omitzero"`
-
-	Feature *string `json:"feature,omitzero"`
-}
-
-// What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's list price, split over the work that ran on it by working time, with the rest idle. Absent means ai.
-type ChargeKind string
-
-const ChargeKindAi ChargeKind = "ai"
-const ChargeKindCompute ChargeKind = "compute"
-
-type ChargeMethod string
-
-const ChargeMethodDirect ChargeMethod = "direct"
-const ChargeMethodOverhead ChargeMethod = "overhead"
-const ChargeMethodIdle ChargeMethod = "idle"
-const ChargeMethodUnassigned ChargeMethod = "unassigned"
-const ChargeMethodOther ChargeMethod = "other"
-
-type ChargeSessionRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	AgentID UUID `json:"agentID"`
-
-	Target LineageNode `json:"target"`
-}
-
-// Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the line count limit.
-type ChargeWork struct {
-	Project string `json:"project"`
-
-	Method ChargeMethod `json:"method"`
-
-	Kind *ChargeKind `json:"kind,omitzero"`
-
-	// The runtime account ID. Absent for the runtime's own sign-in.
-	Account *string `json:"account,omitzero"`
-
-	Model *string `json:"model,omitzero"`
-
-	Node *LineageNode `json:"node,omitzero"`
-
-	Epic *string `json:"epic,omitzero"`
-
-	Feature *string `json:"feature,omitzero"`
-
-	// A correction that transfers spend without editing the original charge.
-	Adjustment *bool `json:"adjustment,omitzero"`
 }
 
 type ChartHint struct {
@@ -13227,10 +13169,6 @@ type ProjectUsage struct {
 
 	ByRuntime []SpendTotal `json:"byRuntime"`
 
-	ByFeature []SpendTotal `json:"byFeature"`
-
-	ByEpic []SpendTotal `json:"byEpic"`
-
 	// Since this machine's local midnight, whatever the range and the filters but the project.
 	Today ProjectUsagePeriod `json:"today"`
 
@@ -13245,8 +13183,6 @@ type ProjectUsage struct {
 
 	// The runtimes in the range, for the Runtime filter.
 	Runtimes []string `json:"runtimes"`
-
-	Csv *string `json:"csv,omitzero"`
 }
 
 // One UTC hour or day of a project's use on one machine (#8772).
@@ -13299,8 +13235,6 @@ type ProjectUsageRequest struct {
 
 	// Only this runtime; absent for every runtime.
 	Runtime *string `json:"runtime,omitzero"`
-
-	ExportCSV *bool `json:"exportCSV,omitzero"`
 }
 
 // The approved version and subscribed project event types of a workflow.
@@ -14806,8 +14740,6 @@ const ReportRangeThreeMonths ReportRange = "threeMonths"
 
 // One hour or day of one machine's folder and runtime, with its person (#1811).
 type ReportRow struct {
-	Charge *ChargeWork `json:"charge,omitzero"`
-
 	// The UTC hour ("2026-10-21T15") or day ("2026-10-21").
 	At string `json:"at"`
 
@@ -17454,24 +17386,14 @@ type SlashCommand struct {
 }
 
 type SpendBreakdown struct {
-	ByProject []SpendTotal `json:"byProject"`
-
-	ByEpic []SpendTotal `json:"byEpic"`
-
-	ByFeature []SpendTotal `json:"byFeature"`
-
 	ByRuntime []SpendTotal `json:"byRuntime,omitzero"`
-
-	Csv *string `json:"csv,omitzero"`
 }
 
 type SpendRequest struct {
 	Range ReportRange `json:"range"`
-
-	ExportCSV *bool `json:"exportCSV,omitzero"`
 }
 
-// Spend by currency. An empty key means Unassigned.
+// Spend by currency.
 type SpendTotal struct {
 	Key string `json:"key"`
 
@@ -18345,8 +18267,6 @@ type UsageRollupPeriod struct {
 
 // One folder and runtime's usage in an hour or a day (#1811), as a machine adds it up.
 type UsageRollupRow struct {
-	Charge *ChargeWork `json:"charge,omitzero"`
-
 	Runtime string `json:"runtime"`
 
 	// The workflow that started the agents of this row (#2019), by its id; absent for agents a person or another agent started.
