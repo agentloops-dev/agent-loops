@@ -12,8 +12,7 @@ private final class Stuck: @unchecked Sendable {
     func start() {
         Thread { [self] in
             port = ThreadSampler.currentThread()
-            ready.signal()
-            hangWatchdogTestMarker(release)
+            hangWatchdogTestMarker(release, ready: ready)
         }.start()
         ready.wait()
     }
@@ -21,9 +20,13 @@ private final class Stuck: @unchecked Sendable {
     func finish() { release.signal() }
 }
 
+/// Signals `ready` from inside this frame, so a sample taken after `ready` surely shows it (#10606).
 @inline(never)
-func hangWatchdogTestMarker(_ release: DispatchSemaphore) {
+func hangWatchdogTestMarker(_ release: DispatchSemaphore, ready: DispatchSemaphore? = nil) {
+    ready?.signal()
     release.wait()
+    // Not a tail call, so this frame stays on the stack while it waits.
+    withExtendedLifetime(release) {}
 }
 
 /// The watchdog that writes up a hung main thread (#237).
@@ -45,8 +48,8 @@ struct HangWatchdogTests {
         #expect(text.contains("Binary images:"))
     }
 
-    /// Every thread is sampled, the one asked for first. Quarantined (#10606).
-    @Test(.flakyUnderLoad) func sampleAllPutsTheWatchedThreadFirst() {
+    @Test("every thread is sampled, the one asked for first")
+    func sampleAllPutsTheWatchedThreadFirst() {
         let stuck = Stuck()
         stuck.start()
         defer { stuck.finish() }
