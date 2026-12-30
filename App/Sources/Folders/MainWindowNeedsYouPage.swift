@@ -63,7 +63,7 @@ extension AppModel {
             asks.append(NeedsYouAsk(row: .init(
                 id: "request:\(request.id)", kind: request.secretUse != nil || request.kind == .secret ? .secrets : .agentQuestions,
                 title: request.title(asker: nil), line2: agent.map(place(of:)) ?? request.kindWord,
-                preview: request.line(asker: agent?.title), since: request.askedAt),
+                preview: request.line(asker: agent?.title), since: request.askedAt, seenAt: request.forge?.seenAt),
                 source: .request(request), agent: request.askedBy))
         }
         let now = Date()

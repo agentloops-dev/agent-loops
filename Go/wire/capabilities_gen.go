@@ -185,12 +185,12 @@ const CapMarketplaces1 = "marketplaces/1"
 const CapMaturity1 = "maturity/1"
 const CapMcpToolLevels1 = "mcp.tool-levels/1"
 const CapMcp1 = "mcp/1"
+const CapMerges1 = "merges/1"
 const CapMessagesAll1 = "messages.all/1"
 const CapMessagesMarkRead1 = "messages.mark-read/1"
 const CapMessagesReply1 = "messages.reply/1"
 const CapMessages1 = "messages/1"
 const CapModes1 = "modes/1"
-const CapMultiplier1 = "multiplier/1"
 const CapNotices1 = "notices/1"
 const CapOptions1 = "options/1"
 const CapOrgIdentity1 = "org-identity/1"
@@ -565,7 +565,6 @@ var HostCapabilities = pairs([][2]string{
 	{"messages/read", "messages/1"},
 	{"messages/reply", "messages.reply/1"},
 	{"modes/remembered", "modes/1"},
-	{"multiplier/state", "multiplier/1"},
 	{"options/remembered", "options/1"},
 	{"permissions/answer", "permissions/1"},
 	{"permissions/pending", "permissions/1"},
@@ -749,9 +748,9 @@ var HostCapabilities = pairs([][2]string{
 	{"live/frame", "live.frame/1"},
 	{"mcp/healthChanged", "mcp/1"},
 	{"mcp/hostedChanged", "mcp/1"},
+	{"merges/changed", "merges/1"},
 	{"modes/changed", "modes/1"},
 	{"move/changed", "sessions.moving/1"},
-	{"multiplier/changed", "multiplier/1"},
 	{"pages/changed", "pages/1"},
 	{"person/changed", "person/1"},
 	{"pins/changed", "pins/1"},
@@ -809,9 +808,9 @@ var HostNotifications = set([]string{
 	"live/frame",
 	"mcp/healthChanged",
 	"mcp/hostedChanged",
+	"merges/changed",
 	"modes/changed",
 	"move/changed",
-	"multiplier/changed",
 	"pages/changed",
 	"person/changed",
 	"pins/changed",
@@ -1026,7 +1025,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/watch", "machines.watch/1"},
 	{"maturity/complete", "maturity/1"},
 	{"messages/conversationsAll", "messages.all/1"},
-	{"multiplier/count", "multiplier/1"},
 	{"notices/take", "notices/1"},
 	{"people/forViews", "people/1"},
 	{"people/setForgeLogins", "people/1"},

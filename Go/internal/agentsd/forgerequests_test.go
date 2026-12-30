@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -264,5 +265,53 @@ func TestAnApprovalOfTheBotsPRIsARealReview(t *testing.T) {
 		if strings.HasPrefix(line, "comment alexec/agents#12") {
 			t.Fatalf("a comment as well: %q", w)
 		}
+	}
+}
+
+// #10726: needs-account is agent work, not an ask of the person. An open request of that label,
+// from a daemon before, is dropped as labelRetired at the next sweep; alex-todo and the
+// requested review stay.
+func TestTheSweepDropsANeedsAccountRequest(t *testing.T) {
+	t.Parallel()
+
+	d, c, _ := forgeRequestsDaemon(t)
+	old := &wire.Request{ID: wire.UUID(store.NewUUID()), Kind: wire.RequestKindAccount, Source: wire.RequestSourceForge,
+		State: wire.RequestStateOpen, Title: "Make a Linear account", Waiters: []wire.RequestWaiter{}, AskedAt: now(),
+		Forge: &wire.RequestForge{Provider: "github", Repo: "alexec/agents", Item: "issue", Number: 7,
+			URL: "https://github.com/alexec/agents/issues/7", Label: "needs-account", Checklist: []wire.RequestChecklistLine{}, SeenAt: now()}}
+	d.requests.mu.Lock()
+	if d.requests.byID == nil {
+		d.requests.byID = map[wire.UUID]*wire.Request{}
+	}
+	d.requests.byID[old.ID] = old
+	d.saveRequestLocked(old)
+	d.requests.mu.Unlock()
+	sweepAgain(d)
+	open := listedRequests(t, c, 1, "open")
+	if len(open) != 2 {
+		t.Fatalf("alex-todo and the review stay: %+v", open)
+	}
+	for _, r := range open {
+		if r.Forge.Label == "needs-account" {
+			t.Fatalf("still open: %+v", r)
+		}
+	}
+	var dropped *wire.Request
+	for _, r := range listedRequests(t, c, 2, "ended") {
+		if r.ID == old.ID {
+			dropped = &r
+		}
+	}
+	if dropped == nil || dropped.State != wire.RequestStateDropped || dropped.DroppedWhy == nil || *dropped.DroppedWhy != wire.RequestEndedWhyLabelRetired {
+		t.Fatalf("%+v", dropped)
+	}
+	var event *wire.Event
+	for _, e := range logged(d) {
+		if e.Name == "request.dropped" && e.Details["issue"] == "7" {
+			event = &e
+		}
+	}
+	if event == nil || event.Details["why"] != "labelRetired" {
+		t.Fatalf("no request.dropped for #7: %v", names(d))
 	}
 }

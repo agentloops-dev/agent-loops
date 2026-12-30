@@ -2517,14 +2517,15 @@
     },
     "RequestEndedWhy": {
       "type": "string",
-      "description": "Why a request was dropped, on its record: a RequestDroppedWhy, which a caller can give, or expired, which only the host says (#6718).",
+      "description": "Why a request was dropped, on its record: a RequestDroppedWhy, which a caller can give, or expired or labelRetired, which only the host says: expired is open for 90 days (#6718); labelRetired is a forge request whose label no longer asks the person (#10726).",
       "enum": [
         "askerEnded",
         "folderArchived",
         "forgeClosed",
         "restarted",
         "byPerson",
-        "expired"
+        "expired",
+        "labelRetired"
       ],
       "x-fallback": "askerEnded"
     },

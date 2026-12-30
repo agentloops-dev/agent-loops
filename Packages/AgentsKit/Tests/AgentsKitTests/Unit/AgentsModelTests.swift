@@ -577,7 +577,7 @@ struct AgentsModelTests {
     @Test("the usage pages keep when they last read or heard their figures (#5144)")
     func usageKeepsTheTimeOfItsRead() throws {
         let model = AgentsModel()
-        #expect(model.costStateReadAt == nil && model.multiplierReadAt == nil, "nothing read, no line")
+        #expect(model.costStateReadAt == nil, "nothing read, no line")
         let read = Date(timeIntervalSince1970: 1_800_000_000)
         model.replaceCostState(DaemonAPI.CostState(today: [:], day: "2026-11-13"), at: read)
         #expect(model.costStateReadAt == read)

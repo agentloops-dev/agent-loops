@@ -11230,6 +11230,15 @@ const MemoryPressureNormal MemoryPressure = "normal"
 const MemoryPressureWarn MemoryPressure = "warn"
 const MemoryPressureCritical MemoryPressure = "critical"
 
+// merges/changed's params (#9493, #10724): a PR the person's agents worked on merged, so a report page (Velocity, Cycle time) reads again.
+type MergesChanged struct {
+	// The PR that merged.
+	ChangedBy LineageNode `json:"changedBy"`
+
+	// The projects whose folders on this host have changedBy's repo, so a project's window reads its reports again only for its own merges.
+	Projects []string `json:"projects,omitzero"`
+}
+
 type MessageSender struct {
 	AgentID UUID `json:"agentID"`
 
@@ -11651,68 +11660,6 @@ type MoveWhen string
 const MoveWhenNow MoveWhen = "now"
 const MoveWhenAfterTurn MoveWhen = "afterTurn"
 const MoveWhenNothing MoveWhen = "nothing"
-
-// The Multiplier (#3901, #3903; method in specs/3901-multiplier/spec.md): the PRs the person's agents merged in the last 7 days, less the merged reverts, against the PRs an average engineer merged in a week in 2025. With a control plane it counts all the person's machines, else this machine. multiplier and engineerHours are absent when nothing is counted: the page shows — ×, not 0×.
-type Multiplier struct {
-	// The PRs counted: merged in the range, less the merged reverts, never below 0. A PR counts when a session of the person worked on it.
-	PrsMerged int64 `json:"prsMerged"`
-
-	// The merged reverts in the range.
-	Reverts int64 `json:"reverts"`
-
-	// prsMerged ÷ baseline.prsPerWeek, to one decimal: 5.0 is 5.0×.
-	Multiplier *float64 `json:"multiplier,omitzero"`
-
-	// prsMerged × baseline.hoursPerWeek ÷ baseline.prsPerWeek, to the whole hour.
-	EngineerHours *float64 `json:"engineerHours,omitzero"`
-
-	// This machine's agents with a turn running now.
-	AgentsWorking int64 `json:"agentsWorking"`
-
-	// The start of the range: 7 days before it was counted.
-	Since Date `json:"since"`
-
-	Baseline MultiplierBaseline `json:"baseline"`
-
-	// On multiplier/changed: the PR whose merge or revert changed it.
-	ChangedBy *LineageNode `json:"changedBy,omitzero"`
-
-	// On multiplier/changed with changedBy (#9493): the projects whose folders on this host have changedBy's repo, so a project's window reads its reports again only for its own merges. Absent on a read and on a baseline change.
-	Projects []string `json:"projects,omitzero"`
-
-	// The person's best week (#3988): the highest Multiplier of a calendar week, Monday to Sunday in the host's time zone, this week too, counted as multiplier is. Absent until the first counted merge is 7 days old, or when no week has a figure.
-	BestWeek *float64 `json:"bestWeek,omitzero"`
-
-	// The most of this machine's agents in a turn at the same time, ever (#3988): the time history's record. Absent when none has run.
-	MostAtOnce *int64 `json:"mostAtOnce,omitzero"`
-
-	// When the person's first counted merge or merged revert happened (#4250), in the record the host keeps (90 days of ended work) or the control plane's. Absent: their agents have not merged a PR yet, and the page says their first one starts the count.
-	FirstMergeAt *Date `json:"firstMergeAt,omitzero"`
-}
-
-// What the Multiplier compares with (#3902), so that no client keeps its own copy: an engineer with no AI in 2025.
-type MultiplierBaseline struct {
-	// Merged PRs a week: 1.4 unless the person set their own (#3991), from 0.1 to 100, to one decimal.
-	PrsPerWeek float64 `json:"prsPerWeek"`
-
-	// The hours of that week: 40.
-	HoursPerWeek float64 `json:"hoursPerWeek"`
-
-	// Where the figure is from, for the page's small line: DX 2025.
-	Source string `json:"source"`
-
-	// The person's own line under the figures (#3991), from Settings ▸ Cost ▸ Multiplier. Absent: the default line, "An average engineer merged <prsPerWeek> PRs a week (<source>)".
-	Line *string `json:"line,omitzero"`
-}
-
-// multiplier/count's params (#3988): the host's time zone, so the control plane counts calendar weeks as the person does, and the person's baseline (#3991).
-type MultiplierCountParams struct {
-	// An IANA zone name, such as Europe/London. Absent or unknown: UTC.
-	TimeZone *string `json:"timeZone,omitzero"`
-
-	// The person's baseline on the host (#3991), so the figure is the same on every machine. Absent: 1.4.
-	PrsPerWeek *float64 `json:"prsPerWeek,omitzero"`
-}
 
 // A runtime's own setting for one level: config option values (mode, model, effort), a sandbox choice, or the answer to permission requests.
 type NativeSetting struct {
@@ -15014,7 +14961,7 @@ type Request struct {
 	// The session that asked.
 	AskedBy *UUID `json:"askedBy,omitzero"`
 
-	// A forge item's (#3865): an issue labelled alex-todo or needs-account, or a pull request with a review requested from the person (#5803).
+	// A forge item's (#3865): an issue labelled alex-todo, or a pull request with a review requested from the person (#5803).
 	Forge *RequestForge `json:"forge,omitzero"`
 
 	// Every session that waits on it; the asker first. Kept as history once it ends.
@@ -15076,7 +15023,7 @@ const RequestDroppedWhyForgeClosed RequestDroppedWhy = "forgeClosed"
 const RequestDroppedWhyRestarted RequestDroppedWhy = "restarted"
 const RequestDroppedWhyByPerson RequestDroppedWhy = "byPerson"
 
-// Why a request was dropped, on its record: a RequestDroppedWhy, which a caller can give, or expired, which only the host says (#6718).
+// Why a request was dropped, on its record: a RequestDroppedWhy, which a caller can give, or expired or labelRetired, which only the host says: expired is open for 90 days (#6718); labelRetired is a forge request whose label no longer asks the person (#10726).
 type RequestEndedWhy string
 
 const RequestEndedWhyAskerEnded RequestEndedWhy = "askerEnded"
@@ -15085,6 +15032,7 @@ const RequestEndedWhyForgeClosed RequestEndedWhy = "forgeClosed"
 const RequestEndedWhyRestarted RequestEndedWhy = "restarted"
 const RequestEndedWhyByPerson RequestEndedWhy = "byPerson"
 const RequestEndedWhyExpired RequestEndedWhy = "expired"
+const RequestEndedWhyLabelRetired RequestEndedWhy = "labelRetired"
 
 // UnmarshalJSON reads a value this build does not know as "askerEnded".
 func (v *RequestEndedWhy) UnmarshalJSON(b []byte) error {
@@ -15098,7 +15046,8 @@ func (v *RequestEndedWhy) UnmarshalJSON(b []byte) error {
 		RequestEndedWhyForgeClosed,
 		RequestEndedWhyRestarted,
 		RequestEndedWhyByPerson,
-		RequestEndedWhyExpired:
+		RequestEndedWhyExpired,
+		RequestEndedWhyLabelRetired:
 		*v = RequestEndedWhy(s)
 	default:
 		*v = RequestEndedWhyAskerEnded
@@ -15119,7 +15068,7 @@ type RequestForge struct {
 
 	URL string `json:"url"`
 
-	// alex-todo or needs-account on an issue; review-requested on a pull request with a review requested from the person (#5803), which is no label.
+	// alex-todo on an issue; review-requested on a pull request with a review requested from the person (#5803), which is no label. An open request of another label (needs-account before #10726) is dropped as labelRetired at the next sweep.
 	Label string `json:"label"`
 
 	// An issue's lines under its first "## What <name> does" heading.

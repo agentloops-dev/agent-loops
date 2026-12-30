@@ -6,8 +6,7 @@ import SwiftUI
 /// page, a fold that opens, a scroll to a line, a line that is lit and goes back. The
 /// web page uses the same 150 ms (`Web/src/app.css`).
 ///
-/// Loops (pulses, shimmer, a spinner) and celebrations (badges, the Multiplier, the
-/// Huddle) are not response motion and keep their own times.
+/// Loops (pulses, shimmer, a spinner) and celebrations (the Huddle) are not response motion and keep their own times.
 enum ResponseMotion {
     /// The longest a response motion takes, in seconds.
     static let seconds: Double = 0.15

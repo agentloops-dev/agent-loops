@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-// Velocity, Cycle time, Follow-on commits and Multiplier in Reports (#8773, epic #8769; the #8588
+// Velocity, Cycle time and Follow-on commits in Reports (#8773, epic #8769; the #8588
 // wireframes): the toolbar filter's project, or All projects. Each read sends the project, and
 // the host answers with the PRs in the repos of that project's folders, so the Repo filter lists
 // only the project's repos; All projects sends none, and the host counts every repo. A click on a
@@ -19,7 +19,7 @@ struct ReportProject: Equatable {
 }
 
 /// What starts a read: a merge in the window's project (#9493: its count in `MergeCount`, not
-/// every merge on the host nor a baseline change), or Try Again.
+/// every merge on the host), or Try Again.
 private struct Reading: Equatable {
     let project: ReportProject
     let merges: Int
@@ -403,54 +403,6 @@ struct FollowOnPage: View {
                     Text(chart.shareWords(split)).monospacedDigit().foregroundStyle(Paper.secondary)
                 }
                 .accessibilityElement(children: .combine)
-            }
-        }
-    }
-}
-
-// MARK: Multiplier
-
-/// The Multiplier in a project's window: the project's figures for the last 7 days.
-struct ProjectMultiplierPage: View {
-    @Environment(AppModel.self) private var model
-    let project: ReportProject
-
-    @State private var projectMultiplier: DaemonAPI.Multiplier?
-    @State private var projectRead: Date?
-    @State private var failed = false
-    @State private var attempt = 0
-    @State private var lastReading: Reading?
-
-    /// A folder's own window shows the Mac's figures, as the app-wide page does, as they are
-    /// heard; a project's window its project's, read.
-    private var multiplier: DaemonAPI.Multiplier? { project.id == nil ? model.work.multiplier : projectMultiplier }
-    private var read: Date? { project.id == nil ? model.work.multiplierReadAt : projectRead }
-
-    var body: some View {
-        ReportPage(title: "Multiplier",
-                   scope: project.name,
-                   read: read, failed: project.id == nil ? multiplier == nil : failed, hasHistory: multiplier != nil,
-                   couldNotRead: "Could not read this project’s figures", retry: { attempt += 1 }) {
-            StatTileGrid {
-                ForEach(ProjectReports.multiplierTiles(multiplier), id: \.key) { StatTile($0) }
-            }
-        }
-        .task(id: Reading(model, project: project, attempt: attempt)) {
-            guard let id = project.id else {
-                // A folder's own window shows the Mac's figures as they are heard; Try Again asks.
-                if attempt > 0 { await model.refreshMultiplier() }
-                return
-            }
-            let reading = Reading(model, project: project, attempt: attempt)
-            guard await reading.waitForMerges(after: lastReading) else { return }
-            lastReading = reading
-            switch await readChart({ await model.projectMultiplier(project: id) }) {
-            case let .read(loaded, at):
-                projectMultiplier = loaded
-                projectRead = at
-                failed = false
-            case .failed: failed = true
-            case .cancelled: break
             }
         }
     }

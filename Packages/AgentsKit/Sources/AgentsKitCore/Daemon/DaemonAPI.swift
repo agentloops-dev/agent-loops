@@ -445,8 +445,6 @@ public enum DaemonAPI {
         /// Report a Problem (#3718): the person's words made into a GitHub new-issue link,
         /// tokens and home folders cut out. Sends nothing.
         public static let reportsProblem = "reports/problem"
-        /// The Multiplier now (#3903), for the hero page (#3904). No params.
-        public static let multiplierState = "multiplier/state"
         /// Cursor and Grok permission mode (061). Control only.
         public static let clientPermissionsState = "clientPermissions/state"
         public static let clientPermissionsSet = "clientPermissions/set"
@@ -648,9 +646,9 @@ public enum DaemonAPI {
         public static let wakeChanged = "wake/changed"
         /// `StoreNotes`, whenever a file is set aside, held, or reads again (#205).
         public static let storeNotesChanged = "store/notesChanged"
-        /// A PR of the person's agents merged, or a revert did (#3903). Carries the whole
-        /// `Multiplier`, with the PR in `changedBy`.
-        public static let multiplierChanged = "multiplier/changed"
+        /// A PR of the person's agents merged (#9493, #10724): `MergesChanged`, so a report
+        /// page (Velocity, Cycle time) reads again.
+        public static let mergesChanged = "merges/changed"
     }
 
     // MARK: Requests

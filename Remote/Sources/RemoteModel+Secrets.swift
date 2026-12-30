@@ -88,16 +88,6 @@ extension RemoteModel {
             .sorted { $0.lastActivityAt > $1.lastActivityAt }
     }
 
-    /// The Multiplier (#4116), from the Mac's host, as the window asks it: on each catch-up
-    /// and each time the page opens, then heard on `multiplier/changed`. With a control plane
-    /// that host counts all the person's machines (#3903). A host too old to know the method
-    /// leaves it nil, and the page says `— ×`.
-    func refreshMultiplier() async {
-        guard let multiplier = try? await client.call(DaemonAPI.Method.multiplierState, DaemonAPI.Empty(),
-                                                      returning: DaemonAPI.Multiplier.self) else { return }
-        work.replaceMultiplier(multiplier)
-    }
-
     func velocityHistory(project: String) async -> VelocityHistory? {
         guard let history = await readProjectReport(DaemonAPI.Method.velocityHistory, project: project,
                                                      returning: VelocityHistory.self) else { return nil }
@@ -148,11 +138,6 @@ extension RemoteModel {
         try? await DaemonClient.$patience.withValue(.seconds(12)) {
             try await client.call(method, DaemonAPI.ProjectScope(project: project), returning: Report.self)
         }
-    }
-
-    /// The agents with a turn starting or running, for the Multiplier page's "agents now".
-    var agentsWorking: Int {
-        work.agents.count { $0.state == .starting || $0.state == .running }
     }
 
     func refreshAuto() async {

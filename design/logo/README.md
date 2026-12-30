@@ -34,4 +34,4 @@ behind, as a mark for the places that show a team. The app icon stays one Blob.
 
 Since #10056 the Huddle no longer draws Blobs: `Shared/UI/Huddle.swift` for the window and the
 Remote, and `Web/src/views/Huddle.tsx` for the web page, show the approved Dragon Rider logo over
-a new session. The Multiplier's crowd draws that logo too.
+a new session.

@@ -605,9 +605,8 @@ extension RemoteModel {
                         || note.method == DaemonAPI.Notification.mcpHostedChanged
                         || note.method == DaemonAPI.Notification.eventsChanged
                         || note.method == DaemonAPI.Notification.backupsChanged { continue }
-                    // The Multiplier is the Mac's host's, which counts every machine (#3903,
-                    // #4116): another's would put its own over it.
-                    if note.method == DaemonAPI.Notification.multiplierChanged { continue }
+                    // Velocity's merges are the Mac's host's (#4595, #9493): another's would count twice.
+                    if note.method == DaemonAPI.Notification.mergesChanged { continue }
                     guard let update = AgentsModel.read(note.method, note.params, showing: shown.id,
                                                          alsoShowing: shown.also) else { continue }
                     let added = await self?.work.addsFolder(update, from: id) ?? false

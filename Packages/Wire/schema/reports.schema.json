@@ -1418,111 +1418,25 @@
       ],
       "additionalProperties": false
     },
-    "Multiplier": {
+    "MergesChanged": {
       "type": "object",
-      "description": "The Multiplier (#3901, #3903; method in specs/3901-multiplier/spec.md): the PRs the person's agents merged in the last 7 days, less the merged reverts, against the PRs an average engineer merged in a week in 2025. With a control plane it counts all the person's machines, else this machine. multiplier and engineerHours are absent when nothing is counted: the page shows — ×, not 0×.",
+      "description": "merges/changed's params (#9493, #10724): a PR the person's agents worked on merged, so a report page (Velocity, Cycle time) reads again.",
       "properties": {
-        "prsMerged": {
-          "type": "integer",
-          "description": "The PRs counted: merged in the range, less the merged reverts, never below 0. A PR counts when a session of the person worked on it."
-        },
-        "reverts": {
-          "type": "integer",
-          "description": "The merged reverts in the range."
-        },
-        "multiplier": {
-          "type": "number",
-          "description": "prsMerged ÷ baseline.prsPerWeek, to one decimal: 5.0 is 5.0×."
-        },
-        "engineerHours": {
-          "type": "number",
-          "description": "prsMerged × baseline.hoursPerWeek ÷ baseline.prsPerWeek, to the whole hour."
-        },
-        "agentsWorking": {
-          "type": "integer",
-          "description": "This machine's agents with a turn running now."
-        },
-        "since": {
-          "$ref": "core.schema.json#/definitions/WireDate",
-          "description": "The start of the range: 7 days before it was counted."
-        },
-        "baseline": {
-          "$ref": "#/definitions/MultiplierBaseline"
-        },
         "changedBy": {
           "$ref": "lineage.schema.json#/definitions/LineageNode",
-          "description": "On multiplier/changed: the PR whose merge or revert changed it."
+          "description": "The PR that merged."
         },
         "projects": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "On multiplier/changed with changedBy (#9493): the projects whose folders on this host have changedBy's repo, so a project's window reads its reports again only for its own merges. Absent on a read and on a baseline change."
-        },
-        "bestWeek": {
-          "type": "number",
-          "description": "The person's best week (#3988): the highest Multiplier of a calendar week, Monday to Sunday in the host's time zone, this week too, counted as multiplier is. Absent until the first counted merge is 7 days old, or when no week has a figure."
-        },
-        "mostAtOnce": {
-          "type": "integer",
-          "description": "The most of this machine's agents in a turn at the same time, ever (#3988): the time history's record. Absent when none has run."
-        },
-        "firstMergeAt": {
-          "$ref": "core.schema.json#/definitions/WireDate",
-          "description": "When the person's first counted merge or merged revert happened (#4250), in the record the host keeps (90 days of ended work) or the control plane's. Absent: their agents have not merged a PR yet, and the page says their first one starts the count."
+          "description": "The projects whose folders on this host have changedBy's repo, so a project's window reads its reports again only for its own merges."
         }
       },
       "required": [
-        "prsMerged",
-        "reverts",
-        "agentsWorking",
-        "since",
-        "baseline"
+        "changedBy"
       ],
-      "additionalProperties": false
-    },
-    "MultiplierBaseline": {
-      "type": "object",
-      "description": "What the Multiplier compares with (#3902), so that no client keeps its own copy: an engineer with no AI in 2025.",
-      "properties": {
-        "prsPerWeek": {
-          "type": "number",
-          "description": "Merged PRs a week: 1.4 unless the person set their own (#3991), from 0.1 to 100, to one decimal."
-        },
-        "hoursPerWeek": {
-          "type": "number",
-          "description": "The hours of that week: 40."
-        },
-        "source": {
-          "type": "string",
-          "description": "Where the figure is from, for the page's small line: DX 2025."
-        },
-        "line": {
-          "type": "string",
-          "description": "The person's own line under the figures (#3991), from Settings ▸ Cost ▸ Multiplier. Absent: the default line, \"An average engineer merged <prsPerWeek> PRs a week (<source>)\"."
-        }
-      },
-      "required": [
-        "prsPerWeek",
-        "hoursPerWeek",
-        "source"
-      ],
-      "additionalProperties": false
-    },
-    "MultiplierCountParams": {
-      "type": "object",
-      "description": "multiplier/count's params (#3988): the host's time zone, so the control plane counts calendar weeks as the person does, and the person's baseline (#3991).",
-      "properties": {
-        "timeZone": {
-          "type": "string",
-          "description": "An IANA zone name, such as Europe/London. Absent or unknown: UTC."
-        },
-        "prsPerWeek": {
-          "type": "number",
-          "description": "The person's baseline on the host (#3991), so the figure is the same on every machine. Absent: 1.4."
-        }
-      },
       "additionalProperties": false
     },
     "PRCostComment": {
