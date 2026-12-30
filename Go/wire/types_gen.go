@@ -15082,7 +15082,7 @@ type Request struct {
 	// The session that asked.
 	AskedBy *UUID `json:"askedBy,omitzero"`
 
-	// A forge item's (#3865): an issue labelled alex-todo or needs-account, or a pull request with a review requested from the person (#5803).
+	// A forge item's (#3865): an issue labelled alex-todo, or a pull request with a review requested from the person (#5803).
 	Forge *RequestForge `json:"forge,omitzero"`
 
 	// Every session that waits on it; the asker first. Kept as history once it ends.
@@ -15144,7 +15144,7 @@ const RequestDroppedWhyForgeClosed RequestDroppedWhy = "forgeClosed"
 const RequestDroppedWhyRestarted RequestDroppedWhy = "restarted"
 const RequestDroppedWhyByPerson RequestDroppedWhy = "byPerson"
 
-// Why a request was dropped, on its record: a RequestDroppedWhy, which a caller can give, or expired, which only the host says (#6718).
+// Why a request was dropped, on its record: a RequestDroppedWhy, which a caller can give, or expired or labelRetired, which only the host says: expired is open for 90 days (#6718); labelRetired is a forge request whose label no longer asks the person (#10726).
 type RequestEndedWhy string
 
 const RequestEndedWhyAskerEnded RequestEndedWhy = "askerEnded"
@@ -15153,6 +15153,7 @@ const RequestEndedWhyForgeClosed RequestEndedWhy = "forgeClosed"
 const RequestEndedWhyRestarted RequestEndedWhy = "restarted"
 const RequestEndedWhyByPerson RequestEndedWhy = "byPerson"
 const RequestEndedWhyExpired RequestEndedWhy = "expired"
+const RequestEndedWhyLabelRetired RequestEndedWhy = "labelRetired"
 
 // UnmarshalJSON reads a value this build does not know as "askerEnded".
 func (v *RequestEndedWhy) UnmarshalJSON(b []byte) error {
@@ -15166,7 +15167,8 @@ func (v *RequestEndedWhy) UnmarshalJSON(b []byte) error {
 		RequestEndedWhyForgeClosed,
 		RequestEndedWhyRestarted,
 		RequestEndedWhyByPerson,
-		RequestEndedWhyExpired:
+		RequestEndedWhyExpired,
+		RequestEndedWhyLabelRetired:
 		*v = RequestEndedWhy(s)
 	default:
 		*v = RequestEndedWhyAskerEnded
@@ -15187,7 +15189,7 @@ type RequestForge struct {
 
 	URL string `json:"url"`
 
-	// alex-todo or needs-account on an issue; review-requested on a pull request with a review requested from the person (#5803), which is no label.
+	// alex-todo on an issue; review-requested on a pull request with a review requested from the person (#5803), which is no label. An open request of another label (needs-account before #10726) is dropped as labelRetired at the next sweep.
 	Label string `json:"label"`
 
 	// An issue's lines under its first "## What <name> does" heading.
