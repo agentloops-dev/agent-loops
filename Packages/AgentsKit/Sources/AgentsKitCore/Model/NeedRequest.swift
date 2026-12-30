@@ -33,6 +33,8 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
     public var folder: URL
     /// The session that asked.
     public var askedBy: UUID?
+    /// A forge item's (#3865): only what the clients read of the wire's `RequestForge`.
+    public var forge: Forge?
     /// Every session that waits on it; the asker first.
     public var waiters: [Waiter]
     public var askedAt: Date
@@ -41,6 +43,16 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
     /// A summary for the row; never a secret's value.
     public var answer: String?
     public var droppedWhy: String?
+
+    /// The wire's `RequestForge`, in part: agentsd's sweep sets `seenAt` each time it sees the
+    /// item open with its label (#10727).
+    public struct Forge: Codable, Sendable, Hashable {
+        public var seenAt: Date
+
+        public init(seenAt: Date) {
+            self.seenAt = seenAt
+        }
+    }
 
     public var keepsOnArchive: Bool {
         detail["elicitation"]?["keepOnArchive"] == .bool(true)

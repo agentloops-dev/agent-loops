@@ -39,9 +39,14 @@ public enum MainWindowNeedsYou {
         public let since: Date?
         /// When it can no longer be answered (a code that lasts ten minutes), or nil.
         public let ends: Date?
+        /// A forge item's (#10727): the last sweep that saw it open, or nil for an ask that no
+        /// sweep reads again.
+        public let seenAt: Date?
 
-        public init(id: String, kind: Kind, title: String, line2: String, preview: String, since: Date?, ends: Date? = nil) {
+        public init(id: String, kind: Kind, title: String, line2: String, preview: String, since: Date?, ends: Date? = nil,
+                    seenAt: Date? = nil) {
             self.ends = ends
+            self.seenAt = seenAt
             self.id = id
             self.kind = kind
             self.title = title
@@ -55,10 +60,16 @@ public enum MainWindowNeedsYou {
     /// (#6718); the list shows only the last 30.
     public static let staleAfter: TimeInterval = 30 * 24 * 3600
 
+    /// A forge item the sweep has not seen for this long is old data (#10727). agentsd sweeps every
+    /// 5 minutes, so an item still open is seen again long before.
+    public static let forgeStaleAfter: TimeInterval = 3600
+
     /// Whether the person can still answer it (#10478): its code has not run out, and it is not
-    /// old data that no one cleared.
+    /// old data that no one cleared. A forge item is old data when the sweep has not seen it for
+    /// an hour, at any age (#10727); another ask when it was asked more than 30 days ago.
     public static func answerable(_ row: Row, now: Date = Date()) -> Bool {
         if let ends = row.ends, ends <= now { return false }
+        if let seenAt = row.seenAt { return now.timeIntervalSince(seenAt) <= forgeStaleAfter }
         if let since = row.since, now.timeIntervalSince(since) > staleAfter { return false }
         return true
     }
