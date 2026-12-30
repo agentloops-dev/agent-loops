@@ -329,9 +329,6 @@
             "$ref": "#/definitions/SessionWorkRef"
           }
         },
-        "chargeAssignment": {
-          "$ref": "#/definitions/ChargeAssignment"
-        },
         "refsRevision": {
           "type": "integer"
         },
@@ -694,30 +691,6 @@
         "stopped",
         "disconnected"
       ]
-    },
-    "ChargeAssignment": {
-      "type": "object",
-      "properties": {
-        "target": { "$ref": "lineage.schema.json#/definitions/LineageNode" },
-        "at": { "$ref": "core.schema.json#/definitions/WireDate" },
-        "epic": { "type": "string" },
-        "feature": { "type": "string" }
-      },
-      "required": ["target", "at"],
-      "additionalProperties": false
-    },
-    "ChargeSessionRequest": {
-      "type": "object",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
-        },
-        "agentID": { "$ref": "core.schema.json#/definitions/UUID" },
-        "target": { "$ref": "lineage.schema.json#/definitions/LineageNode" }
-      },
-      "required": ["agentID", "target"],
-      "additionalProperties": false
     },
     "ChartHint": {
       "type": "object",

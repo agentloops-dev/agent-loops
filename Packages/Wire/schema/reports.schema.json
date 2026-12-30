@@ -900,64 +900,6 @@
       ],
       "additionalProperties": false
     },
-    "ChargeKind": {
-      "type": "string",
-      "description": "What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's list price, split over the work that ran on it by working time, with the rest idle. Absent means ai.",
-      "enum": [
-        "ai",
-        "compute"
-      ]
-    },
-    "ChargeMethod": {
-      "type": "string",
-      "enum": [
-        "direct",
-        "overhead",
-        "idle",
-        "unassigned",
-        "other"
-      ]
-    },
-    "ChargeWork": {
-      "type": "object",
-      "description": "Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the line count limit.",
-      "properties": {
-        "project": {
-          "type": "string"
-        },
-        "method": {
-          "$ref": "#/definitions/ChargeMethod"
-        },
-        "kind": {
-          "$ref": "#/definitions/ChargeKind"
-        },
-        "account": {
-          "type": "string",
-          "description": "The runtime account ID. Absent for the runtime's own sign-in."
-        },
-        "model": {
-          "type": "string"
-        },
-        "node": {
-          "$ref": "lineage.schema.json#/definitions/LineageNode"
-        },
-        "epic": {
-          "type": "string"
-        },
-        "feature": {
-          "type": "string"
-        },
-        "adjustment": {
-          "type": "boolean",
-          "description": "A correction that transfers spend without editing the original charge."
-        }
-      },
-      "required": [
-        "project",
-        "method"
-      ],
-      "additionalProperties": false
-    },
     "ConnectReport": {
       "type": "object",
       "description": "Where the Mac's window is in a Connect to Another… a client asked for (#4257), told to the person's clients as control/connectReported. One of step or problem.",
@@ -1871,18 +1813,6 @@
             "$ref": "#/definitions/SpendTotal"
           }
         },
-        "byFeature": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/SpendTotal"
-          }
-        },
-        "byEpic": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/SpendTotal"
-          }
-        },
         "today": {
           "$ref": "#/definitions/ProjectUsagePeriod",
           "description": "Since this machine's local midnight, whatever the range and the filters but the project."
@@ -1911,9 +1841,6 @@
             "type": "string"
           },
           "description": "The runtimes in the range, for the Runtime filter."
-        },
-        "csv": {
-          "type": "string"
         }
       },
       "required": [
@@ -1921,8 +1848,6 @@
         "periods",
         "byFolder",
         "byRuntime",
-        "byFeature",
-        "byEpic",
         "today",
         "allTime",
         "folders",
@@ -2022,9 +1947,6 @@
         "runtime": {
           "type": "string",
           "description": "Only this runtime; absent for every runtime."
-        },
-        "exportCSV": {
-          "type": "boolean"
         }
       },
       "required": [
@@ -2426,9 +2348,6 @@
       "type": "object",
       "description": "One hour or day of one machine's folder and runtime, with its person (#1811).",
       "properties": {
-        "charge": {
-          "$ref": "#/definitions/ChargeWork"
-        },
         "at": {
           "type": "string",
           "description": "The UTC hour (\"2026-10-21T15\") or day (\"2026-10-21\")."
@@ -2940,39 +2859,13 @@
     "SpendBreakdown": {
       "type": "object",
       "properties": {
-        "byProject": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/SpendTotal"
-          }
-        },
-        "byEpic": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/SpendTotal"
-          }
-        },
-        "byFeature": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/SpendTotal"
-          }
-        },
         "byRuntime": {
           "type": "array",
           "items": {
             "$ref": "#/definitions/SpendTotal"
           }
-        },
-        "csv": {
-          "type": "string"
         }
       },
-      "required": [
-        "byProject",
-        "byEpic",
-        "byFeature"
-      ],
       "additionalProperties": false
     },
     "SpendRequest": {
@@ -2980,9 +2873,6 @@
       "properties": {
         "range": {
           "$ref": "#/definitions/ReportRange"
-        },
-        "exportCSV": {
-          "type": "boolean"
         }
       },
       "required": [
@@ -2992,7 +2882,7 @@
     },
     "SpendTotal": {
       "type": "object",
-      "description": "Spend by currency. An empty key means Unassigned.",
+      "description": "Spend by currency.",
       "properties": {
         "key": {
           "type": "string"
@@ -3520,9 +3410,6 @@
       "type": "object",
       "description": "One folder and runtime's usage in an hour or a day (#1811), as a machine adds it up.",
       "properties": {
-        "charge": {
-          "$ref": "#/definitions/ChargeWork"
-        },
         "runtime": {
           "type": "string"
         },

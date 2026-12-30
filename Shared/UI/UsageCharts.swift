@@ -19,12 +19,11 @@ struct UsageChartsSection<Refresh: Equatable>: View {
     var alsoRead: Date?
     /// The page already explains why its totals are empty.
     var showsEmptyRange = true
+    /// Each machine's spend by runtime in the range, for the list under the bars.
     var loadSpend: ((DaemonAPI.ReportRange) async -> [DaemonAPI.SpendBreakdown])?
-    var projectName: (String) -> String = { $0 }
 
     @State private var spend: [DaemonAPI.SpendBreakdown] = []
     @State private var spendRange: UsageChart.Range?
-    @State private var by: SpendDimension = .runtime
 
     @State private var history: UsageHistory?
     /// When `history` was read (#5144).
@@ -36,19 +35,6 @@ struct UsageChartsSection<Refresh: Equatable>: View {
     private var range: UsageChart.Range { rangeBinding.wrappedValue }
     private var pageRead: Date? { [read, alsoRead].compactMap { $0 }.min() }
 
-    private enum SpendDimension: String, CaseIterable {
-        case runtime = "Runtime", project = "Project", feature = "Feature", epic = "Epic"
-
-        func totals(_ spend: DaemonAPI.SpendBreakdown) -> [DaemonAPI.SpendTotal] {
-            switch self {
-            case .runtime: spend.byRuntime ?? []
-            case .project: spend.byProject
-            case .feature: spend.byFeature
-            case .epic: spend.byEpic
-            }
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Picker("Range", selection: rangeBinding) {
@@ -59,7 +45,7 @@ struct UsageChartsSection<Refresh: Equatable>: View {
             if let history {
                 UsageChartBody(chart: UsageChart(history, range: range, metric: metric),
                                showsEmptyRange: showsEmptyRange, picked: $picked,
-                               showsRuntimeShares: loadSpend == nil || (by == .runtime && !spend.contains { $0.byRuntime != nil }))
+                               showsRuntimeShares: loadSpend == nil || !spend.contains { $0.byRuntime != nil })
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 200)
             }
@@ -93,29 +79,18 @@ struct UsageChartsSection<Refresh: Equatable>: View {
         let refresh: Refresh
     }
 
+    /// The range's spend by runtime, from every machine, by name.
     private var breakdown: some View {
         var groups: [String: [String: Decimal]] = [:]
-        var totals: [String: Decimal] = [:]
         for source in spend where spendRange == range {
-            for row in by.totals(source) {
+            for row in source.byRuntime ?? [] {
                 for (currency, amount) in row.cost {
                     groups[row.key, default: [:]][currency, default: 0] += amount
-                    totals[currency, default: 0] += amount
                 }
             }
         }
-        let keys = groups.keys.sorted { lhs, rhs in
-            if lhs == ":unassigned" { return false }
-            if rhs == ":unassigned" { return true }
-            if lhs == ":overhead" { return false }
-            if rhs == ":overhead" { return true }
-            return spendName(lhs).localizedStandardCompare(spendName(rhs)) == .orderedAscending
-        }
+        let keys = groups.keys.sorted { spendName($0).localizedStandardCompare(spendName($1)) == .orderedAscending }
         return VStack(alignment: .leading, spacing: 8) {
-            Picker("By", selection: $by) {
-                ForEach(SpendDimension.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
             ForEach(keys, id: \.self) { key in
                 let cost = groups[key, default: [:]]
                 if cost.values.contains(where: { $0 != 0 }) {
@@ -123,9 +98,6 @@ struct UsageChartsSection<Refresh: Equatable>: View {
                         Text(spendName(key))
                         Spacer(minLength: 16)
                         Text(Cost.total(of: cost) ?? "").monospacedDigit()
-                        if key == ":unassigned" {
-                            Text(spendShare(cost, totals: totals)).foregroundStyle(.secondary)
-                        }
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -135,20 +107,10 @@ struct UsageChartsSection<Refresh: Equatable>: View {
 
     private func spendName(_ key: String) -> String {
         switch key {
-        case ":unassigned": "Unassigned"
-        case ":overhead": "Overhead"
         case "other": "Other"
-        case "": by == .runtime ? "Earlier" : "No \(by.rawValue.lowercased())"
-        default: by == .project ? projectName(key) : by == .runtime ? UsageChart.runtimeName(key) : key
+        case "": "Earlier"
+        default: UsageChart.runtimeName(key)
         }
-    }
-
-    private func spendShare(_ cost: [String: Decimal], totals: [String: Decimal]) -> String {
-        cost.keys.sorted().compactMap { currency in
-            guard let total = totals[currency], total > 0, let amount = cost[currency] else { return nil }
-            let percent = (amount / total).formatted(.percent.precision(.fractionLength(0...1)))
-            return cost.count == 1 ? percent : "\(percent) \(currency)"
-        }.joined(separator: " · ")
     }
 }
 

@@ -200,7 +200,7 @@ enum Paper {
         /// A card's or a sheet's button, and a small one (its hit area stays `hit`).
         static let buttonTouch: CGFloat = 44
         static let buttonTouchSmall: CGFloat = 32
-        /// A pill: model, level, Charge to, Reach (its hit area stays `hit`).
+        /// A pill: model, level, Reach (its hit area stays `hit`).
         static let pillTouch: CGFloat = 28
         /// The section's list column on iPad.
         static let listWidthTouch: CGFloat = 340
@@ -239,7 +239,7 @@ extension Paper {
         var rowHeightTwoLine: CGFloat
         /// A row's and a group header's corners.
         var rowRadius: CGFloat
-        /// A pill: model, level, Charge to, Reach. Nil: its words and padding give its height.
+        /// A pill: model, level, Reach. Nil: its words and padding give its height.
         var pillHeight: CGFloat?
         /// A paper button: regular, small (in a row, a table, a strip) and large.
         var buttonHeight: CGFloat

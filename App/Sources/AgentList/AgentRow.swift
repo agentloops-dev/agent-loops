@@ -197,9 +197,6 @@ struct AgentRow: View {
                     }
                 }
 
-                if agent.showsUnassignedCharge {
-                    Text("Unassigned").appText(.fine).foregroundStyle(.secondary)
-                }
                 // The agent's own account of its last turn, and nothing else. This line
                 // used to be whichever of five things was true — a plan step, the
                 // report, "Waiting for your answer", why it stopped — with the runtime
@@ -546,11 +543,8 @@ struct AgentRow: View {
                    tool: RunningToolWords.tool(agent), waitKind: WaitKind.of(agent))
     }
 
-    /// Where it sits and what it is charged to: both menus' organise items after Branch.
+    /// Where it sits: both menus' organise items after Branch.
     @ViewBuilder private var organiseItems: some View {
-        if agent.canAssignCharge, model.agent(agent.id, has: Capability.agentsCharge1) {
-            Button("Charge to…") { model.chargingSession = agent.id }
-        }
         // To another of the person's machines, with its unpushed work (#3790).
         if model.moveTargets(for: agent) != nil {
             Button(MoveToMachineWords.menu) { movingToMachine = true }

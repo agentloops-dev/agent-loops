@@ -408,9 +408,6 @@ func (d *Daemon) startForWorkflow(r wire.StartRequest, by startedBy, workflow *s
 func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, pick *wire.AutoPick, //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	client *wire.ClientPermissionMode, policyNote, path string, workflow *string) (wire.UUID, error) {
 	edit := wire.SetRefsRequest{Add: r.WorksOn}
-	if len(edit.Add) == 0 && by.agent == nil && by.owner == wire.SessionLabelOwnerPerson {
-		edit.Add = d.promptChargeRefs(r.Prompt)
-	}
 	add, remove, err := refChanges(&edit)
 	if err != nil {
 		return "", err

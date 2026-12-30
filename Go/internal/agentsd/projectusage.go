@@ -1,13 +1,10 @@
 package agentsd
 
 import (
-	"bytes"
 	"context"
-	"encoding/csv"
 	"maps"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -62,14 +59,10 @@ func (d *Daemon) projectFolderNames(project string, more []string) map[string]bo
 	return names
 }
 
-// projectRowMatches is whether a ledger row is the project's (#9460). Its charge's project
-// says first, as spend charged to another project is that project's; then the project the
-// row was added for. Only a row with neither, from before #9460 or of a folder in no
-// project, counts by its folder name.
+// projectRowMatches is whether a ledger row is the project's (#9460): the project the row
+// was added for. Only a row with none, from before #9460 or of a folder in no project,
+// counts by its folder name.
 func projectRowMatches(row *wire.UsageRollupRow, project string, names map[string]bool) bool {
-	if c := row.Charge; c != nil && c.Project != "" {
-		return c.Project == project
-	}
 	if p := deref(row.Project); p != "" {
 		return p == project
 	}
@@ -122,8 +115,6 @@ type projectTally struct {
 	folders, runtimes map[string]bool
 	spend             spendreport.Breakdown
 	byFolder          map[string]map[string]float64
-	buf               bytes.Buffer
-	export            *csv.Writer
 }
 
 func (t *projectTally) matches(row wire.UsageRollupRow) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
@@ -182,46 +173,25 @@ func (t *projectTally) period(at string, ledger map[string]wire.UsageRollupRow) 
 		}
 		used = true
 		addProjectPeriod(&p, &row)
-		t.spend.Add(row.Runtime, t.project, row.Charge, row.Cost)
+		t.spend.Add(row.Runtime, row.Cost)
 		if len(row.Cost) > 0 {
 			if t.byFolder[row.Folder] == nil {
 				t.byFolder[row.Folder] = map[string]float64{}
 			}
 			addCost(t.byFolder[row.Folder], row.Cost)
 		}
-		t.write(at, &row)
 	}
 	if used {
 		t.out.Periods = append(t.out.Periods, p)
 	}
 }
 
-// write is a row's lines of the CSV, one per currency, when it is asked for.
-func (t *projectTally) write(at string, row *wire.UsageRollupRow) {
-	if t.export == nil {
-		return
-	}
-	var feature, epic string
-	if c := row.Charge; c != nil {
-		feature, epic = deref(c.Feature), deref(c.Epic)
-	}
-	for _, currency := range slices.Sorted(maps.Keys(row.Cost)) {
-		_ = t.export.Write([]string{at, row.Folder, row.Runtime, feature, epic, currency,
-			strconv.FormatFloat(row.Cost[currency], 'f', -1, 64)})
-	}
-}
-
 func (t *projectTally) answer() wire.ProjectUsage {
 	totals := t.spend.Totals()
-	t.out.ByFolder, t.out.ByFeature, t.out.ByEpic = spendTotals(t.byFolder), totals.ByFeature, totals.ByEpic
-	t.out.ByRuntime = totals.ByRuntime
+	t.out.ByFolder, t.out.ByRuntime = spendTotals(t.byFolder), totals.ByRuntime
 	// Never null: the clients read both as lists.
 	t.out.Folders = append([]string{}, slices.Sorted(maps.Keys(t.folders))...)
 	t.out.Runtimes = append([]string{}, slices.Sorted(maps.Keys(t.runtimes))...)
-	if t.export != nil {
-		t.export.Flush()
-		t.out.Csv = new(t.buf.String())
-	}
 	return t.out
 }
 
@@ -239,12 +209,7 @@ func (d *Daemon) projectUsage(r *wire.ProjectUsageRequest, now time.Time) (wire.
 			Today: wire.ProjectUsagePeriod{Cost: map[string]float64{}}},
 		folders: map[string]bool{}, runtimes: map[string]bool{}, spend: spendreport.New(),
 		byFolder: map[string]map[string]float64{}}
-	if r.ExportCSV != nil && *r.ExportCSV {
-		t.export = csv.NewWriter(&t.buf)
-		_ = t.export.Write([]string{"Period (UTC)", "Folder", "Runtime", "Feature", "Epic", "Currency", "Cost"})
-	}
 	since := utcHour(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()))
-	d.lineageSettle(2 * time.Second)
 	d.reportMu.Lock()
 	defer d.reportMu.Unlock()
 	f := d.reportLocked()

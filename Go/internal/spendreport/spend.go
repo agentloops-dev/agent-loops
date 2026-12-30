@@ -44,44 +44,23 @@ func (t totals) rows() []wire.SpendTotal {
 	return out
 }
 
+// Breakdown is spend by runtime.
 type Breakdown struct {
-	runtime, project, epic, feature totals
+	runtime totals
 }
 
 func New() Breakdown {
-	return Breakdown{runtime: totals{}, project: totals{}, epic: totals{}, feature: totals{}}
+	return Breakdown{runtime: totals{}}
 }
 
-func (b Breakdown) Add(runtime, project string, charge *wire.ChargeWork, cost map[string]float64) {
+// Add adds a row's spend to its runtime's. A machine's compute (#5525) has no runtime.
+func (b Breakdown) Add(runtime string, cost map[string]float64) {
 	if len(cost) == 0 {
 		return
 	}
-	var epic, feature string
-	if charge != nil {
-		project, epic, feature = charge.Project, deref(charge.Epic), deref(charge.Feature)
-		switch charge.Method {
-		case wire.ChargeMethodOther:
-			project, epic, feature = "other", "other", "other"
-		case wire.ChargeMethodUnassigned:
-			runtime, project, epic, feature = ":unassigned", ":unassigned", ":unassigned", ":unassigned"
-		case wire.ChargeMethodOverhead:
-			epic, feature = ":overhead", ":overhead"
-		case wire.ChargeMethodDirect, wire.ChargeMethodIdle:
-		}
-	}
 	b.runtime.add(runtime, cost)
-	b.project.add(project, cost)
-	b.epic.add(epic, cost)
-	b.feature.add(feature, cost)
 }
 
 func (b Breakdown) Totals() wire.SpendBreakdown {
-	return wire.SpendBreakdown{ByRuntime: b.runtime.rows(), ByProject: b.project.rows(), ByEpic: b.epic.rows(), ByFeature: b.feature.rows()}
-}
-
-func deref(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
+	return wire.SpendBreakdown{ByRuntime: b.runtime.rows()}
 }

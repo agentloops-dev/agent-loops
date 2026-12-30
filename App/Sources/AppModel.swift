@@ -2169,8 +2169,8 @@ final class AppModel {
         return histories.isEmpty ? nil : .merged(histories)
     }
 
-    func usageSpend(_ range: DaemonAPI.ReportRange, exportCSV: Bool? = nil) async -> [DaemonAPI.SpendBreakdown] {
-        let request = DaemonAPI.SpendRequest(range: range, exportCSV: exportCSV)
+    func usageSpend(_ range: DaemonAPI.ReportRange) async -> [DaemonAPI.SpendBreakdown] {
+        let request = DaemonAPI.SpendRequest(range: range)
         var reports: [DaemonAPI.SpendBreakdown] = []
         for host in chartHosts {
             if let report = try? await client(for: host).call(DaemonAPI.Method.usageSpend, request,
@@ -2184,8 +2184,8 @@ final class AppModel {
     /// What one project used (#8772), for the Cost report of its window: each machine's
     /// `usage/project` with the project's id (#8952) and its folders there, named by machine.
     /// A machine too old to know the method is left out; nil when none answers.
-    func projectUsage(_ project: WorkList.Project, keys: [FolderKey], range: DaemonAPI.ReportRange,
-                      exportCSV: Bool? = nil) async -> [(name: String, usage: DaemonAPI.ProjectUsage)]? {
+    func projectUsage(_ project: WorkList.Project, keys: [FolderKey],
+                      range: DaemonAPI.ReportRange) async -> [(name: String, usage: DaemonAPI.ProjectUsage)]? {
         var machines = chartHosts
         for key in keys where !machines.contains(key.host) { machines.append(key.host) }
         // Every machine at once (#9501): each may wait up to 2 s for its lineage, so the page
@@ -2193,7 +2193,7 @@ final class AppModel {
         let calls = machines.map { host in
             let names = keys.filter { $0.host == host }.map(\.folder.lastPathComponent)
             let request = DaemonAPI.ProjectUsageRequest(project: project.id, folders: names.isEmpty ? nil : names,
-                                                        range: range, exportCSV: exportCSV)
+                                                        range: range)
             return (client: client(for: host), request: request,
                     name: isOnThisMac(host) || host == .mac ? hosts.label(.mac) : hosts.label(host))
         }
@@ -5098,7 +5098,6 @@ final class AppModel {
     var sessionDrag: SessionDrag?
     /// The session tree the drag reads, until the sessions change (#7978).
     @ObservationIgnored let parentTreeCache = ParentTreeCache()
-    var chargingSession: UUID?
     /// What a drop where the pointer is would do, while a row is dragged (#8583).
     var dropTip: String?
 

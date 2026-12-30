@@ -54,7 +54,7 @@ struct PromptBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Work refs, context and Charge to above the field.
+            // Work refs and context above the field.
             HStack(spacing: Paper.Space.s) {
                 SessionWorkPills(refs: (agent.worksOn ?? []).map(\.ref), compact: true)
                 Spacer(minLength: 0)

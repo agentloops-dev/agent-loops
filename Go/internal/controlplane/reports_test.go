@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -39,11 +40,17 @@ func TestReportsAddUpWhatMachinesSend(t *testing.T) {
 	// A second send of the same hour replaces the first.
 	stamped := func(usd float64, tokens int64) wire.UsageRollupRow {
 		r := row("agents", usd, tokens)
-		r.Charge = &wire.ChargeWork{Project: "p-charged", Epic: new("github:issue:o/r#1"), Feature: new("cost"), Method: wire.ChargeMethodDirect}
+		r.Project = new("p-charged")
 		return r
 	}
 	send(owner.member.Host, stamped(2, 200), row("site", 0.5, 50))
-	send(beas.member.Host, stamped(3, 300))
+	// A machine from before #10728 still sends a charge on its rows: it is not read.
+	old, _ := json.Marshal(stamped(3, 300))
+	old = append(old[:len(old)-1], []byte(`,"charge":{"project":"p-charged","method":"direct","feature":"cost"}}`)...)
+	params := fmt.Appendf(nil, `{"hours":[{"at":%q,"rows":[%s]}],"days":[{"at":%q,"rows":[%s]}]}`, hour, old, day, old)
+	if _, err := p.s.methods.HostSaid(beas.member.Host, "usage/rollup", params); err != nil {
+		t.Fatal(err)
+	}
 
 	var day1 wire.UsageReport
 	must(t, json.Unmarshal(call(t, admin, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeDay}), &day1))
@@ -63,10 +70,17 @@ func TestReportsAddUpWhatMachinesSend(t *testing.T) {
 		t.Fatalf("%v %v", total, people)
 	}
 
-	if b := day1.Spend; b == nil || len(b.ByFeature) != 2 || b.ByFeature[0].Key != "" ||
-		b.ByFeature[0].Cost["USD"] != 0.5 || b.ByFeature[1].Cost["USD"] != 5 ||
-		b.ByProject[1].Key != "p-charged" || b.ByProject[1].Cost["USD"] != 5 || b.ByEpic[1].Cost["USD"] != 5 {
+	if b := day1.Spend; b == nil || len(b.ByRuntime) != 1 || b.ByRuntime[0].Key != "claude" || b.ByRuntime[0].Cost["USD"] != 5.5 {
 		t.Fatalf("spend: %+v", b)
+	}
+	charged := 0.0
+	for _, r := range day1.Rows {
+		if deref(r.Project) == "p-charged" {
+			charged += r.Cost["USD"]
+		}
+	}
+	if charged != 5 {
+		t.Fatalf("p-charged %v: %+v", charged, day1.Rows)
 	}
 
 	var month wire.UsageReport
@@ -169,8 +183,8 @@ func TestReportsKeepWhatTheAgentsDid(t *testing.T) {
 	must(t, json.Unmarshal(call(t, admin, "", "reports/export", wire.ReportQuery{Range: wire.ReportRangeDay}), &csv))
 	lines := strings.Split(strings.TrimSpace(csv.Text), "\n")
 	// The estimated parts (#5524) come after the columns before them.
-	if !strings.HasSuffix(lines[0], ",workflow,sessions,failedSessions,prsOpened,prsMerged,prsReverted,mergeSeconds,waits,workflowRuns,workflowFailures,estimatedTurns,estimatedCostUSD,chargeMethod,workNode,epic,feature") ||
-		!strings.HasSuffix(lines[1], ",nightly,2,1,1,1,0,3600,1,3,1,0,0,,,,") || !strings.HasSuffix(lines[2], ",,,,,,,,,,0,0,,,,") {
+	if !strings.HasSuffix(lines[0], ",workflow,sessions,failedSessions,prsOpened,prsMerged,prsReverted,mergeSeconds,waits,workflowRuns,workflowFailures,estimatedTurns,estimatedCostUSD") ||
+		!strings.HasSuffix(lines[1], ",nightly,2,1,1,1,0,3600,1,3,1,0,0") || !strings.HasSuffix(lines[2], ",,,,,,,,,,0,0") {
 		t.Fatalf("%v", lines)
 	}
 }
