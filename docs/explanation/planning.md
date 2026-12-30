@@ -29,7 +29,6 @@ Every figure comes from the cost on the links (#2350): each turn's dollars, toke
 Estimates show on Work's issue pages on every client, as one line under the title. Reports are on the Mac only (#10650). 
 ## What is not planning
 
-- **The Multiplier** (#3901) compares a person's output with an average engineer's. It is a figure to show, not a plan.
 - **Usage** says what was spent. Planning says what will be spent.
 
 ## Read more

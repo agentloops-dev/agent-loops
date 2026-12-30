@@ -69,8 +69,8 @@ type costLedgerBook struct {
 	workLedger *costLedgerFile
 	workSave   *time.Timer
 	workClosed bool
-	// multiplierMerges is the merges the Multiplier counts (#3903), nil until first asked.
-	multiplierMerges map[wire.LineageNode]lineage.Merge
+	// merges is the merges Velocity counts (#4595), nil until first asked.
+	merges map[wire.LineageNode]lineage.Merge
 	// milestoneChecked is when spend last made each milestone's forecast (#4654), by its key.
 	milestoneChecked map[string]time.Time
 	// prFactsSlots holds a place for each merged PR's facts being asked (#4552); prFactsLookup,
@@ -105,7 +105,7 @@ func (d *Daemon) costLedgerLocked() *costLedgerFile {
 // now (#5332), as the lineage names its links (#4957): a PR banked as alexec/agents#n and its
 // links as agentloops-dev/agent-loops#n are one node, so its sessions and its merge count. Two
 // nodes that are then one are merged, and each node renamed is marked unsent, for the control
-// plane. It says whether the ledger changed; the Multiplier's merges are counted again then.
+// plane. It says whether the ledger changed; the merges are counted again then.
 func (d *Daemon) realiasLedgerLocked(f *costLedgerFile) bool {
 	rekey := map[string]string{}
 	changed := map[string]bool{}
@@ -152,7 +152,7 @@ func (d *Daemon) realiasLedgerLocked(f *costLedgerFile) bool {
 		f.Seq++
 		f.Unsent[k] = f.Seq
 	}
-	d.multiplierMerges = nil
+	d.merges = nil
 	return true
 }
 
@@ -457,9 +457,9 @@ func (d *Daemon) notePROutcome(pr wire.LineageNode, event, title string) {
 		}
 	})
 	d.costChangedLocked()
-	// The Multiplier, live on the window (#3903): a merge or a merged revert the agents worked on.
+	// A merge or a merged revert the agents worked on: report pages read again (#9493).
 	if event != "checks.failed" && d.noteMergeLocked(d.costLedgerLocked().Nodes[costKey(pr)]) && event == "pr.merged" {
-		d.multiplierChanged(pr)
+		d.mergesChanged(pr)
 	}
 }
 
@@ -828,12 +828,6 @@ func forgeLabelNames(labels []wire.ForgeLabel) []string {
 func (d *Daemon) registerLineageCost() {
 	On(d, wire.CallLineageCost, func(_ context.Context, _ *Client, r wire.LineageNodeRequest) (wire.LineageCostRollup, error) {
 		return d.lineageCost(r.Node), nil
-	})
-	On(d, wire.CallMultiplierState, func(ctx context.Context, _ *Client, r wire.ProjectScope) (wire.Multiplier, error) {
-		if project := projectAsked(r.Project); project != "" {
-			return d.projectMultiplier(project), nil
-		}
-		return d.multiplierState(ctx), nil
 	})
 	On(d, wire.CallLineageEstimate, func(ctx context.Context, _ *Client, r wire.LineageEstimateRequest) (wire.LineageEstimate, error) {
 		return d.lineageEstimate(ctx, r)

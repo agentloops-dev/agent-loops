@@ -46,7 +46,7 @@ func TestVelocityHistoryCountsTheLandedPRs(t *testing.T) {
 	}
 	// As noteMergeLocked keeps it when each PR's outcome changes: the sessions are its
 	// lineage links, which a refresh would read again and this test has none of.
-	d.multiplierMerges = lineage.Merges(nodes, lineage.AllMerges)
+	d.merges = lineage.Merges(nodes, lineage.AllMerges)
 	d.workMu.Unlock()
 
 	var h wire.VelocityHistory
@@ -78,7 +78,7 @@ func TestVelocityHistoryCountsTheLandedPRs(t *testing.T) {
 	}
 }
 
-// #8773: a project's window reads Velocity, Cycle time and the Multiplier of its own repos
+// #8773: a project's window reads Velocity and Cycle time of its own repos
 // only: a PR in another project's repo, or in a repo no folder of the project pushes to,
 // counts nothing there; with no project every repo counts, as before.
 func TestReportsCountOnlyTheProjectsRepos(t *testing.T) {
@@ -120,7 +120,7 @@ func TestReportsCountOnlyTheProjectsRepos(t *testing.T) {
 			nodes = append(nodes, n)
 		}
 	}
-	d.multiplierMerges = lineage.Merges(nodes, lineage.AllMerges)
+	d.merges = lineage.Merges(nodes, lineage.AllMerges)
 	d.workMu.Unlock()
 
 	merged := func(h wire.VelocityHistory) int64 {
@@ -172,12 +172,6 @@ func TestReportsCountOnlyTheProjectsRepos(t *testing.T) {
 	}
 	if samples != 1 {
 		t.Fatalf("p-two's cycle time: %d samples, want 1", samples)
-	}
-
-	var m wire.Multiplier
-	must(t, json.Unmarshal(c.call(t, 7, "multiplier/state", map[string]any{"project": "p-one"}), &m))
-	if m.PrsMerged != 2 || m.MostAtOnce != nil {
-		t.Fatalf("p-one's multiplier: %d PRs, most at once %v; want 2 and none", m.PrsMerged, m.MostAtOnce)
 	}
 
 	// #9493: a merge tells only the projects of its repo, so only their windows read again.

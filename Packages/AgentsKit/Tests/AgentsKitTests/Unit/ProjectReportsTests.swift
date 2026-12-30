@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// Velocity, Cycle time and Multiplier in a project's window (#8773): the bars, the tiles and
+/// Velocity and Cycle time in a project's window (#8773): the bars, the tiles and
 /// the scope line, and the tiles of a picked bar.
 @Suite("Project reports")
 struct ProjectReportsTests {
@@ -146,15 +146,6 @@ struct ProjectReportsTests {
         #expect(tiles[1].value == "—")
         #expect(tiles[1].detail == "nothing landed")
         #expect(chart.medianWords == "—")
-    }
-
-    @Test("The project's Multiplier tiles say the last 7 days")
-    func multiplier() {
-        #expect(ProjectReports.multiplierTiles(nil).isEmpty)
-        let baseline = DaemonAPI.MultiplierBaseline(prsPerWeek: 2, hoursPerWeek: 40, source: "DX 2025")
-        #expect(ProjectReports.railVelocityWords(DaemonAPI.Multiplier(prsMerged: 66, since: Date(), baseline: baseline)) == "66 PRs in the last 7 days")
-        #expect(ProjectReports.railVelocityWords(DaemonAPI.Multiplier(prsMerged: 1, since: Date(), baseline: baseline)) == "1 PR in the last 7 days")
-        #expect(ProjectReports.railVelocityWords(nil) == nil)
     }
 
     @Test("The project scope sends the project, and nothing for every project")

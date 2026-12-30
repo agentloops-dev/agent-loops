@@ -139,10 +139,7 @@ extension RemoteModel {
         syncLiveActivityProject()
         liveActivities.settle(with: work)
         if let pendingOpen { open(pendingOpen) }
-        // The Multiplier page (#4116), on the iPad's empty detail as well as its row.
-        async let multiplier: Void = refreshMultiplier()
-        async let moving: Void = refreshMoves(on: .mac, through: client)
-        _ = await (multiplier, moving)
+        await refreshMoves(on: .mac, through: client)
         if let pendingNeed {
             self.pendingNeed = nil
             if let agentID = agentID(forNeedToken: pendingNeed) { open(agentID) } else { openUnheld(needToken: pendingNeed) }

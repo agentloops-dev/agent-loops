@@ -499,12 +499,7 @@ public final class AgentsModel {
     public private(set) var wakeState: DaemonAPI.WakeState?
     /// Files the host could not read in this run (#205); empty when all read.
     public private(set) var storeNotes: [String] = []
-    /// The Multiplier (#3903), for the hero page (#3904); nil until the host has said, or
-    /// from a host that predates it.
-    public private(set) var multiplier: DaemonAPI.Multiplier?
-    /// When `multiplier` was last read or heard (#5144), for the Multiplier page's "Last update".
-    public private(set) var multiplierReadAt: Date?
-    /// The merges heard on `multiplier/changed` (#9493): a project's report pages read again
+    /// The merges heard on `merges/changed` (#9493): a project's report pages read again
     /// when their project's count moves.
     public private(set) var merges = MergeCount()
 
@@ -628,7 +623,7 @@ public final class AgentsModel {
         case modesChanged(DaemonAPI.RememberedModes)
         case wakeChanged(DaemonAPI.WakeState)
         case storeNotesChanged(DaemonAPI.StoreNotes)
-        case multiplierChanged(DaemonAPI.Multiplier)
+        case mergesChanged(DaemonAPI.MergesChanged)
         case artifactPublished(DaemonAPI.ArtifactPublishedNotification)
         case showFile(DaemonAPI.ShowFileNotification)
         case resuming(DaemonAPI.ResumingNotification)
@@ -693,7 +688,7 @@ public final class AgentsModel {
         case DaemonAPI.Notification.modesChanged: return decode(DaemonAPI.RememberedModes.self, Update.modesChanged)
         case DaemonAPI.Notification.wakeChanged: return decode(DaemonAPI.WakeState.self, Update.wakeChanged)
         case DaemonAPI.Notification.storeNotesChanged: return decode(DaemonAPI.StoreNotes.self, Update.storeNotesChanged)
-        case DaemonAPI.Notification.multiplierChanged: return decode(DaemonAPI.Multiplier.self, Update.multiplierChanged)
+        case DaemonAPI.Notification.mergesChanged: return decode(DaemonAPI.MergesChanged.self, Update.mergesChanged)
         case DaemonAPI.Notification.agentArtifactPublished:
             return decode(DaemonAPI.ArtifactPublishedNotification.self, Update.artifactPublished)
         case DaemonAPI.Notification.agentShowFile: return decode(DaemonAPI.ShowFileNotification.self, Update.showFile)
@@ -919,9 +914,8 @@ public final class AgentsModel {
         case .storeNotesChanged(let notes):
             storeNotes = notes.notes
 
-        case .multiplierChanged(let multiplier):
-            replaceMultiplier(multiplier)
-            merges.heard(multiplier)
+        case .mergesChanged(let merge):
+            merges.heard(merge)
 
         case .artifactPublished(let notification):
             guard notification.agentID == watching else { return }
@@ -1511,10 +1505,6 @@ public final class AgentsModel {
     public func rememberedMode(for runtimeID: String) -> JSONValue? { rememberedModes[runtimeID] }
     public func replaceWakeState(_ state: DaemonAPI.WakeState) { wakeState = state }
     public func replaceStoreNotes(_ notes: DaemonAPI.StoreNotes) { storeNotes = notes.notes }
-    public func replaceMultiplier(_ multiplier: DaemonAPI.Multiplier, at read: Date = Date()) {
-        self.multiplier = multiplier
-        multiplierReadAt = read
-    }
 
     // MARK: Choices in flight
 

@@ -122,8 +122,8 @@ extension RemoteModel {
             case .machine:
                 // A machine's page (#4034), as the window's Machines group opens it.
                 openActivity = newValue
-            case .multiplier, .velocity, .cycletime, .spending:
-                // The Multiplier page (#4116), Velocity (#4758) and Cycle time (#6648).
+            case .velocity, .cycletime, .spending:
+                // Velocity (#4758), Cycle time (#6648) and Cost.
                 openActivity = newValue
             case .tokens, .time, .archivedSessions, .archivedWorkflows,
                  .folderMCPServers, .allMachines, .allWorkflows, .allArtifacts, .projectArtifacts, .card, .needsYouPage:
