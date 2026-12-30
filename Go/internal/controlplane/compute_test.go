@@ -50,7 +50,7 @@ func TestAComputeHourIsSplitByWorkingTimeAndTheRestIsIdle(t *testing.T) {
 		t.Fatalf("%+v", rows)
 	}
 	for _, r := range rows {
-		if deref(r.Project) != "p-"+r.Folder && !(r.Folder == "agents" && deref(r.Project) == "p-a") {
+		if want := map[string]string{"agents": "p-a", "site": "p-site"}[r.Folder]; deref(r.Project) != want {
 			t.Errorf("%+v", r)
 		}
 	}
