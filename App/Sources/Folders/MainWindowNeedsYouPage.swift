@@ -62,7 +62,7 @@ extension AppModel {
             if let agent, !folders.contains(FolderKey(host: agent.host, folder: agent.folderPath)) { continue }
             asks.append(NeedsYouAsk(row: .init(
                 id: "request:\(request.id)", kind: request.secretUse != nil || request.kind == .secret ? .secrets : .agentQuestions,
-                title: request.title(asker: nil), line2: agent.map(place(of:)) ?? request.kindWord,
+                title: request.title(asker: nil), line2: request.forge?.place ?? agent.map(place(of:)) ?? request.kindWord,
                 preview: request.line(asker: agent?.title), since: request.askedAt),
                 source: .request(request), agent: request.askedBy))
         }
@@ -297,6 +297,11 @@ struct MainWindowNeedsYouPage: View {
         case .request(let request):
             if let use = request.secretUse {
                 SecretUseCard(request: request, use: use, answer: { await model.answerSecretUse(request, $0) })
+            } else if let forge = request.forge {
+                ForgeRequestCard(request: request, forge: forge,
+                                 tick: { await model.answerForgeChecklist(request, done: $0) },
+                                 review: { await model.answerForgeReview(request, $0, note: $1) })
+                    .id(request.id)
             } else {
                 VStack(alignment: .leading, spacing: Paper.Space.xs) {
                     Text(request.title(asker: nil)).fontWeight(.semibold)

@@ -41,6 +41,64 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
     /// A summary for the row; never a secret's value.
     public var answer: String?
     public var droppedWhy: String?
+    /// A forge item's (#3865, #10725): an issue labelled alex-todo or needs-account, or a pull
+    /// request with a review requested from the person. The wire's `RequestForge`.
+    public var forge: Forge?
+
+    /// The wire's `RequestForge`: the forge item a request is (spec 3862 §4).
+    public struct Forge: Codable, Sendable, Hashable {
+        public struct ChecklistLine: Codable, Sendable, Hashable {
+            public var text: String
+            public var done: Bool
+
+            public init(text: String, done: Bool) {
+                self.text = text
+                self.done = done
+            }
+        }
+
+        /// github, gitlab, forgejo, …
+        public var provider: String
+        public var repo: String
+        /// issue or pr.
+        public var item: String
+        public var number: Int
+        public var url: URL
+        /// alex-todo or needs-account on an issue; review-requested on a pull request.
+        public var label: String
+        /// An issue's lines under its first "## What <name> does" heading.
+        public var checklist: [ChecklistLine]
+        /// A pull request's image links under its "## Screenshots" heading.
+        public var screenshots: [URL]?
+        public var author: String?
+
+        public init(provider: String, repo: String, item: String, number: Int, url: URL, label: String,
+                    checklist: [ChecklistLine] = [], screenshots: [URL]? = nil, author: String? = nil) {
+            self.provider = provider
+            self.repo = repo
+            self.item = item
+            self.number = number
+            self.url = url
+            self.label = label
+            self.checklist = checklist
+            self.screenshots = screenshots
+            self.author = author
+        }
+
+        public var isPullRequest: Bool { item == "pr" }
+        /// agentsd answers only a GitHub item; another forge's opens on that forge.
+        public var isAnswerable: Bool { provider == "github" }
+        /// The row's grey line: owner/repo#number.
+        public var place: String { "\(repo)#\(number)" }
+        /// Where the item opens, as its button says it.
+        public var openWord: String { provider == "github" ? "Open on GitHub" : "Open" }
+        /// How far its checklist is, for an issue with one: "1 of 3 steps done".
+        public var progress: String? {
+            guard !isPullRequest, !checklist.isEmpty else { return nil }
+            let n = checklist.count
+            return "\(checklist.filter(\.done).count) of \(n) \(n == 1 ? "step" : "steps") done"
+        }
+    }
 
     public var keepsOnArchive: Bool {
         detail["elicitation"]?["keepOnArchive"] == .bool(true)
@@ -89,8 +147,11 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
 
     /// The grey line after the kind: the asker, and how many it blocks when more than one. A
     /// secret's use (#4017) says the asker and where the value goes: its title says what is asked.
+    /// A forge item's (#10725) says its kind and how far its checklist is; its place is the row's
+    /// other grey line.
     public func line(asker: String?) -> String {
-        let parts: [String?] = secretUse.map { [asker, $0.where] } ?? [kindWord, asker]
+        let parts: [String?] = secretUse.map { [asker, $0.where] }
+            ?? forge.map { [kindWord, $0.progress ?? ($0.isPullRequest ? "review requested" : nil)] } ?? [kindWord, asker]
         return (parts + [blocks > 1 ? "blocks \(blocks) sessions" : nil])
             .compactMap { $0 }.joined(separator: " · ")
     }
@@ -224,7 +285,8 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
 public extension DaemonAPI.Method {
     /// The open requests to a person (#3863), every folder's.
     static let requestsList = "requests/list"
-    /// A person's answer to a request (#3863): today the clients send only a secret's use (#4017).
+    /// A person's answer to a request (#3863): a secret's use (#4017), or a forge item's checklist
+    /// or review (#10725).
     static let requestsAnswer = "requests/answer"
 }
 
@@ -261,7 +323,21 @@ public extension DaemonAPI {
                 public var pairingCode: String?
             }
 
+            /// An issue's checklist (#3865, #10725): the lines now ticked, by index.
+            public struct Checklist: Codable, Sendable, Hashable {
+                public var done: [Int]
+            }
+
+            /// A pull request's review (#5803, #10725): approve, or changes with the note.
+            public struct Approval: Codable, Sendable, Hashable {
+                public enum Action: String, Codable, Sendable { case approve, changes }
+                public var action: Action
+                public var note: String?
+            }
+
             public var secretUse: SecretUse?
+            public var checklist: Checklist?
+            public var approval: Approval?
         }
 
         public var id: UUID
@@ -270,6 +346,19 @@ public extension DaemonAPI {
         public init(id: UUID, secretUse action: NeedRequest.Action, approval: LockDelivery? = nil, pairingCode: String? = nil) {
             self.id = id
             answer = Answer(secretUse: .init(action: action, approval: approval, pairingCode: pairingCode))
+        }
+
+        /// An issue's checklist answer (#10725): every line now ticked.
+        public init(id: UUID, checklistDone done: [Int]) {
+            self.id = id
+            answer = Answer(checklist: .init(done: done.sorted()))
+        }
+
+        /// A pull request's review (#10725). An empty note goes as none.
+        public init(id: UUID, review action: Answer.Approval.Action, note: String?) {
+            self.id = id
+            let note = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+            answer = Answer(approval: .init(action: action, note: note?.isEmpty == false ? note : nil))
         }
     }
 
