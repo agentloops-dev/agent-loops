@@ -330,6 +330,9 @@ type Providers struct {
 	// The machines installing Agents in a codespace for Add as Machine… (#3497), by how
 	// many installs: only their machine/installProgress is said to clients.
 	installing map[string]int
+	// The carriers a guided Coder set-up found with no Coder CLI (#10588), by provider: its
+	// carrier then, until a set-up there gets past that check. Bounded by the providers.
+	carrierNoCLI map[string]string
 	// The OAuth connections started and not finished yet (#6072), by state.
 	oauth oauthStarts
 	// The Coder credentials staged on carriers (#9829): whose and where, never a token.
@@ -399,7 +402,7 @@ func NewProviders(cfg Config) *Providers { //nolint:gocritic // it fills in the 
 		providers: map[string]heldProvider{}, adding: map[string]bool{}, connections: map[string]Provider{}, listed: map[string]*listed{},
 		activities: map[string]*activity{}, problems: map[string]string{}, statuses: map[string]MachineStatus{},
 		idleTimers: map[string]*time.Timer{}, idleStopping: map[string]int{}, stoppedBy: map[string]string{}, stoppedThrough: map[string]string{},
-		broughtBack: map[string]bool{}, joining: map[string]*joining{}, failedMakes: map[string][]failedMake{}, makingNow: map[string][]makingRow{}, making: map[string]*sync.Mutex{},
+		broughtBack: map[string]bool{}, carrierNoCLI: map[string]string{}, joining: map[string]*joining{}, failedMakes: map[string][]failedMake{}, makingNow: map[string][]makingRow{}, making: map[string]*sync.Mutex{},
 		deleted: map[deletedWorkspace]time.Time{}, power: map[string]powerRecord{}, done: make(chan struct{})}
 }
 
@@ -1211,8 +1214,7 @@ func (p *Providers) summary(r *ProviderRecord, l *listed, workspaces []MachineIn
 			s.MachineOffline = &yes
 		}
 	}
-	// A carried codespace is reached over ssh from its machine, not from here (#3398).
-	if tool := sshTool(r.preset()); tool != "" && !(r.preset() == "codespaces-api" && deref(r.Machine) != "") && !p.hasTool(tool) {
+	if tool := sshTool(r.preset()); tool != "" && p.sshToolMissing(r, tool) {
 		s.SshToolMissing = &tool
 	}
 	if l.listedAt != nil {
@@ -1526,6 +1528,7 @@ func (p *Providers) remove(id string) error {
 	p.mu.Lock()
 	delete(p.providers, id)
 	delete(p.listed, id)
+	delete(p.carrierNoCLI, id)
 	for d := range p.deleted {
 		if d.provider == id {
 			delete(p.deleted, d)
@@ -1652,6 +1655,36 @@ func sshTool(preset string) string {
 		return "coder"
 	}
 	return ""
+}
+
+// sshToolMissing says a provider's ssh needs tool where it runs, and it is not there. A
+// carried codespace is reached over ssh from its machine, not from here (#3398). A guided
+// Coder provider's set-up runs coder ssh on its carrier too, so it is missing only when a
+// set-up there said the carrier has no Coder CLI (#10588). Else, as for a Coder provider
+// whose workspaces join over ssh from here, it is this machine's PATH (#3367).
+func (p *Providers) sshToolMissing(r *ProviderRecord, tool string) bool {
+	machine := deref(r.Machine)
+	switch {
+	case machine != "" && r.preset() == "codespaces-api":
+		return false
+	case machine != "" && r.Coder != nil:
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return p.carrierNoCLI[r.ID] == machine
+	}
+	return !p.hasTool(tool)
+}
+
+// noteCarrierCLI keeps what a guided Coder set-up found on machine (#10588): no Coder CLI,
+// or one (any answer past that check).
+func (p *Providers) noteCarrierCLI(provider, machine string, missing bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if missing {
+		p.carrierNoCLI[provider] = machine
+	} else {
+		delete(p.carrierNoCLI, provider)
+	}
 }
 
 // hasTool is Hooks.HasTool, else whether exec finds the CLI.
