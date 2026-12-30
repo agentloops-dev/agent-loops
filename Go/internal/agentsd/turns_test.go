@@ -104,10 +104,13 @@ func TestMain(m *testing.M) {
 		reading := shellPath.reading
 		shellPath.Unlock()
 		if reading != nil {
+			// TestMain has no t, so no afterLimit(t): the bound is the shell's own.
+			bound := time.NewTimer(7 * time.Second)
 			select {
 			case <-reading:
-			case <-time.After(7 * time.Second):
+			case <-bound.C:
 			}
+			bound.Stop()
 		}
 		if err := goleak.Find(before,
 			goleak.IgnoreTopFunction("net/http.(*persistConn).readLoop"),
