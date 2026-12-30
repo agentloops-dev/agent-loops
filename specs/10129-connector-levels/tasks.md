@@ -146,7 +146,7 @@ for an Ask decision. An approved call cannot be reused with modified arguments.
 - [x] T060 [US4] WhatsApp history follows the project leader (`Go/internal/controlplane/platformwhatsapp.go`). #10629.
 - [x] T061 [US4] WhatsApp `read_messages` and the workflow text filter answered by the leader (`Go/internal/agentsd/platformwhatsapp.go`). #10630.
 - [x] T062 [US4] Slack `read_messages` answered by the leader. #10631.
-- [ ] T063 [US4] GitHub project reads answered by the leader, after #10531. #10632.
+- [x] T063 [US4] GitHub project reads answered by the leader (built with fakes; the live run stays with #10531). #10632.
 - [ ] T064 [US4] Event sources shows the leader and each connector's read state, Mac and web. #10633.
 
 ## Phase 14 — Completion checks

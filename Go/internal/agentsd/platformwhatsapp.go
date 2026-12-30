@@ -170,6 +170,14 @@ type platformScope struct{ project, connector string }
 
 type platformScopeKey struct{}
 
+type platformCheckKey struct{}
+
+// withPlatformCheck puts the action the read was checked under on the reader's context, for a
+// reader that must hold its arguments to that action and check its level again (#10632).
+func withPlatformCheck(ctx context.Context, check *wire.ConnectorActionCheck) context.Context {
+	return context.WithValue(ctx, platformCheckKey{}, check)
+}
+
 func withPlatformScope(ctx context.Context, project, connector string) context.Context {
 	return context.WithValue(ctx, platformScopeKey{}, platformScope{project: project, connector: connector})
 }

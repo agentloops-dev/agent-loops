@@ -336,6 +336,9 @@ func (s *Service) checkProjectConnectorAction(ctx context.Context, host string, 
 		}
 		return s.configuredForgeGrantLevel(project, host, &configured, &request.Action), nil
 	}
+	if request.Connector == "github" {
+		return s.projectGitHubReadLevel(ctx, project, host, request)
+	}
 	if destination := projectGoogleChatDestination(project, request.Connector); destination != nil {
 		return s.projectMessagingGrantLevel(project, host, request, destination), nil
 	}
@@ -455,6 +458,34 @@ func gitHubGrantItemValid(target *wire.ConnectorActionTarget, operation *wire.Co
 func gitHubGrantNumber(number string) (int64, bool) {
 	id, err := strconv.ParseInt(number, 10, 64)
 	return id, err == nil && id > 0 && strconv.FormatInt(id, 10) == number
+}
+
+// projectGitHubReadLevel is the level of a GitHub action on the project's repository for a caller
+// on any machine of the project (#10632): the project's own active GitHub route and the project's
+// grants decide, not the credential of the machine that asks. The check names the repository
+// (the one container) and the route's revision.
+func (s *Service) projectGitHubReadLevel(ctx context.Context, project *records.Project, host string, request *wire.ConnectorActionCheck) (wire.ConnectorToolLevel, error) {
+	if len(request.Containers) != 1 {
+		return wire.ConnectorToolLevelOff, nil
+	}
+	for _, route := range project.Events.Routes {
+		if !route.Active || !strings.HasPrefix(route.Connection, "github:") || !strings.EqualFold(route.Label, request.Containers[0]) {
+			continue
+		}
+		if request.Revision != max(1, route.Revision) {
+			return wire.ConnectorToolLevelOff, nil
+		}
+		installation, err := s.readGitHubPlatformInstallation(ctx, strings.TrimPrefix(route.Connection, "github:"))
+		if err != nil {
+			return wire.ConnectorToolLevelOff, err
+		}
+		repository, ok := gitHubGrantNumber(route.Source)
+		if !ok || !installation.includes(repository) {
+			return wire.ConnectorToolLevelOff, nil
+		}
+		return s.gitHubProjectActionLevel(project, host, &route, wire.GitHubConnectorTarget(installation.Installation, repository), &request.Action), nil
+	}
+	return wire.ConnectorToolLevelOff, nil
 }
 
 func (s *Service) gitHubProjectActionLevel(project *records.Project, host string, route *records.ProjectEventRoute,

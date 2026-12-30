@@ -23,6 +23,13 @@ import (
 func lockedMachine(t *testing.T) (d *Daemon, phone, peer *ecdsa.PrivateKey, state *machinelock.State) {
 	t.Helper()
 	d, key, _ := joinedMachine(t)
+	phone, peer, state = lockJoined(t, d, key)
+	return d, phone, peer, state
+}
+
+// lockJoined gives the joined machine d (h-1, with key) a lock that also holds a phone and a peer h-2.
+func lockJoined(t *testing.T, d *Daemon, key []byte) (phone, peer *ecdsa.PrivateKey, state *machinelock.State) {
+	t.Helper()
 	mac, phone, peer := newLockKey(t), newLockKey(t), newLockKey(t)
 	c := []wire.LockEntry{lockEntry(t, mac, wire.LockEntryKindRoot, mac, nil)}
 	add := func(body wire.LockBody) {
@@ -41,7 +48,7 @@ func lockedMachine(t *testing.T) (d *Daemon, phone, peer *ecdsa.PrivateKey, stat
 		t.Fatal("the lock was not taken")
 	}
 	state, _ = d.heldLock()
-	return d, phone, peer, state
+	return phone, peer, state
 }
 
 // phoneClient is the phone's client id, as the signer put it on the lock (#3543).
