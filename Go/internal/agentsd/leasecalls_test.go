@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -200,9 +199,10 @@ func TestAPlaceInLineIsAWait(t *testing.T) {
 }
 
 // A wait without agent is for the caller's grant. A session in line keeps its
-// original wait and wakes when it gets the lease (#9056).
+// original wait and wakes when it gets the lease (#9056). The resource is one of the
+// test's own: "rig" is given back at the end of every turn (letGoOfScreen), so the
+// first session's woken turn would hand it on before the test could see it held (#10422).
 func TestAGrantWakesOnlyItsSession(t *testing.T) {
-	flaky.UnderLoad(t, "#10422")
 	t.Parallel()
 
 	fakeRuntimes(t)
@@ -234,18 +234,18 @@ func TestAGrantWakesOnlyItsSession(t *testing.T) {
 		}
 	}
 
-	holder.tool(2, "lease_resource", map[string]any{"name": "screen"})
-	firstM.tool(2, "lease_resource", map[string]any{"name": "screen"})
-	inLine.tool(2, "lease_resource", map[string]any{"name": "screen"})
+	holder.tool(2, "lease_resource", map[string]any{"name": "rig"})
+	firstM.tool(2, "lease_resource", map[string]any{"name": "rig"})
+	inLine.tool(2, "lease_resource", map[string]any{"name": "rig"})
 	lineWait := d.Store.Agent(queued.ID).EventWait
 	if lineWait == nil {
 		t.Fatal("the queued session has no wait")
 	}
 	for i, event := range []string{"lease.granted", "lease.*"} {
 		words, isErr := inLine.tool(10+i, "wait_for_event", map[string]any{
-			"events": event, "where": map[string]any{"resource": "screen"}, "until_minutes": 10,
+			"events": event, "where": map[string]any{"resource": "rig"}, "until_minutes": 10,
 		})
-		if isErr || !strings.Contains(words, "already in line for screen. End your turn.") {
+		if isErr || !strings.Contains(words, "already in line for rig. End your turn.") {
 			t.Fatal(event, words)
 		}
 		if w := d.Store.Agent(queued.ID).EventWait; w == nil || w.ID != lineWait.ID || w.Ending != nil {
@@ -261,7 +261,7 @@ func TestAGrantWakesOnlyItsSession(t *testing.T) {
 	answered := make(chan answer, 1)
 	go func() {
 		words, isErr, err := watcherM.tryTool(20, "wait_for_event", map[string]any{
-			"events": "lease.*", "where": map[string]any{"resource": "screen"}, "until_minutes": 10,
+			"events": "lease.*", "where": map[string]any{"resource": "rig"}, "until_minutes": 10,
 		})
 		answered <- answer{words, isErr, err}
 	}()
@@ -270,14 +270,14 @@ func TestAGrantWakesOnlyItsSession(t *testing.T) {
 		return w != nil && w.Ending == nil
 	})
 
-	holder.tool(3, "release_resource", map[string]any{"name": "screen"})
-	waitFor(t, "the first session's grant", func() bool { return d.heldLease(first.ID, "screen") != nil })
+	holder.tool(3, "release_resource", map[string]any{"name": "rig"})
+	waitFor(t, "the first session's grant", func() bool { return d.heldLease(first.ID, "rig") != nil })
 	if w := d.Store.Agent(queued.ID).EventWait; w == nil || w.ID != lineWait.ID || w.Ending != nil {
 		t.Fatalf("the first grant changed the second session's wait: %+v", w)
 	}
 	// A resumed turn changes the tool token. Release through the daemon after a grant.
-	screen := map[string]json.RawMessage{"name": json.RawMessage(`"screen"`)}
-	_, err := d.releaseResource(first.ID, screen)
+	rig := map[string]json.RawMessage{"name": json.RawMessage(`"rig"`)}
+	_, err := d.releaseResource(first.ID, rig)
 	must(t, err)
 	waitFor(t, "the queued session started", func() bool {
 		for _, u := range userMessages(d, queued.ID) {
@@ -290,9 +290,9 @@ func TestAGrantWakesOnlyItsSession(t *testing.T) {
 	if w := d.Store.Agent(watcher.ID).EventWait; w == nil || w.Ending != nil {
 		t.Fatalf("another session's grant ended the wait without agent: %+v", w)
 	}
-	_, err = d.releaseResource(queued.ID, screen)
+	_, err = d.releaseResource(queued.ID, rig)
 	must(t, err)
-	_, err = d.leaseResource(watcher.ID, screen)
+	_, err = d.leaseResource(watcher.ID, rig)
 	must(t, err)
 	select {
 	case a := <-answered:
