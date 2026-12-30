@@ -4,7 +4,8 @@ on:
   - schedule:
       at: [":00"]
       between: "03:00-03:00"
-cooldown: 20h
+      days: [mon, thu]
+cooldown: 60h
 agent: new
 runtime: claude
 runs-on: [8AB85821-9D24-59CE-9737-8FC556923733]

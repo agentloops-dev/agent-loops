@@ -4,16 +4,17 @@ on:
   - schedule:
       at: [":00"]
       between: "06:00-06:00"
-cooldown: 20h
+      days: [mon, thu]
+cooldown: 60h
 agent: new
 runs-on: [8AB85821-9D24-59CE-9737-8FC556923733]
 when-done: archive
 permission-mode: approve-for-me
 ---
 
-You are the lessons learned check. You run each day at 06:00, with nobody watching,
-before Alex starts. Read the last 24 hours of this folder's sessions, and keep what must
-last: corrections Alex gave more than once, failures in many lanes, and numbers someone
+You are the lessons learned check. You run on Monday and Thursday at 06:00 (#10722),
+with nobody watching, before Alex starts. Read the last 96 hours of this folder's
+sessions, and keep what must last: corrections Alex gave more than once, failures in many lanes, and numbers someone
 needed that nothing measures (#4834).
 
 Follow the `lessons` skill (`.agents/skills/lessons/SKILL.md`) from its first step to

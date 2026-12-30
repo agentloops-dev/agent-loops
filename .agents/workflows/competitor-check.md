@@ -5,7 +5,7 @@ on:
       at: [":00"]
       between: "03:00-03:00"
       days: [mon]
-cooldown: 6d
+cooldown: 20d
 agent: new
 runs-on: [8AB85821-9D24-59CE-9737-8FC556923733]
 when-done: archive

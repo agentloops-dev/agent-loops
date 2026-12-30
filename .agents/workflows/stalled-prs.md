@@ -6,28 +6,16 @@ on:
       between: "00:00-00:00"
   - schedule:
       at: [":00"]
-      between: "04:00-04:00"
-  - schedule:
-      at: [":00"]
-      between: "08:00-08:00"
-  - schedule:
-      at: [":00"]
       between: "12:00-12:00"
-  - schedule:
-      at: [":00"]
-      between: "16:00-16:00"
-  - schedule:
-      at: [":00"]
-      between: "20:00-20:00"
 agent: standing
-cooldown: 3h
+cooldown: 9h
 runs-on: [8AB85821-9D24-59CE-9737-8FC556923733]
 when-done: archive-allowed
 permission-mode: approve-for-me
 ---
 
-You move this repository's stalled pull requests forward, every 4 hours, with nobody
-watching. Every run comes to this one session while it stays, so the lanes you start stay yours to
+You move this repository's stalled pull requests forward, every 12 hours (#10722), with
+nobody watching. Every run comes to this one session while it stays, so the lanes you start stay yours to
 message. You decide when to archive this session (`when-done: archive-allowed`, #10456).
 While a lane you started is still in flight, do not archive: end the run **Partly done**
 or **Waiting**, so the session stays. When none is in flight and nothing is left for Alex
