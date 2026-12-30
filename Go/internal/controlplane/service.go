@@ -156,8 +156,6 @@ type Service struct {
 	releases *releaseFiles
 	// The control key, and the one before a rotation (#997): read with currentKeys.
 	keyBook
-	// The Multiplier of each person, by their lineage objects' tags (#3903).
-	multiplierBook
 	// Each machine's hints and the newest operation on each secret (#4158): memory only.
 	secretInfoBook
 	// secretOpsSeen is the ids of the machines' secret operations the audit has (#6464).

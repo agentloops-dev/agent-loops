@@ -122,10 +122,9 @@ func TestAnIssueAddsUpItsPRsAndTheirWaste(t *testing.T) {
 	// Up 4, split between the issue and the next PR.
 	d.bankSessionCost(a.ID, wire.Cost{Amount: 7, Currency: "USD"})
 	d.lineageEvent(event("pr.merged", 10))
-	// The merge's multiplierChanged runs away from the caller and reports when it finds a
-	// control plane: wait for it before one is set, so it does not report alongside (#4624).
+	// The merge is told away from the caller (#9493).
 	c.until(t, "the merge told", func(m string, p json.RawMessage) bool {
-		return m == "multiplier/changed" && strings.Contains(string(p), `"github:pr:alexec/agents#10"`)
+		return m == "merges/changed" && strings.Contains(string(p), `"github:pr:alexec/agents#10"`)
 	})
 
 	issue := d.lineageCost(wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#7"})

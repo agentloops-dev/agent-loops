@@ -1954,7 +1954,7 @@
         },
         "label": {
           "type": "string",
-          "description": "alex-todo or needs-account on an issue; review-requested on a pull request with a review requested from the person (#5803), which is no label."
+          "description": "alex-todo on an issue; review-requested on a pull request with a review requested from the person (#5803), which is no label. An open request of another label (needs-account before #10726) is dropped as labelRetired at the next sweep."
         },
         "checklist": {
           "type": "array",

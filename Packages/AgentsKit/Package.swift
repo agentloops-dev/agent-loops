@@ -72,7 +72,7 @@ let package = Package(
         //   ToolbarLayoutLoopTests App/Sources, Shared/UI
         //   ToolsetTests           App/Resources/toolsets
         //   WireSchemaTests        Packages/Wire (schema, daemon, docs)
-        //   GovernanceWordsTests, MachineBrowserTests, MessagesListTests, MultiplierTests,
+        //   GovernanceWordsTests, MachineBrowserTests, MessagesListTests,
         //   WebFixturesTests       Packages/Wire/schema, by WireSchemaTests' schema
         .testTarget(
             name: "AgentsKitRepoTests",

@@ -5126,27 +5126,6 @@
       }
     },
     {
-      "name": "multiplier/count",
-      "x-capability": "multiplier/1",
-      "description": "A host, on its channel 0 (#3903): the Multiplier of the machine's person over all their machines' lineage, cached until a machine sends new lineage, with the best week in the host's timeZone (#3988). agentsWorking and mostAtOnce are absent: the host gives its own.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/MultiplierCountParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/Multiplier"
-        }
-      }
-    },
-    {
       "name": "notices/delivered",
       "x-capability": "notices/1",
       "description": "To the host whose notice it is, on its channel 0 (#2860): the control plane sent it to one of the person's devices, so the host records where on the notice's line.",
