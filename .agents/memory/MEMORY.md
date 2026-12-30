@@ -117,3 +117,4 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [10355-no-kafka-disk-event-transport](10355-no-kafka-disk-event-transport.md) — Alex 2026-12-23: no real Kafka; project events use a disk log in the control plane store
 - [Agents sign up, never ask for credentials](agents-sign-up-never-ask-for-credentials.md) — Alex 2026-12-23: own accounts via agentloops@fastmail.com; only SMS, passkey, root MFA go to Alex (#10356)
 - [Platform connector tests: two parts](platform-connector-tests-two-parts.md) — Alex 2026-12-25 (#10531): local first (scratch app + plane, tunnel, test App and repo), then production on control.agentloops.dev; results per part on the issue
+- [Stop a turn by its seq](stop-a-turn-by-its-seq.md) — #10712: cancelTurn(seq) checks and stops under one l.mu hold; a stale barge-in stopped the next (voice) turn

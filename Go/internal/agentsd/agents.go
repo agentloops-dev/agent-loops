@@ -239,13 +239,9 @@ func (d *Daemon) prompt(r *wire.PromptRequest) error {
 // Only turn seq, the one running when the words came: never the turn that carries them.
 func (d *Daemon) bargeIn(id wire.UUID, seq int) {
 	l := d.live(id)
-	l.mu.Lock()
-	still := l.inTurn && l.turnSeq == seq
-	l.mu.Unlock()
-	if !still {
+	if !l.cancelTurn(seq) {
 		return
 	}
-	l.cancel()
 	d.goJob("barge in", func() {
 		for range bargeInTries {
 			select {
