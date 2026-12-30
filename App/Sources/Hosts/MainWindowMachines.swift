@@ -57,6 +57,18 @@ private struct MainWindowMachineList: View {
     @State private var problem: String?
     @State private var retry = 0
     @Environment(\.mailRefreshes) private var refreshes
+    /// The right-click menu's questions (#10714): Delete…, Remove…, and Stop while sessions work there.
+    @State private var deleting: DaemonAPI.ControlMachine?
+    /// What Delete loses: the worktrees on it with work not pushed (#3979), asked as it opens.
+    @State private var deleteWork: DaemonAPI.StartedMachinePreview?
+    @State private var askingWork = false
+    @State private var removing: DaemonAPI.ControlMachine?
+    @State private var stopping: Stopping?
+
+    private struct Stopping {
+        let machine: DaemonAPI.ControlMachine
+        let names: [String]
+    }
 
     private var known: [DaemonAPI.ControlMachine] { model.controlPlaneHosts ?? [] }
 
@@ -72,8 +84,33 @@ private struct MainWindowMachineList: View {
                      isReading: model.controlPlaneHosts == nil,
                      emptyTitle: query.isEmpty ? "No machines" : "No machines match",
                      emptyLine: query.isEmpty ? "Add a machine with +." : "Clear the search.",
-                     selection: $machine) { host in
+                     selection: $machine,
+                     menu: { host in
+                         // A row with nothing to offer (This Mac, a pool's machine) has no menu.
+                         guard let row = listed.first(where: { $0.id == host }) else { return nil }
+                         let actions = MachineRowActions.of(row, isThisMac: host == .mac)
+                         guard actions.start || actions.stop || actions.delete || actions.remove else { return nil }
+                         return AnyView(menu(row))
+                     }) { host in
             MachineDestination(host: host)
+        }
+        .heldAlert("Delete \(deleting?.name ?? "")?", isPresented: present($deleting), presenting: deleting) { row in
+            Button("Delete", role: .destructive) { Task { await model.deleteMachine(row.id) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { row in
+            Text(MachineRowActions.deleteMessage(row, sessions: sessions(on: row.id), preview: deleteWork, asking: askingWork))
+        }
+        .heldAlert("Remove \(removing?.name ?? "")?", isPresented: present($removing), presenting: removing) { row in
+            Button("Remove", role: .destructive) { Task { await model.removeMachine(row.id) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("It stops connecting, and every window and device stops seeing it. Its agents are left running where they are.")
+        }
+        .heldAlert("Stop \(stopping?.machine.name ?? "")?", isPresented: present($stopping), presenting: stopping) { stop in
+            Button("Stop") { Task { _ = await model.stopHost(stop.machine.id, confirmed: true) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { stop in
+            Text("\(ListFormatter.localizedString(byJoining: stop.names)) \(stop.names.count == 1 ? "is" : "are") working there. Stopping the machine stops them.")
         }
         // A machine that the find leaves out is let go. The project filter leaves none out (#10619).
         .onChange(of: shown.map(\.id)) { _, ids in
@@ -87,6 +124,49 @@ private struct MainWindowMachineList: View {
                 problem = nil
             }
         }
+    }
+
+    /// A machine's right-click menu (#10714), as the Remote's long press: what `MachineRowActions` allows.
+    @ViewBuilder
+    private func menu(_ row: DaemonAPI.ControlMachine) -> some View {
+        let actions = MachineRowActions.of(row, isThisMac: row.id == .mac)
+        if actions.start {
+            Button("Start", icon: "play") { Task { await model.startHost(row.id) } }
+                .disabled(model.hostsBeingStarted.contains(row.id))
+        } else if actions.stop {
+            Button("Stop", icon: "stop") {
+                Task {
+                    // Stop asks only when sessions run there: the control plane says who.
+                    if let names = await model.stopHost(row.id) { stopping = Stopping(machine: row, names: names) }
+                }
+            }
+        }
+        if actions.delete {
+            Divider()
+            Button("Delete \(row.name)…", icon: "trash", role: .destructive) { askDelete(row) }
+        } else if actions.remove {
+            Divider()
+            Button("Remove \(row.name)…", icon: "minus.circle") { removing = row }
+        }
+    }
+
+    /// Delete asks at once, and the machine is asked meanwhile which worktrees have work not pushed.
+    private func askDelete(_ row: DaemonAPI.ControlMachine) {
+        deleteWork = nil
+        askingWork = true
+        deleting = row
+        Task {
+            deleteWork = await model.deletePreview(row.id)
+            askingWork = false
+        }
+    }
+
+    private func sessions(on host: MachineRef) -> Int {
+        model.work.agents.filter { $0.host == host }.count
+    }
+
+    private func present<T>(_ value: Binding<T?>) -> Binding<Bool> {
+        Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } })
     }
 
     private struct OverflowKey: Equatable {
