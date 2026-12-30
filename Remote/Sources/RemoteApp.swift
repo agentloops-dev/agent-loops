@@ -485,7 +485,7 @@ struct RemoteActivityPage: View {
             // Pages of Settings now (#10260); a stale pick shows nothing and the sheet is the way in.
             EmptyView()
         case .machine(let host): RemoteMachinePage(host: host).id(host).paperGround()
-        case .multiplier, .velocity, .cycletime:
+        case .velocity, .cycletime:
             if let project = ProjectPick.wireProject(model.featuredProject), let name = model.shownProjectName {
                 RemoteProjectReportPage(item: item, project: project, name: name).id(project)
             } else {
@@ -601,22 +601,10 @@ private struct RuntimeSignInAsk: ViewModifier {
     }
 }
 
-/// The Multiplier page used by the activity fallbacks.
+/// The detail with nothing picked (#10724: the Multiplier page it showed is gone).
 struct NothingPickedPage: View {
     var body: some View {
-        RemoteMultiplierPage()
-    }
-}
-
-/// The shared Multiplier page (#4116) with the Remote's figures, from the Mac's host.
-struct RemoteMultiplierPage: View {
-    @Environment(RemoteModel.self) private var model
-
-    var body: some View {
-        MultiplierPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt,
-                       agentsWorking: model.agentsWorking, refresh: { await model.refreshMultiplier() })
+        PageEmpty("Nothing picked", icon: "sidebar.left", line: "Pick a session or a page in the sidebar.")
             .staleBanner()
-            .navigationTitle("Multiplier")
-            .toolbarTitleDisplayMode(.inline)
     }
 }

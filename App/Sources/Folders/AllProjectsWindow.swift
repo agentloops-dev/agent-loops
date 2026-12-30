@@ -67,7 +67,7 @@ extension FocusedValues {
 /// Work row opens Issues and Pull requests under it (#10012, #10013); the Connectors
 /// row opens every project's connectors (#10014), the Workflows row every project's workflows (#10015); the
 /// Machines row opens the list of machines across projects; the Reports row opens Cost, Velocity,
-/// Cycle time, Follow-on commits and Multiplier under the filter, with the daily limit at the top of Cost (#10016).
+/// Cycle time and Follow-on commits under the filter, with the daily limit at the top of Cost (#10016).
 ///
 /// With `locked`, it is that project's window (#10010): the same layout, the filter locked to the
 /// project, and Pinned and Recent of the project only.

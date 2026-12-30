@@ -187,12 +187,12 @@ public enum Capability {
     public static let maturity1 = "maturity/1"
     public static let mcpToolLevels1 = "mcp.tool-levels/1"
     public static let mcp1 = "mcp/1"
+    public static let merges1 = "merges/1"
     public static let messagesAll1 = "messages.all/1"
     public static let messagesMarkRead1 = "messages.mark-read/1"
     public static let messagesReply1 = "messages.reply/1"
     public static let messages1 = "messages/1"
     public static let modes1 = "modes/1"
-    public static let multiplier1 = "multiplier/1"
     public static let notices1 = "notices/1"
     public static let options1 = "options/1"
     public static let orgIdentity1 = "org-identity/1"
@@ -568,7 +568,6 @@ public enum Capability {
         "messages/read": "messages/1",
         "messages/reply": "messages.reply/1",
         "modes/remembered": "modes/1",
-        "multiplier/state": "multiplier/1",
         "options/remembered": "options/1",
         "permissions/answer": "permissions/1",
         "permissions/pending": "permissions/1",
@@ -752,9 +751,9 @@ public enum Capability {
         "live/frame": "live.frame/1",
         "mcp/healthChanged": "mcp/1",
         "mcp/hostedChanged": "mcp/1",
+        "merges/changed": "merges/1",
         "modes/changed": "modes/1",
         "move/changed": "sessions.moving/1",
-        "multiplier/changed": "multiplier/1",
         "pages/changed": "pages/1",
         "person/changed": "person/1",
         "pins/changed": "pins/1",
@@ -969,7 +968,6 @@ public enum Capability {
         "machines/watch": "machines.watch/1",
         "maturity/complete": "maturity/1",
         "messages/conversationsAll": "messages.all/1",
-        "multiplier/count": "multiplier/1",
         "notices/take": "notices/1",
         "people/forViews": "people/1",
         "people/setForgeLogins": "people/1",
@@ -1311,7 +1309,6 @@ public enum Capability {
         "messages/markAllRead",
         "messages/read",
         "messages/reply",
-        "multiplier/state",
         "options/remembered",
         "permissions/answer",
         "permissions/pending",

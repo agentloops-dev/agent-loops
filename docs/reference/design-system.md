@@ -233,7 +233,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   - **Machines:** Needs you, **This project** (machines with this project's folders, or that
     Auto machine picks for it). The badge counts only this project's machines' needs. + opens
     app Settings ▸ Machines. Every other machine, and All Machines, are on Welcome ▸ Machines.
-  - **Reports:** Cost, Velocity, Cycle time, Follow-on commits, Multiplier.
+  - **Reports:** Cost, Velocity, Cycle time, Follow-on commits.
   - **Status:** the project's group, under its name (Connectors, Events; #8774),
     with no badge. Events has only the project's folders and what its sessions wait for. The
     **App-wide** group (Runtimes and allowances, Secrets, Accounts, Environment, Your
@@ -270,7 +270,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 | ⌘R | Read the page again (Work, Machines, Reports; Status on the Remote) |
 | ⌥⌘T | Show a chart as a table, or the table as a chart |
 | ← → on a chart | Move between bars |
-| ⌥⌘S, ⌥⌘R, ⌘0 | Cost, Runtimes (Settings on the Mac), Multiplier (stay) |
+| ⌥⌘S, ⌥⌘R | Cost, Runtimes (Settings on the Mac) |
 | Return, Esc, ⌘. | In a sheet: the primary; Cancel. In an alert with a destructive button, Return is Cancel |
 
 An iPad with a keyboard uses the Mac's keys (#9126).
@@ -1273,8 +1273,7 @@ The pages and the plan are in `specs/5139-last-update/spec.md`.
 ## Marks
 
 The Dragon Rider logo, the app's mark, has one source: `scripts/design.sh marks` copies it, and writes
-every app icon, favicon, touch icon and in-app mark (new-session page, first run, pairing, the
-Multiplier's crowd) from it. `scripts/design.sh marks --check` fails
+every app icon, favicon, touch icon and in-app mark (new-session page, first run, pairing) from it. `scripts/design.sh marks --check` fails
 when a committed mark differs.
 
 ## Not on this page

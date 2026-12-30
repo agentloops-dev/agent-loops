@@ -1,8 +1,8 @@
 import Foundation
 
 public extension DaemonAPI {
-    /// The params of a read that takes only the project it asks about (#8952): `velocity/history`,
-    /// `cycletime/history` and `multiplier/state` in a project's window (#8773). Nil asks for every
+    /// The params of a read that takes only the project it asks about (#8952): `velocity/history`
+    /// and `cycletime/history` in a project's window (#8773). Nil asks for every
     /// project, as an older client does.
     struct ProjectScope: Codable, Sendable, Equatable {
         public let project: String?
@@ -214,28 +214,5 @@ public enum ProjectReports {
                                        detail: chart.isEmpty ? "nothing merged" : detail))
         }
         return tiles
-    }
-
-    // MARK: Multiplier
-
-    /// The project's Multiplier figures: the last 7 days in the project.
-    public static func multiplierTiles(_ multiplier: DaemonAPI.Multiplier?) -> [StatTileWords] {
-        guard let multiplier else { return [] }
-        return [
-            StatTileWords(key: "Multiplier", value: multiplier.multiplier.map { "\($0.formatted(.number.precision(.fractionLength(1))))×" } ?? "—",
-                          detail: "last 7 days"),
-            StatTileWords(key: "PRs merged", value: multiplier.prsMerged.formatted(), detail: "last 7 days"),
-            StatTileWords(key: "Engineer-hours", value: multiplier.engineerHours.map { Int($0.rounded()).formatted() } ?? "—",
-                          detail: "last 7 days"),
-            StatTileWords(key: "Agents now", value: multiplier.agentsWorking.formatted(),
-                          detail: "working in this project"),
-        ]
-    }
-
-    /// The Reports rail's Velocity line in a project's window (#9496), from the project's
-    /// Multiplier as its Multiplier page reads it: "66 PRs in the last 7 days".
-    public static func railVelocityWords(_ multiplier: DaemonAPI.Multiplier?) -> String? {
-        guard let multiplier else { return nil }
-        return "\(prs(multiplier.prsMerged)) in the last 7 days"
     }
 }

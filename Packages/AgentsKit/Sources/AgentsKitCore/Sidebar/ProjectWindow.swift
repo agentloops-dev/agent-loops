@@ -91,7 +91,7 @@ public enum ProjectWindowTitle {
         case .workflow, .archivedWorkflows, .allWorkflows: .workflows
         case .allArtifacts, .projectArtifacts, .projectArtifact, .docs: .artifacts
         case .folderMCPServers: .connectors
-        case .spending, .tokens, .time, .velocity, .cycletime, .multiplier: .reports
+        case .spending, .tokens, .time, .velocity, .cycletime: .reports
         case .machine, .allMachines, .resources: .machines
         case .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus,
              .projectConnectorsStatus, .personalConnectorsStatus: .status
