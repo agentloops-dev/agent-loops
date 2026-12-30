@@ -109,8 +109,7 @@ of its disk, kept 7 days. The VM costs money.
     export AGENTS_HOSTED_GITHUB_SECRET=… ACME_EMAIL=you@example.com
     ```
 
-    Billing's three settings, the sign-up settings and the limits below are passed on when
-    they are set. `AGENTS_HOSTED_MACHINE_TYPE` and `AGENTS_HOSTED_DISK_GB` size the VM.
+    The sign-up settings and the limits below are passed on when they are set. `AGENTS_HOSTED_MACHINE_TYPE` and `AGENTS_HOSTED_DISK_GB` size the VM.
 
 3. Check them. With any missing, the script names each, and makes nothing:
 
@@ -192,54 +191,19 @@ limits:
 
 At a limit, nothing is deleted. The next machine, client, write or connection is refused,
 with words that name the limit and the plan, such as "Your Free plan allows 2 machines.
-Remove one, or upgrade at https://agentloops.dev/account." Events older than the plan
+Remove one." Events older than the plan
 keeps are deleted each hour. The account page shows the plan and how much of each limit
 is used.
 
-To put an account on a plan by hand, such as a free Pro account for a tester:
+The service has no paid plan (#10729): every account is on Free unless you put it on Pro
+by hand, such as for a tester:
 
 ```sh
 agents-hosted admin plan <account> pro
 ```
 
-A running control plane has its new limits within a minute.
-
-## Turn billing on
-
-Billing is off until you give the service a Stripe key. With it off, every account is on
-Free unless you put it on a plan by hand, and the account page has no **Upgrade**. With it
-on, a Free account's page has **Upgrade**, which goes to Stripe Checkout for Pro, and an
-account that has paid has **Manage Billing**, which goes to Stripe's customer portal. Stripe
-keeps the cards. The service keeps only each account's Stripe customer and subscription ids.
-
-1. In Stripe, make a product, Dragon Rider Pro, with a monthly price. Keep its id, `price_…`.
-2. Turn on the customer portal (Settings ▸ Billing ▸ Customer portal), so a person can
-   cancel and change their card.
-3. Add a webhook endpoint at `https://<your domain>/billing/webhook` with these events:
-   `checkout.session.completed`, `customer.subscription.updated` and
-   `customer.subscription.deleted`. Keep its signing secret, `whsec_…`.
-4. Put the three values in `deploy/.env`, and start the service again:
-
-    ```sh
-    AGENTS_HOSTED_STRIPE_KEY=sk_live_…
-    AGENTS_HOSTED_STRIPE_PRICE=price_…
-    AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET=whsec_…
-    ```
-
-    A restricted key needs write access to Checkout Sessions and Customer portal only.
-    With a key and no price or signing secret, the service does not start, and says which.
-
-What each event does:
-
-- **Checkout done:** the account is on Pro.
-- **Subscription changed:** Pro while it is `active` or `trialing`, Free otherwise, such as
-  when a payment fails for good.
-- **Subscription ended:** Free. Nothing is deleted, except events older than Free keeps.
-
-A webhook whose signature is wrong or older than five minutes is refused. Each event is
-acted on once, however often Stripe sends it. An event for an account that is deleted is
-ignored, and logged. Test first with Stripe's test keys (`sk_test_…`) and
-`stripe trigger checkout.session.completed`.
+A running control plane has its new limits within a minute. When Pro ends, the idle clock
+starts that day.
 
 ## Back up and restore
 
@@ -333,8 +297,8 @@ page. To delete one yourself, `admin suspend <account> deleting`, wait a minute,
 
 **Idle accounts (#6785):** each hour the service pauses a free account that nobody used for
 90 days, and deletes it 90 days after the pause, at most 10 an hour. A use is the owner's
-sign-in, a client's or a machine's socket to its control plane, or the end of a paid plan;
-a paid account is never paused. A pause is a suspension with the reason "Nobody used this
+sign-in, a client's or a machine's socket to its control plane, or the end of its Pro plan;
+a Pro account is never paused. A pause is a suspension with the reason "Nobody used this
 account for 90 days.": the owner's sign-in lifts it, and so does `admin unsuspend`. Your own
 `admin suspend` is never lifted by a sign-in, and the sweep never deletes it. A deleted
 account's address answers 410 `gone` for 90 days (`hosted/v1/gone/<id>.json`), and
@@ -344,7 +308,7 @@ deletes; `off` does neither.
 **Raise the cap:** set `AGENTS_HOSTED_MAX_ACCOUNTS` and run `hosted-up.sh` again. Nobody on
 the waitlist is admitted by it: they sign in again, or you `admin allow <login>` each.
 
-**Room on the disk (#3121):** a new account, and an upgrade to Pro, are refused when the
+**Room on the disk (#3121):** a new account is refused when the
 plans' storage over all accounts would add up to more than 90% of the store's disk, or
 `AGENTS_HOSTED_STORAGE_TOTAL_GB` when set. A new account then goes on the waitlist, at the
 front, as at the cap. Separately, once the disk itself is 90% full, an account's write that
@@ -367,7 +331,7 @@ pass. They answer only from loopback and `AGENTS_HOSTED_METRICS_FROM`. In
 | `agents_hosted_waitlist` | People on the waitlist |
 | `agents_hosted_copies_running` | Control planes running now |
 | `agents_hosted_signups_total{kind}` | New accounts (`account`) and waitlist entries (`waitlist`) |
-| `agents_hosted_refusals_total{kind}` | Refusals: `blocked`, `closed`, `no_email`, `turnstile`, `rate`, `waitlist_full`, `store`, `full`, `suspended`, `gone`, `certificates`, `upgrade_full`, `disk`, and each plan limit (`machines`, `clients`, `storage`, `connections`) |
+| `agents_hosted_refusals_total{kind}` | Refusals: `blocked`, `closed`, `no_email`, `turnstile`, `rate`, `waitlist_full`, `store`, `full`, `suspended`, `gone`, `certificates`, `disk`, and each plan limit (`machines`, `clients`, `storage`, `connections`) |
 | `agents_hosted_certificates_allowed_total` | New names allowed a certificate |
 | `agents_hosted_disk_bytes{kind}` | The store's disk: `total` and `free` (a file store only) |
 | `agents_hosted_disk_high_water_bytes` | Used bytes past which accounts' writes are refused: 90% of the disk |
@@ -384,7 +348,7 @@ one line per event, and never a code, a key, a token or an email address.
 | --- | --- |
 | `refusals_total{kind="full"}` rises | More control planes are wanted at once than `AGENTS_HOSTED_MAX_COPIES`: raise it, or use a bigger VM |
 | `disk_bytes{kind="total"}` less `disk_bytes{kind="free"}` nears `disk_high_water_bytes`, or `refusals_total{kind="disk"}` rises | The disk is nearly full and accounts can no longer write: grow the disk, run `admin backup` with a smaller `--keep`, prune old images |
-| `storage_promised_bytes` nears `storage_total_bytes`, or `refusals_total{kind="upgrade_full"}` rises | New accounts wait and upgrades are refused: grow the disk, or raise `AGENTS_HOSTED_STORAGE_TOTAL_GB` |
+| `storage_promised_bytes` nears `storage_total_bytes` | New accounts wait: grow the disk, or raise `AGENTS_HOSTED_STORAGE_TOTAL_GB` |
 | `refusals_total{kind="certificates"}` rises | New accounts wait for Let's Encrypt's limits: see #2227 for one wildcard certificate |
 | `refusals_total{kind="rate"}` rises fast | A sign-up flood: lower the rates, or set `AGENTS_HOSTED_SIGNUP=closed` |
 | `https://<domain>/healthz` does not answer | `docker compose logs caddy hosted` on the VM; `docker compose up -d` |
@@ -419,9 +383,6 @@ one line per event, and never a code, a key, a token or an email address.
 | `AGENTS_HOSTED_CERTS_PER_HOUR` | New certificates an hour; 10 |
 | `AGENTS_HOSTED_CERTS_PER_WEEK` | New certificates a week; 40 |
 | `AGENTS_HOSTED_STORAGE_TOTAL_GB` | The most the plans' storage may add up to over all accounts; 90% of a file store's disk when unset |
-| `AGENTS_HOSTED_STRIPE_KEY` | Stripe's secret key; billing is off without it |
-| `AGENTS_HOSTED_STRIPE_PRICE` | The Pro plan's price, `price_…` |
-| `AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET` | The webhook endpoint's signing secret, `whsec_…` |
 | `AGENTS_HOSTED_METRICS_PORT` | The metrics' port; 9795, `off` for none |
 | `AGENTS_HOSTED_METRICS_FROM` | Who else may read the metrics, besides loopback |
 

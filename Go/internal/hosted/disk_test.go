@@ -3,8 +3,6 @@ package hosted
 import (
 	"context"
 	"errors"
-	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -133,34 +131,5 @@ func TestTheStorageTotal(t *testing.T) {
 	s = &Service{disk: &disk{}}
 	if _, ok := s.storageTotal(); ok {
 		t.Fatal("a total with no disk")
-	}
-}
-
-// #3121: an upgrade whose Pro storage would take the plans' total past the disk is
-// refused before Stripe, in words, and counted.
-func TestAnUpgradePastTheTotalIsRefused(t *testing.T) {
-	f := &fakeStripe{}
-	// Room for the Free account, not for it on Pro.
-	s, newBrowser := startWith(t, Config{Store: store.NewMemory(), SignUp: SignUpOpen, Stripe: f, StripePrice: "price_pro",
-		StripeWebhookSecret: webhookSecret, StorageTotal: 10 * gigabyte})
-	b := newBrowser()
-	if !madeAccount(b.signIn("good")) {
-		t.Fatal("not signed up")
-	}
-	acc, err := s.accounts.bySignIn(context.Background(), new(gitHubSignIn(42, "")))
-	if err != nil || acc == nil {
-		t.Fatal("no account", err)
-	}
-	res, page := b.post("https://"+domain+"/account/upgrade", url.Values{"token": {s.sessions.form(acc.ID)}})
-	if res.StatusCode != http.StatusOK || !strings.Contains(page, "no room for more Pro plans") {
-		t.Fatalf("%d %s", res.StatusCode, page)
-	}
-	if len(f.checkouts) != 0 {
-		t.Fatal("a checkout past the total")
-	}
-	s.metrics.mu.Lock()
-	defer s.metrics.mu.Unlock()
-	if s.metrics.refusals["upgrade_full"] != 1 {
-		t.Fatal(s.metrics.refusals)
 	}
 }

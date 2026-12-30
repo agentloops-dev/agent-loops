@@ -111,7 +111,7 @@ func (s *Service) startCopy(ctx context.Context, id string) (*copyRunning, error
 	if err != nil {
 		return nil, fmt.Errorf("its control key: %w", err)
 	}
-	agents := &agentsCap{plan: PlanOf(acc), account: "https://" + s.cfg.Domain + "/account"}
+	agents := &agentsCap{plan: PlanOf(acc)}
 	cfg := s.copyConfig(id, st, key, agents)
 	service, err := controlplane.New(cfg)
 	if err != nil {
@@ -301,7 +301,7 @@ func connectionsAllowed(p *Plan) string {
 // connectionsRefusal is the connections refusal's line, read back without counting a
 // second refusal.
 func connectionsRefusal(l *limitedStore, p *Plan) *LimitError {
-	return &LimitError{Plan: *p, Limit: "connections", Allows: connectionsAllowed(p), Do: "Close one", Account: l.account}
+	return &LimitError{Plan: *p, Limit: "connections", Allows: connectionsAllowed(p), Do: "Close one"}
 }
 
 // inUse is an account's copy when it is running, in use until done is called with it.
@@ -465,7 +465,6 @@ func (s *Service) sweepIdleEvery(every time.Duration) {
 			s.sweepRecords()
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			s.sweepAccounts(ctx)
-			s.sweepStripeEvents(ctx)
 			s.sweepCounts(ctx)
 			cancel()
 		}

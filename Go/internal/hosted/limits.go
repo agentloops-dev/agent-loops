@@ -52,7 +52,6 @@ const recountAfter = 24 * time.Hour
 // limitedStore is an account's store, held to its plan.
 type limitedStore struct {
 	store.Store
-	account string
 	// Told each refusal's limit, for the metrics; nil in tests.
 	onRefuse func(limit string)
 	// Whether the disk is past its high-water mark (#3121); nil in tests.
@@ -82,8 +81,6 @@ var countedFolders = map[string]func(Plan) (int, string, string){
 // 1003 FR-022): the control plane asks it how many may run, each time it is asked how
 // many run now. setPlan changes it as sweepAccounts rereads the account.
 type agentsCap struct {
-	account string
-
 	mu   sync.Mutex
 	plan Plan
 }
@@ -105,7 +102,7 @@ func (a *agentsCap) gate(running int) error {
 	}
 	return &LimitError{Plan: p, Limit: "agents running at once",
 		Allows: plural(p.AgentsRunning, "agent running at once", "agents running at once"),
-		Do:     "Wait for one to finish", Account: a.account}
+		Do:     "Wait for one to finish"}
 }
 
 func (l *limitedStore) setPlan(p *Plan) {
@@ -130,7 +127,7 @@ func (l *limitedStore) refuse(p *Plan, limit, allows, do string) *LimitError {
 	if l.onRefuse != nil {
 		l.onRefuse(limit)
 	}
-	return &LimitError{Plan: *p, Limit: limit, Allows: allows, Do: do, Account: l.account}
+	return &LimitError{Plan: *p, Limit: limit, Allows: allows, Do: do}
 }
 
 // Get reads, and remembers the size of a record it knew, so a rewrite after a read uses
@@ -325,7 +322,7 @@ func count(ctx context.Context, st store.Store) (int64, error) {
 // limitedFor is an account's store held to its plan, its bytes from the kept count, or
 // counted again when there is none or it is old.
 func (s *Service) limitedFor(ctx context.Context, acc *Account) (*limitedStore, error) {
-	l := &limitedStore{Store: accountStore(s.cfg.Store, acc.ID), account: "https://" + s.cfg.Domain + "/account",
+	l := &limitedStore{Store: accountStore(s.cfg.Store, acc.ID),
 		plan: PlanOf(acc), onRefuse: s.metrics.refused, diskFull: s.disk.full}
 	var u usage
 	if o, err := s.cfg.Store.Get(ctx, usageKey(acc.ID)); err != nil {

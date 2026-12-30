@@ -83,6 +83,8 @@ The waitlist entry is written with `store.Absent`, so two tabs make one. The pla
 
 ### Billing (#2225) — `Go/internal/hosted/billing/`
 
+**Removed (#10729, Alex 2026-12-30):** the paid plan through Stripe (billing, Checkout, the customer portal and the webhook). The hosted service stays, free; Pro is a plan the operator sets by hand. #10729 says what billing did and how to bring it back.
+
 ```go
 type Stripe interface {
     Checkout(ctx context.Context, account, customer string) (url string, err error)

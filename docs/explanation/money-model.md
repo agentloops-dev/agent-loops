@@ -35,6 +35,7 @@ It keeps the project if all the work in the hour was for one project.
 See [Compute spend](../reference/reports.md#compute-spend-5525).
 
 Cost centres, seat prices, budgets, spending limits, the monthly statement, the read API,
-OpenCost and the OTLP export were removed in #10654; that issue says how to bring them back.
+OpenCost and the OTLP export were removed in #10654, and the hosted service's paid plan
+through Stripe in #10729; each issue says how to bring its part back.
 
 See [Reports](../reference/reports.md) for the API and exports.
