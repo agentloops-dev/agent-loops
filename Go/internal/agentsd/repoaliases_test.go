@@ -105,7 +105,7 @@ func TestTheCheckLearnsAMoveFromGitHub(t *testing.T) {
 // #5332: the cost ledger keeps the PRs it banked before the repo moved twice (alexec/agents,
 // then agentloops-dev/agents, then agentloops-dev/agent-loops) under the old names, and the
 // lineage names their sessions' links by the name now. Each PR is one node by the name now:
-// its sessions come back, the Multiplier counts every merge, and a PR banked under two names
+// its sessions come back, Velocity counts every merge, and a PR banked under two names
 // is one merge with both costs.
 func TestTheLedgerNamesAMovedRepoByItsNameNow(t *testing.T) {
 	noAliases(t)
@@ -153,7 +153,7 @@ func TestTheLedgerNamesAMovedRepoByItsNameNow(t *testing.T) {
 	d.workMu.Lock()
 	d.refreshCostLinksLocked()
 	f := d.costLedgerLocked()
-	merges := d.multiplierMergesLocked()
+	merges := d.mergesLocked()
 	d.workMu.Unlock()
 	if len(f.Nodes) != 5 || len(merges) != 5 {
 		t.Fatalf("nodes %d, merges %d, want 5 and 5: %v", len(f.Nodes), len(merges), slices.Collect(maps.Keys(f.Nodes)))

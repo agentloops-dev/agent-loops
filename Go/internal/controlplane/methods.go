@@ -23,7 +23,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -1435,8 +1434,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		return m.hostLockMethod(ctx, host, method, params)
 	case wire.CallMachineSecretKey.Name, wire.CallMachineSecretRelease.Name:
 		return m.secretReleaseMethod(ctx, host, method, params)
-	case "multiplier/count":
-		return m.countMultiplier(ctx, host, params)
 	case "usage/rollup":
 		return m.keepUsageRollup(ctx, host, params)
 	case wire.CallApprovalsList.Name:
@@ -1636,20 +1633,6 @@ func (m *Methods) takeNotice(ctx context.Context, host string, params json.RawMe
 		return nil, fail(notSupported, "This control plane keeps no user settings.")
 	}
 	return m.s.users.TakeNotice(ctx, m.s.ownerOf(host), limits)
-}
-
-// countMultiplier is multiplier/count. An older host sends {}: its weeks are UTC's, and its
-// baseline is 1.4.
-func (m *Methods) countMultiplier(ctx context.Context, host string, params json.RawMessage) (any, error) {
-	var count wire.MultiplierCountParams
-	if len(params) > 0 {
-		_ = json.Unmarshal(params, &count)
-	}
-	var prs float64
-	if count.PrsPerWeek != nil {
-		prs = *count.PrsPerWeek
-	}
-	return m.s.multiplierCount(ctx, host, zoneOf(count.TimeZone), lineage.BaselineOf(prs, ""), time.Now())
 }
 
 // keepUsageRollup is usage/rollup: it keeps the machine's usage, and weighs a bot's spend

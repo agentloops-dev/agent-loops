@@ -22,16 +22,13 @@ public enum SidebarItem: Hashable, Sendable {
     case archivedSessions(FolderKey)
     /// A folder's archived workflows, as a page (#4448), by name.
     case archivedWorkflows(FolderKey)
-    /// The Multiplier page (#3986, #10660): what the window shows with nothing else open, first
-    /// under Reports so there is a way back to it.
-    case multiplier
     case spending
     /// The tokens the work used, and the token limits (#956): Cost's figures in tokens.
     case tokens
     /// Where the time of running chats went (#852): the agent, its tools, and waiting.
     case time
-    /// The pull requests that landed, over time (#4597): the Multiplier's count drawn by hour,
-    /// day and week. Core: the Remote has it under Status, after the Multiplier (#4758).
+    /// The pull requests that landed, over time (#4597): the agents' merges drawn by hour,
+    /// day and week. Core: the Remote has it under Reports (#4758).
     case velocity
     /// How long the person's work took to land, over time (#6648). Core: the Remote and the
     /// web page have it under Reports.

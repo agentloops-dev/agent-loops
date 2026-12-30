@@ -71,9 +71,13 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
         /// A pull request's image links under its "## Screenshots" heading.
         public var screenshots: [URL]?
         public var author: String?
+        /// agentsd's sweep sets it each time it sees the item open with its label (#10727).
+        public var seenAt: Date
 
         public init(provider: String, repo: String, item: String, number: Int, url: URL, label: String,
-                    checklist: [ChecklistLine] = [], screenshots: [URL]? = nil, author: String? = nil) {
+                    checklist: [ChecklistLine] = [], screenshots: [URL]? = nil, author: String? = nil,
+                    seenAt: Date) {
+            self.seenAt = seenAt
             self.provider = provider
             self.repo = repo
             self.item = item

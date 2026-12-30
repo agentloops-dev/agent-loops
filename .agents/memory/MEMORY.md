@@ -78,6 +78,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Browser screenshots refuse /tmp](browser-screenshots-land-in-the-main-checkout.md) — browser_take_screenshot refuses /tmp (3 sessions on 2026-12-24); write to your worktree's build/, then move
 - [Browser tool argument names](browser-tool-argument-names.md) — browser_click takes `target` (not `ref`), browser_find takes `text` or `regex` (not `query`); load the schema first
 - [Lineage tests fail on Mac main](lineage-tests-fail-on-mac-main.md) — health/sessions/signin agentsd tests fail on main on the Mac; check on a main copy, let Linux CI prove them
+- [The screen lease goes at turn end](screen-lease-goes-at-turn-end.md) — letGoOfScreen releases "screen" when a turn ends; lease tests use their own name ("rig") (#10422)
 - [Toolbar draws catalogue symbols empty](toolbar-draws-catalogue-symbols-empty.md) — macOS 27 toolbar items lose Image("lucide.x"); use Image(toolbarIcon:) there, Image(icon:) elsewhere (#4976)
 - [Outside code is not built here](outside-code-is-not-built-here.md) — cloning/building SwiftDraw or running picosvg was refused; data tarballs are fine; prefer platform libraries (#4976)
 - [The repo is agent-loops](repo-is-agent-loops.md) — agentloops-dev/agent-loops since 2026-11-13 (#5296); old names redirect; daemon alias learnt daily

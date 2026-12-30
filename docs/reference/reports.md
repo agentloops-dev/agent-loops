@@ -1,7 +1,7 @@
 ---
 diataxis: reference
 devices: [mac, iphone, ipad]
-description: The Mac's Reports page (Cost, Velocity, Cycle time, Follow-on commits and Multiplier), and the usage, cost and time that each machine sends to the control plane.
+description: The Mac's Reports page (Cost, Velocity, Cycle time and Follow-on commits), and the usage, cost and time that each machine sends to the control plane.
 ---
 
 # Reports
@@ -12,8 +12,8 @@ sends.
 
 ## The Reports page
 
-On the Mac, **Reports** in the sidebar has the tabs **Cost**, **Velocity**, **Cycle time**,
-**Follow-on commits** and **Multiplier**. The project filter limits each tab to one
+On the Mac, **Reports** in the sidebar has the tabs **Cost**, **Velocity**, **Cycle time**
+and **Follow-on commits**. The project filter limits each tab to one
 project, or shows all projects (#10650).
 
 - **Cost** has the tabs **Spend**, **Tokens** and **Time**. See
@@ -22,9 +22,8 @@ project, or shows all projects (#10650).
   each took.
 - **Follow-on commits** shows the commits added to a pull request after it opened, as a
   mean per bar with P50, P85 and P95 (#10090, #10448). It is on the Mac only.
-- **Multiplier** shows the Multiplier, the crowd and your bests.
 
-On the iPhone and the iPad, Reports has **Multiplier** and **Velocity** only.
+On the iPhone and the iPad, Reports has **Cost**, **Velocity** and **Cycle time**.
 
 ### Spend on a machine
 
