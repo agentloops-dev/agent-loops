@@ -43,6 +43,24 @@ public enum ProviderCarrier {
         return "\(provider.machineName ?? "Its machine") is offline: its machines can’t be started or stopped until it is back."
     }
 
+    /// The card's list failure and carrier lines (#10587). An offline carrier is said once: by the
+    /// set-up's note when `noted` (a guided card's note says it), else by `offline(_:)`. Its list
+    /// failure ("…, which carries it, is offline.") then says nothing more, so it is left out.
+    public static func cardLines(_ provider: DaemonAPI.ProviderSummary, noted: Bool) -> (problem: String?, carrier: String?) {
+        let isOffline = provider.machineOffline == true
+        var problem: String?
+        if let failure = provider.problem, !provider.current || provider.listedAt == nil,
+           provider.oauth?.disconnected != true, !noted, !isOffline {
+            problem = "Could not list: \(failure)"
+        }
+        let carrier: String? = if isOffline {
+            noted ? nil : offline(provider)
+        } else {
+            carriedBy(provider) ?? (provider.preset != nil ? notCarried : nil)
+        }
+        return (problem, carrier)
+    }
+
     /// On its card when no machine carries it (made before #3398).
     public static let notCarried = "No machine carries it: choose one with Edit…, and give its secrets again."
 

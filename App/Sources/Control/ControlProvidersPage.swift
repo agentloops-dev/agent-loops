@@ -288,9 +288,9 @@ struct ControlProvidersPage: View {
             if oauth.disconnected { parts.append(DigitalOceanConnectWords.disconnected) }
             if let account = DigitalOceanConnectWords.accountLine(oauth) { parts.append(account) }
         }
-        if let problem = provider.problem, !provider.current || provider.listedAt == nil, provider.oauth?.disconnected != true, !noted {
-            parts.append("Could not list: \(problem)")
-        }
+        // An offline carrier is said once (#10587): by the note, else by the carrier line.
+        let lines = ProviderCarrier.cardLines(provider, noted: noted)
+        if let problem = lines.problem { parts.append(problem) }
         if let at = provider.listedAt {
             parts.append("\(provider.current ? "Listed" : "Showing what it listed at") \(at.formatted(date: .omitted, time: .shortened))")
         }
@@ -298,13 +298,7 @@ struct ControlProvidersPage: View {
         if provider.listedAt != nil { parts.append(MachineProviderWords.machineCount(provider.workspaces.count)) }
         if let tool = provider.sshToolMissing { parts.append("needs \(tool) for ssh") }
         // The machine that carries it (#3496), and when it is offline.
-        if let offline = ProviderCarrier.offline(provider) {
-            parts.append(offline)
-        } else if let carried = ProviderCarrier.carriedBy(provider) {
-            parts.append(carried)
-        } else if provider.preset != nil {
-            parts.append(ProviderCarrier.notCarried)
-        }
+        if let carrier = lines.carrier { parts.append(carrier) }
         // Commands written for it that give no ssh (#975); a preset's own way in is its own.
         if provider.preset == nil, !provider.workspaces.isEmpty, provider.workspaces.allSatisfy({ $0.ssh == nil }) {
             parts.append("⚠ No ssh destination: these machines cannot join from Machines, and starting agentsd over ssh will not work for them. Add one by hand: `user@{field}`.")
