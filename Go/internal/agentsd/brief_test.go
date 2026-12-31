@@ -10,7 +10,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -442,7 +441,6 @@ func TestSessionStartsIgnoreRetiredPersonas(t *testing.T) {
 // characters that the daemon holds back until the turn ends (#1001, chunkseam.go), so
 // each answer is read only after its turn has ended (#5924).
 func TestVoiceModeTextGoesBeforeTheWords(t *testing.T) {
-	flaky.UnderLoad(t, "#10712")
 	t.Parallel()
 
 	fakeRuntimes(t)
@@ -462,6 +460,39 @@ func TestVoiceModeTextGoesBeforeTheWords(t *testing.T) {
 		"the third end", ranThenEnded(t, id))
 	if said := agentMessages(d, id); strings.Count(said, "Before: ") != 2 || !strings.HasSuffix(said, "Before: ") {
 		t.Fatalf("said %q", said)
+	}
+}
+
+// A barge-in stops only the turn that ran when the words came (#10712): one that began
+// since, the turn that carries the words, keeps going. The look and the stop are one hold
+// of the lock, so the next turn cannot begin between them.
+func TestABargeInStopsOnlyItsOwnTurn(t *testing.T) {
+	t.Parallel()
+
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	l := d.live(store.NewUUID())
+	l.mu.Lock()
+	l.inTurn, l.turnSeq = true, 2 // turn 1 ended and the words' turn began
+	l.mu.Unlock()
+	if l.stopTurn(1) || l.cancelTurn(1) {
+		t.Fatal("turn 1's stop stopped turn 2")
+	}
+	l.mu.Lock()
+	stopped, stops := l.stopped, l.stops
+	l.mu.Unlock()
+	if stopped || stops != 0 {
+		t.Fatalf("turn 2 stopped %v, stops %d", stopped, stops)
+	}
+	if !l.cancelTurn(2) {
+		t.Fatal("turn 2's own stop did nothing")
+	}
+	l.mu.Lock()
+	stopped = l.stopped
+	l.inTurn = false
+	l.mu.Unlock()
+	if !stopped {
+		t.Fatal("turn 2 not stopped by its own stop")
 	}
 }
 

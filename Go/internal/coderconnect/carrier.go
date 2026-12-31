@@ -257,37 +257,40 @@ func (c *Carrier) StagedValues(id string) (map[string]string, bool) {
 // credential it has (an account change is a new provider), the next generation, written in
 // one write. A scoped token it replaces is then revoked in Coder; a failed revoke is logged
 // and said, and the new credential stays.
-func (c *Carrier) Keep(ctx context.Context, provider, id string) (Credential, error) {
+func (c *Carrier) Keep(ctx context.Context, provider, id string) (Credential, string, error) {
 	c.mu.Lock()
 	c.sweep()
 	s, ok := c.staged[id]
 	delete(c.staged, id)
 	c.mu.Unlock()
 	if !ok {
-		return Credential{}, failure(Expired, "That Coder credential was given too long ago, or to another machine: give it again.")
+		return Credential{}, "", failure(Expired, "That Coder credential was given too long ago, or to another machine: give it again.")
 	}
 	old, oldToken := Kept(c.Store.Values(provider))
 	cred := s.credential
 	if old != nil {
 		if old.Deployment != cred.Deployment || old.UserID != cred.UserID {
-			return Credential{}, fmt.Errorf("that credential is for %s on %s, not %s: connect it as another provider",
+			return Credential{}, "", fmt.Errorf("that credential is for %s on %s, not %s: connect it as another provider",
 				cred.Username, cred.Deployment, old.Username)
 		}
 		cred.Generation = old.Generation + 1
 	}
 	values, err := cred.secrets(s.token)
 	if err != nil {
-		return Credential{}, err
+		return Credential{}, "", err
 	}
 	if err := c.Store.Set(provider, values); err != nil {
-		return Credential{}, errors.New("this machine could not keep the Coder credential")
+		return Credential{}, "", errors.New("this machine could not keep the Coder credential")
 	}
+	notRevoked := ""
 	if old != nil && oldToken != "" && oldToken != s.token {
 		if err := c.revoke(ctx, old, oldToken); err != nil {
+			// #10586: said to the person, who revokes it in Coder.
 			log.Printf("coder: %s's old credential was not revoked in Coder: %v", provider, err)
+			notRevoked = err.Error()
 		}
 	}
-	return cred, nil
+	return cred, notRevoked, nil
 }
 
 // Start begins Coder OAuth with PKCE S256: with clientID, the admin's app (with its secret
@@ -475,8 +478,9 @@ func (c *Carrier) Fresh(ctx context.Context, provider string) (bool, error) {
 
 // Revoke revokes provider's credential in Coder before it is forgotten: an OAuth grant at
 // the revocation endpoint, a scoped token by deleting its key. A session or the CLI's
-// session is not revoked: it is the person's own sign-in. A failed revoke is said; the
-// secrets go all the same, and the person revokes it in Coder.
+// session is not revoked: it is the person's own sign-in. A failed revoke is said, in words
+// for the person that name the key and say how to revoke it (NotRevoked, #10586); the
+// secrets go all the same.
 func (c *Carrier) Revoke(ctx context.Context, provider string) error {
 	cred, token := Kept(c.Store.Values(provider))
 	if cred == nil || token == "" {
@@ -485,22 +489,37 @@ func (c *Carrier) Revoke(ctx context.Context, provider string) error {
 	return c.revoke(ctx, cred, token)
 }
 
+// revoke is Revoke for one credential: its error is NotRevoked's words.
 func (c *Carrier) revoke(ctx context.Context, cred *Credential, token string) error {
+	why := c.revokeWhy(ctx, cred, token)
+	if why == "" {
+		return nil
+	}
+	return failure(NeedsPermission, "%s", NotRevoked(cred.Deployment, cred.Method, keyID(token), why, cred.ExpiresAt))
+}
+
+// revokeWhy revokes one credential: "" when it was revoked or there is nothing to revoke,
+// else why not.
+func (c *Carrier) revokeWhy(ctx context.Context, cred *Credential, token string) string {
 	switch cred.Method {
 	case MethodToken:
 		err := (&Client{Deployment: cred.Deployment, Token: token, HTTP: c.HTTP}).DeleteKey(ctx)
-		if s := status(err); s == http.StatusForbidden || s == http.StatusNotFound {
+		switch s := status(err); {
+		case err == nil:
+			return ""
+		case s == http.StatusForbidden || s == http.StatusNotFound:
 			// A scoped token has no api_key scope, so it can't delete itself (seen on v2.39.7,
 			// #9829); giving it one would let it delete every key of the account.
-			return failure(NeedsPermission, "Dragon Rider's token for %s could not revoke itself: delete it in Coder at %s/settings/tokens; until then it works until it expires",
-				cred.Username, cred.Deployment)
+			return "a scoped key cannot delete itself on Coder"
+		case s != 0:
+			return fmt.Sprintf("Coder answered %d", s)
 		}
-		return err
+		return deploymentHost(cred.Deployment) + " did not answer"
 	case MethodSession, MethodCLI:
-		return nil
+		return ""
 	}
 	if cred.RevokeURL == "" {
-		return fmt.Errorf("%s has no OAuth revocation: revoke Dragon Rider on its OAuth2 apps page", cred.Deployment)
+		return deploymentHost(cred.Deployment) + " has no OAuth revocation"
 	}
 	revoke := cred.Refresh
 	if revoke == "" {
@@ -512,18 +531,18 @@ func (c *Carrier) revoke(ctx context.Context, cred *Credential, token string) er
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cred.RevokeURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return err
+		return err.Error()
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	res, err := (&Client{HTTP: c.HTTP}).http().Do(req)
 	if err != nil {
-		return fmt.Errorf("%s could not be reached to revoke", cred.Deployment)
+		return deploymentHost(cred.Deployment) + " did not answer"
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusNoContent {
-		return fmt.Errorf("%s answered %d to the revoke", cred.Deployment, res.StatusCode)
+		return fmt.Sprintf("Coder answered %d", res.StatusCode)
 	}
-	return nil
+	return ""
 }
 
 // Refused says a call's failure is Coder refusing provider's credential (401): expired when

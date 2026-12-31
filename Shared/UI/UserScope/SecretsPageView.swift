@@ -539,6 +539,27 @@ private struct SecretDetail: View {
         .pageDetail(isEditing: isEditing, reset: reset)
     }
 
+    /// Ask before use on one of Yours is sealed with the value (#4016). This app opens its own
+    /// copy and seals it again with the switch moved (#10620). Before, the switch only opened
+    /// Edit, and nothing changed until the value was typed and saved, though the switch
+    /// showed the change. With no copy to open (the Remote has no key), Edit opens with the
+    /// switch moved and says why the value is needed.
+    private func setYoursAsk(_ on: Bool) async {
+        guard let row else { return }
+        saving = true
+        defer { saving = false }
+        if let show, let value = await show.valueToSealAgain(row, on: control) {
+            problem = await save(value, on, item.description)
+            return
+        }
+        edit(true)
+        // After Edit's reset, which runs when isEditing changes.
+        Task { @MainActor in
+            ask = on
+            problem = SecretsPage.askNeedsValue
+        }
+    }
+
     private func reset() {
         about = item.description ?? ""
         ask = item.asksBeforeUse
@@ -586,9 +607,7 @@ private struct SecretDetail: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Toggle(AskBeforeUseWords.toggle, isOn: Binding(get: { item.asksBeforeUse }, set: { on in
                             if item.place == .yours {
-                                // Sealed with the value: Edit opens with the switch moved.
-                                edit(true)
-                                Task { @MainActor in ask = on }
+                                Task { @MainActor in await setYoursAsk(on) }
                             } else {
                                 Task { problem = await setAsk(on) }
                             }
@@ -598,7 +617,7 @@ private struct SecretDetail: View {
                         #if os(macOS)
                         .accessibilityLabel(AskBeforeUseWords.toggle)
                         #endif
-                        .disabled(control == nil && item.place == .yours)
+                        .disabled((control == nil || saving) && item.place == .yours)
                         Text(AskBeforeUseWords.hint(item.asksBeforeUse)).appText(.fine).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }

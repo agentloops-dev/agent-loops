@@ -46,7 +46,7 @@ func TestLiveCoderSetup(t *testing.T) {
 		}
 		id, _, err := c.Stage(ctx, deployment, MethodToken, made.Key, false)
 		must(t, err)
-		_, err = c.Keep(ctx, "p", id)
+		_, _, err = c.Keep(ctx, "p", id)
 		must(t, err)
 	case "oauth":
 		var app struct {

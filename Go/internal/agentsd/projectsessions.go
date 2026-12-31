@@ -34,7 +34,6 @@ var sessionMethods = map[string]sessionKind{
 	wire.CallAgentsArchive.Name:              sessionAgentID,
 	wire.CallAgentsBranchFrom.Name:           sessionAgentID,
 	wire.CallAgentsCancelContinue.Name:       sessionAgentID,
-	wire.CallAgentsCharge.Name:               sessionAgentID,
 	wire.CallAgentsContinueInFolder.Name:     sessionAgentID,
 	wire.CallAgentsContinueInNew.Name:        sessionAgentID,
 	wire.CallAgentsContinueInNewSession.Name: sessionAgentID,

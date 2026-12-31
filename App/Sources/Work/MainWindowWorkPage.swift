@@ -78,6 +78,8 @@ struct MainWindowWorkPage: View {
     @Binding var tab: WorkList.Kind
     /// A list or an item asked for from elsewhere (⌘K, another project's link): shown, then cleared.
     @Binding var asked: WorkPlace?
+    /// Told the Work model once it is made, so the window's mouse Back and Forward step it (#10546).
+    var shown: (MainWindowWorkModel) -> Void = { _ in }
     @State private var work: MainWindowWorkModel?
 
     var body: some View {
@@ -106,7 +108,9 @@ struct MainWindowWorkPage: View {
         }
         .onAppear {
             guard work == nil else { return }
-            work = MainWindowWorkModel(base: model, lists: lists, filter: filter, tab: asked?.kind ?? tab)
+            let made = MainWindowWorkModel(base: model, lists: lists, filter: filter, tab: asked?.kind ?? tab)
+            work = made
+            shown(made)
             showAsked()
         }
         .onChange(of: asked) { showAsked() }

@@ -1,7 +1,7 @@
 ---
 diataxis: reference
 devices: [mac, iphone, ipad]
-description: The Mac's Reports page (Cost, Velocity, Cycle time, Follow-on commits and Multiplier), and the usage, cost and time that each machine sends to the control plane.
+description: The Mac's Reports page (Cost, Velocity, Cycle time and Follow-on commits), and the usage, cost and time that each machine sends to the control plane.
 ---
 
 # Reports
@@ -12,8 +12,8 @@ sends.
 
 ## The Reports page
 
-On the Mac, **Reports** in the sidebar has the tabs **Cost**, **Velocity**, **Cycle time**,
-**Follow-on commits** and **Multiplier**. The project filter limits each tab to one
+On the Mac, **Reports** in the sidebar has the tabs **Cost**, **Velocity**, **Cycle time**
+and **Follow-on commits**. The project filter limits each tab to one
 project, or shows all projects (#10650).
 
 - **Cost** has the tabs **Spend**, **Tokens** and **Time**. See
@@ -22,23 +22,17 @@ project, or shows all projects (#10650).
   each took.
 - **Follow-on commits** shows the commits added to a pull request after it opened, as a
   mean per bar with P50, P85 and P95 (#10090, #10448). It is on the Mac only.
-- **Multiplier** shows the Multiplier, the crowd and your bests.
 
-On the iPhone and the iPad, Reports has **Multiplier** and **Velocity** only.
+On the iPhone and the iPad, Reports has **Cost**, **Velocity** and **Cycle time**.
 
 ### Spend on a machine
 
-On a machine, call `usage/spend` with a range to read its spend breakdown by project, epic
-and feature. Each breakdown adds up to the spend in its scope, by currency. An empty key
-means **Unassigned**. If a day reaches its row limit, the excess goes to **Other**.
+On a machine, call `usage/spend` with a range to read its spend by runtime
+(`byRuntime`), by currency. If a day reaches its row limit, the excess goes to **Other**.
 
-The machine keeps the project and initiative it knew at the time of banking.
-Changes to a folder's project, an issue's parent or a feature label apply to
-future charges. Older report rows have no epic or feature stamp. They count as
-Unassigned in those breakdowns.
-
-For a Lineage total, call `lineage/cost` with node kind `epic` and the full issue
-ref, or kind `feature` and the name after `feature:`.
+A row keeps the project its folder was in when the machine added it. Rows from before
+#10728 had a `charge` (project, epic, feature): it is not read now, and the machine adds
+those rows into the row of their folder, runtime and project.
 
 ### Compute spend (#5525)
 
@@ -49,10 +43,10 @@ control plane meters every listed, linked machine that has a price: one billed w
 exists is metered also when it is off, and one billed while it runs only when it runs.
 It then splits the hour over the machine's own usage of that hour, by working time
 (over the whole working time when parallel agents worked more than the hour). Each part
-keeps that work's project, epic and feature. The rest is `idle`. Idle keeps the project
+keeps that row's folder and project. The rest is idle, with no folder. Idle keeps the project
 when all the hour's work was in one; otherwise it has none. The split is done again for the
 hour before, as a machine sends an hour's usage after it ends. A machine's compute lines are
-rows of its own, with `charge.kind` `compute`, no runtime, no tokens and no working time,
+rows of its own, with no runtime, no tokens and no working time,
 under the same hours (7 days) and days (13 months) as its usage. An hour when the control
 plane was not running is not banked.
 

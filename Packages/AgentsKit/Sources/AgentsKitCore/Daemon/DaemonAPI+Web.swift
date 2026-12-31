@@ -131,7 +131,6 @@ public extension DaemonAPI {
                 Row(Method.changesUndoTurn, params: UndoTurnRequest.self, result: UndoTurnResult.self, kind: .hostRequest),
                 Row(Method.costState, params: Empty.self, result: CostState.self, kind: .hostRequest),
                 // The usage charts on Cost (#823).
-                Row(Method.agentsCharge, params: ChargeSessionRequest.self, result: Agent.self, kind: .hostRequest),
                 Row(Method.usageHistory, params: Empty.self, result: UsageHistory.self, kind: .hostRequest),
                 // The Time page (#852).
                 Row(Method.timeHistory, params: Empty.self, result: TimeHistory.self, kind: .hostRequest),
@@ -145,7 +144,6 @@ public extension DaemonAPI {
                 Row(Method.reportsFeatures, params: Empty.self, result: FeatureUsage.self, kind: .hostRequest),
                 // How large each declared store is (#6906): Reports ▸ Store sizes.
                 Row(Method.reportsProblem, params: ProblemReportRequest.self, result: ProblemReport.self, kind: .hostRequest),
-                Row(Method.multiplierState, params: Empty.self, result: Multiplier.self, kind: .hostRequest),
                 Row(Method.eventsList, params: EventsListRequest.self, result: EventsPage.self, kind: .hostRequest),
                 Row(Method.resourcesSnapshot, params: Empty.self, result: LeaseSnapshot.self, kind: .hostRequest),
                 // The MCP servers the host runs for every agent (#488), for the Resources page.
@@ -531,7 +529,7 @@ public extension DaemonAPI {
                 Row(Method.providersList, params: Empty.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.providersAdd, params: ProviderAdd.self, result: ProviderSummary.self, kind: .controlRequest),
                 Row(Method.providersUpdate, params: ProviderAdd.self, result: ProviderSummary.self, kind: .controlRequest),
-                Row(Method.providersRemove, params: ProviderRequest.self, result: Empty.self, kind: .controlRequest),
+                Row(Method.providersRemove, params: ProviderRequest.self, result: ProviderRemoved.self, kind: .controlRequest),
                 Row(Method.providersRefresh, params: ProviderRequest.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.hostsLink, params: MachineLink.self, result: ControlMachine.self, kind: .controlRequest),
                 Row(Method.hostsUnlink, params: MachineRequest.self, result: ControlMachine.self, kind: .controlRequest),
@@ -789,7 +787,7 @@ public extension DaemonAPI {
                 Row(Notification.capacityChanged, params: CapacityState.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.backupsChanged, params: BackupState.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.worktreesSized, params: WorktreesSized.self, result: Empty.self, kind: .hostNotification),
-                Row(Notification.multiplierChanged, params: Multiplier.self, result: Empty.self, kind: .hostNotification),
+                Row(Notification.mergesChanged, params: MergesChanged.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.storeNotesChanged, params: StoreNotes.self, result: Empty.self,
                     kind: .hostNotification),
                 Row(Notification.pinsChanged, params: PinsChangedNotification.self, result: Empty.self,

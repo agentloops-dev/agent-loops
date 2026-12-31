@@ -39,8 +39,8 @@ struct DigitalOceanConnect: View {
             header
             Form {
                 Section { connectSection }
+                if control.asksKeeper(reconnecting) { Section { keeper } }
                 if reconnecting == nil {
-                    Section { keeper }
                     Section {
                         DisclosureGroup(Words.tokenInstead, isExpanded: $usesToken) { tokenFallback }
                             .disabled(busy)
@@ -134,7 +134,7 @@ struct DigitalOceanConnect: View {
             Button(Words.connect) { connect() }
                 .buttonStyle(.paperProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(busy || carrier == nil)
+                .disabled(busy || control.keeper(reconnecting, chosen: carrier) == nil)
             Spacer()
         }
     }
@@ -167,11 +167,12 @@ struct DigitalOceanConnect: View {
         signIn = nil
     }
 
+
     private func connect() {
         stop()
         step = .starting
         signIn = Task {
-            let request = DaemonAPI.ProviderOAuthStart(preset: Words.preset, machine: reconnecting?.machine ?? carrier,
+            let request = DaemonAPI.ProviderOAuthStart(preset: Words.preset, machine: control.keeper(reconnecting, chosen: carrier),
                                                        id: reconnecting?.id)
             switch await control.oauthStart(request) {
             case .failure(let refusal):

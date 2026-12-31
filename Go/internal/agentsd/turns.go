@@ -91,6 +91,9 @@ type live struct {
 	// evidence is what this turn's commands printed and what it replied, for a sandbox
 	// that could not start (sandboxfailure.go).
 	evidence turnEvidence
+	// terminals is what its runtime's terminals printed, on its way to the chats that show
+	// it (terminaloutput.go, #10544).
+	terminals terminalStream
 	// failure is the turn's typed failure and rateLimit the latest plan window the
 	// runtime reported (limits.go); lastSent the turn's prompt, sent again after a rate
 	// limit as resend, which is not recorded twice; rateLimitStreak and rateLimitAttempts
@@ -408,9 +411,6 @@ func (d *Daemon) startForWorkflow(r wire.StartRequest, by startedBy, workflow *s
 func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, pick *wire.AutoPick, //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	client *wire.ClientPermissionMode, policyNote, path string, workflow *string) (wire.UUID, error) {
 	edit := wire.SetRefsRequest{Add: r.WorksOn}
-	if len(edit.Add) == 0 && by.agent == nil && by.owner == wire.SessionLabelOwnerPerson {
-		edit.Add = d.promptChargeRefs(r.Prompt)
-	}
 	add, remove, err := refChanges(&edit)
 	if err != nil {
 		return "", err
@@ -2349,10 +2349,37 @@ func (l *live) answerAs(permissionID wire.UUID, option string, by *permissionAns
 	return false
 }
 
+// anyTurn is the seq that stopTurn takes for the turn there is now, whichever it is.
+const anyTurn = -1
+
 // cancel stops the turn: session/cancel to the runtime, and every open card let go.
 func (l *live) cancel() {
 	l.closeForms(false)
+	l.stopTurn(anyTurn)
+}
+
+// cancelTurn is cancel for turn seq only, and false when that turn is not running now.
+// The look and the stop are under one hold of l.mu (#10712): with a release between
+// them, the next turn could begin in that gap and be stopped in its place.
+func (l *live) cancelTurn(seq int) bool {
 	l.mu.Lock()
+	still := l.inTurn && l.turnSeq == seq
+	l.mu.Unlock()
+	if !still {
+		return false
+	}
+	l.closeForms(false)
+	return l.stopTurn(seq)
+}
+
+// stopTurn is cancel's stop, without the cards. With a seq other than anyTurn, it stops
+// nothing and is false unless that turn is running.
+func (l *live) stopTurn(only int) bool {
+	l.mu.Lock()
+	if only != anyTurn && (!l.inTurn || l.turnSeq != only) {
+		l.mu.Unlock()
+		return false
+	}
 	l.stops++
 	if l.inTurn {
 		l.stopCame = true
@@ -2371,7 +2398,7 @@ func (l *live) cancel() {
 		l.mu.Lock()
 		if !l.unprompted || l.turnSeq != seq {
 			l.mu.Unlock()
-			return
+			return true
 		}
 		for _, pp := range l.pending {
 			select {
@@ -2381,7 +2408,7 @@ func (l *live) cancel() {
 		}
 		l.mu.Unlock()
 		l.endUnpromptedTurn(seq, wire.AgentStateStopped, wire.EndedReasonCancelled)
-		return
+		return true
 	}
 	if l.running && !l.inTurn {
 		// Kicked, but the turn has not begun: turn would clear stopped (#3621).
@@ -2413,6 +2440,7 @@ func (l *live) cancel() {
 	} else if stop != nil {
 		stop()
 	}
+	return true
 }
 
 // halt ends the turn and the runtime for the daemon's own reasons (an archive, a delete):

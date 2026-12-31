@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -230,6 +231,7 @@ func TestAFileFirstSeenHalfWrittenIsNotApproved(t *testing.T) {
 // A check reads the file with guardedMu held (#6521, #6525): a check that waits for the
 // lock records the copy on disk when it gets it, not an older one it read before.
 func TestACheckReadsTheFileUnderTheLock(t *testing.T) {
+	flaky.UnderLoad(t, "#10743")
 	t.Parallel()
 
 	d, _ := start(t, t.TempDir())

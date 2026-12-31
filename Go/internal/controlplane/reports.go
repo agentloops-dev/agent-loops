@@ -256,18 +256,17 @@ func (s *Service) appendReportRows(out []wire.ReportRow, stored storedUsage, w *
 			InputTokens: row.InputTokens, OutputTokens: row.OutputTokens, ThoughtTokens: row.ThoughtTokens,
 			CachedReadTokens: row.CachedReadTokens, CachedWriteTokens: row.CachedWriteTokens, Turns: row.Turns,
 			UnpricedTurns: row.UnpricedTurns, WorkingSeconds: row.WorkingSeconds, WaitingSeconds: row.WaitingSeconds,
-			Workflow: row.Workflow, Counts: row.Counts, Charge: row.Charge, EstimatedCost: row.EstimatedCost,
+			Workflow: row.Workflow, Counts: row.Counts, EstimatedCost: row.EstimatedCost,
 			EstimatedTurns: row.EstimatedTurns, LimitTokens: row.LimitTokens})
 		report := &out[len(out)-1]
-		if row.Charge == nil {
-			if p := projects[row.Folder]; p != nil {
-				report.Project, report.ProjectName = &p.ID, &p.Name
-			}
-		} else if row.Charge.Project != "" {
-			report.Project = &row.Charge.Project
-			if p := s.records.Project(row.Charge.Project); p != nil {
+		// The project the machine added the row for (#9460), else its folder's now.
+		if id := deref(row.Project); id != "" {
+			report.Project = &id
+			if p := s.records.Project(id); p != nil {
 				report.ProjectName = &p.Name
 			}
+		} else if p := projects[row.Folder]; p != nil {
+			report.Project, report.ProjectName = &p.ID, &p.Name
 		}
 	}
 	return out
@@ -409,7 +408,6 @@ func reportCSV(rows []wire.ReportRow) string {
 	for _, c := range codes {
 		header = append(header, "estimatedCost"+c)
 	}
-	header = append(header, "chargeMethod", "workNode", "epic", "feature")
 	var b bytes.Buffer
 	w := csv.NewWriter(&b)
 	// A csv.Writer to a bytes.Buffer does not fail.
@@ -451,29 +449,9 @@ func reportCSV(rows []wire.ReportRow) string {
 		for _, c := range codes {
 			line = append(line, f(r.EstimatedCost[c]))
 		}
-		line = append(line, csvChargeFields(r.Charge)...)
 		// A csv.Writer to a bytes.Buffer does not fail.
 		_ = w.Write(line)
 	}
 	w.Flush()
 	return b.String()
-}
-
-// csvChargeFields keeps the charge columns blank for older usage rows.
-func csvChargeFields(charge *wire.ChargeWork) []string {
-	fields := make([]string, 4)
-	if charge == nil {
-		return fields
-	}
-	fields[0] = string(charge.Method)
-	if charge.Node != nil {
-		fields[1] = charge.Node.Ref
-	}
-	if charge.Epic != nil {
-		fields[2] = *charge.Epic
-	}
-	if charge.Feature != nil {
-		fields[3] = *charge.Feature
-	}
-	return fields
 }

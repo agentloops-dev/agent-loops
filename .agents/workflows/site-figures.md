@@ -5,7 +5,7 @@ on:
       at: [":00"]
       between: "05:00-05:00"
       days: [mon]
-cooldown: 144h
+cooldown: 20d
 agent: new
 when-done: archive
 permission-mode: approve-for-me

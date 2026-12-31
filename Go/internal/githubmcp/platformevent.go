@@ -1,9 +1,11 @@
 package githubmcp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -12,21 +14,34 @@ import (
 
 // ProjectPullRequestOpened projects supported GitHub App deliveries to stable
 // references. The caller verifies the signature and installation first.
-func ProjectPullRequestOpened(event *github.PullRequestEvent) (wire.MCPOccurrence, bool) {
+//
+// The webhook's author_association is what the App can see: a member whose organisation
+// membership is private is CONTRIBUTOR or NONE there (#10701). For an author the payload
+// does not trust, canWrite asks GitHub whether they can push to the repository. An error
+// from it refuses the delivery and is returned, so the caller can log why.
+func ProjectPullRequestOpened(ctx context.Context, event *github.PullRequestEvent, canWrite CanWrite) (wire.MCPOccurrence, bool, error) {
 	action := event.GetAction()
 	if action != "opened" && action != "ready_for_review" {
-		return wire.MCPOccurrence{}, false
+		return wire.MCPOccurrence{}, false, nil
 	}
 	pr := event.GetPullRequest()
 	repo := event.GetRepo().GetID()
-	if pr.GetDraft() || repo <= 0 || pr.GetID() <= 0 || pr.GetNumber() <= 0 {
-		return wire.MCPOccurrence{}, false
+	if pr.GetDraft() || repo <= 0 || pr.GetID() <= 0 || pr.GetNumber() <= 0 || pr.GetHead().GetRepo().GetID() != repo {
+		return wire.MCPOccurrence{}, false, nil
 	}
 	author := pr.GetUser()
-	if pr.GetHead().GetRepo().GetID() != repo || !isOwnAuthor(pr.GetAuthorAssociation(), author.GetLogin(), author.GetType()) {
-		return wire.MCPOccurrence{}, false
+	login, typ := author.GetLogin(), author.GetType()
+	if !isOwnAuthor(pr.GetAuthorAssociation(), login, typ) {
+		if canWrite == nil || typ == "Bot" || strings.HasSuffix(login, "[bot]") || login == "" {
+			return wire.MCPOccurrence{}, false, nil
+		}
+		write, err := canWrite(ctx, repo, login)
+		if err != nil || !write {
+			return wire.MCPOccurrence{}, false, err
+		}
 	}
-	return pullRequestOpened(repo, pr.GetID(), pr.GetNumber(), pr.GetCreatedAt().Time)
+	occurrence, ok := pullRequestOpened(repo, pr.GetID(), pr.GetNumber(), pr.GetCreatedAt().Time)
+	return occurrence, ok, nil
 }
 
 func pullRequestOpened(repo, id int64, number int, at time.Time) (wire.MCPOccurrence, bool) {

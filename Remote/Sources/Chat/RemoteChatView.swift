@@ -618,6 +618,9 @@ struct RemoteChatView: View {
                 }
                 model.panes.state(for: agentID).open(file: URL(filePath: location.path), line: location.line)
             },
+            terminalOutput: { [model, popped] id in
+                popped.map { $0.work.terminalOutput[id] ?? "" } ?? model.terminalOutput(id)
+            },
             unqueue: { [model] prompt, agentID in await model.unqueue(prompt, from: agentID) },
             editQueued: { [model] prompt, text, agentID in await model.editQueued(prompt, text: text, of: agentID) },
             canEditQueued: { [model] agentID in model.agent(agentID, has: Capability.agentsEditQueued1) },
@@ -818,7 +821,6 @@ struct ChatMenuState: Equatable {
 private struct ChatMenu: View, Equatable {
     @Environment(RemoteModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var charging = false
     @State private var showingOptions = false
     @State private var showingReach = false
     let state: ChatMenuState
@@ -869,9 +871,6 @@ private struct ChatMenu: View, Equatable {
                 // Under the prompt until #10369: the prompt keeps Attach, Voice, Dictate and Send.
                 Button("Model and options…", icon: "slider.horizontal.3") { showingOptions = true }
                 Button("Folders and connectors…", icon: "folder.badge.gearshape") { showingReach = true }
-                if let agent = model.work.agent(id), agent.canAssignCharge, model.agent(id, has: Capability.agentsCharge1) {
-                    Button("Charge to…", icon: "creditcard") { charging = true }.disabled(state.isStale)
-                }
                 // As the Mac's Session menu has them (#342, #751).
                 Button("Rename…", icon: "pencil") {
                     if let agent = model.work.agent(id) { model.askToRename(agent) }
@@ -915,11 +914,6 @@ private struct ChatMenu: View, Equatable {
             }
         } label: {
             Label("Actions", icon: "ellipsis.circle")
-        }
-        .sheet(isPresented: $charging) {
-            if let agent = model.work.agent(id) {
-                SessionChargePicker(agent: agent)
-            }
         }
         .sheet(isPresented: $showingOptions) {
             if let agent = model.work.agent(id) { SessionOptionsSheet(agent: agent) }

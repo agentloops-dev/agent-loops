@@ -69,6 +69,51 @@ enum WalkEvents {
         return "dragged in \(view.className) from \(Int(from.x)),\(Int(from.y)) to \(Int(to.x)),\(Int(to.y))"
     }
 
+    /// The mouse's back or forward side button over a point of the window (#10546): posted to
+    /// this app's queue, as the window's local monitor (`PageBackForward`) sees only that.
+    static func sideButton(_ window: NSWindow, at point: CGPoint, back: Bool) throws -> String {
+        let button = Int64(back ? PageBackForward.backButton : PageBackForward.forwardButton)
+        for type in [CGEventType.otherMouseDown, .otherMouseUp] {
+            let event = try windowEvent(window, at: point, as: type) { $0.setIntegerValueField(.mouseEventButtonNumber, value: button) }
+            guard event.window === window, event.buttonNumber == button else { throw WalkError("the event lost its window or button") }
+            NSApp.postEvent(event, atStart: false)
+        }
+        return "\(back ? "back" : "forward") button posted at \(Int(point.x)),\(Int(point.y))"
+    }
+
+    /// Two fingers sideways over a point of the window (#10546), as a trackpad sends them: a
+    /// continuous scroll that begins, moves `sideways` points in steps, and ends. Positive is
+    /// left to right. Posted to this app's queue, where `SwipeToShowPane`'s monitor reads it.
+    static func swipe(_ window: NSWindow, at point: CGPoint, sideways: Double) throws -> String {
+        let steps = 10
+        let phases: [(Int64, Double)] = [(1, 0)] + Array(repeating: (2, sideways / Double(steps)), count: steps) + [(4, 0)]
+        for (phase, delta) in phases {
+            let event = try windowEvent(window, at: point, as: .scrollWheel) {
+                $0.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                $0.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(delta))
+                $0.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: delta)
+                $0.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            }
+            guard event.window === window else { throw WalkError("the event lost its window") }
+            NSApp.postEvent(event, atStart: false)
+        }
+        return "swiped \(Int(sideways)) points sideways at \(Int(point.x)),\(Int(point.y))"
+    }
+
+    /// An event of `type` at a point of the window, from its top left, addressed to the window:
+    /// made as AppKit's own mouse event, so it keeps the window, then changed to `type`.
+    private static func windowEvent(_ window: NSWindow, at point: CGPoint, as type: CGEventType,
+                                    _ fields: (CGEvent) -> Void) throws -> NSEvent {
+        let local = CGPoint(x: point.x, y: window.frame.height - point.y)
+        guard let base = mouse(.otherMouseDown, at: local, in: window, count: 1), let made = base.cgEvent?.copy() else {
+            throw WalkError("no event")
+        }
+        made.type = type
+        fields(made)
+        guard let event = NSEvent(cgEvent: made) else { throw WalkError("no event") }
+        return event
+    }
+
     /// The web view the view is, or is in.
     static func webView(at view: NSView) -> WKWebView? {
         var current: NSView? = view

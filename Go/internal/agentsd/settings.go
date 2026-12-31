@@ -313,11 +313,7 @@ func (d *Daemon) registerSettings() {
 		return d.preferences(), nil
 	})
 	On(d, wire.CallPreferencesSet, func(ctx context.Context, c *Client, r map[string]wire.JSONValue) (map[string]wire.JSONValue, error) {
-		m, err := d.setPreferences(r)
-		if err == nil {
-			d.baselineChanged(r)
-		}
-		return m, err
+		return d.setPreferences(r)
 	})
 	On(d, wire.CallModesRemembered, func(ctx context.Context, c *Client, _ wire.Empty) (map[string]wire.JSONValue, error) {
 		return d.modes(), nil

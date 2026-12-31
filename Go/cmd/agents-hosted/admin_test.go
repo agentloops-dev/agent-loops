@@ -64,7 +64,6 @@ func TestAdminStoreSizes(t *testing.T) {
 		"hosted/v1/emails/email.json":             7,
 		"hosted/v1/gone/abcdefghij.json":          8,
 		"hosted/v1/invites/invite.json":           9,
-		"hosted/v1/stripe/evt_1.json":             10,
 		"hosted/v1/waiting/github:42.json":        11,
 		"hosted/v1/waitlist/first.json":           12,
 		"accounts/abcdefghij/v1/store-sizes.json": 100,
@@ -96,7 +95,7 @@ func TestAdminStoreSizes(t *testing.T) {
 	want := map[string]int64{
 		"hosted.account-usage": 2, "hosted.accounts": 3, "hosted.allowed": 4,
 		"hosted.blocked": 5, "hosted.blocked-emails": 6, "hosted.emails": 7,
-		"hosted.gone": 8, "hosted.invites": 9, "hosted.stripe-events": 10,
+		"hosted.gone": 8, "hosted.invites": 9,
 		"hosted.waiting": 11, "hosted.waitlist": 12, "hosted.backups": 8,
 	}
 	for _, row := range page.Stores {

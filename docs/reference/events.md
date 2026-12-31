@@ -301,7 +301,7 @@ a request with `wait_for_event` on `request.answered` and `request.dropped`, `wh
 ended and that waits only on requests (or on a wait for the person) holds no running place.
 
 A GitHub item that asks the person for something is a request too (#3865): an issue labelled
-`alex-todo` (a step) or `needs-account` (an account), with its `## What Alex does` checklist,
+`alex-todo` (a step), with its `## What Alex does` checklist,
 and an open, non-draft pull request with a review requested from the person (an approval,
 #5803), with its `## Screenshots`. The daemon sweeps every 5 minutes. Answered in the app, the
 answer goes to GitHub as the person: a ticked line ticks the issue's line; the last one
@@ -309,6 +309,9 @@ removes the label, unassigns the person and says so in a comment; an approval is
 person's review of the pull request's head commit, Approve or Request changes with the note,
 and sets no label. The person's own pull request, which GitHub does not let them review, is
 refused: "You opened this pull request, so you cannot approve it."
+An issue labelled `needs-account` is agent work, not a request (#10726): agents make every
+outside account themselves (#5679, #10356). An open request of that label, from a daemon
+before, is dropped as `labelRetired` at the next sweep.
 A label changed on GitHub opens or ends an issue's request at the next sweep; a pull
 request's ends when GitHub no longer lists the review as requested from the person, with
 their review as its answer (`approve`, `changes` or `commented`). A lane waits on its approval
@@ -322,7 +325,7 @@ to use Later.
 |---|---|---|---|
 | `request.opened` | request, kind, pr, issue | request, kind, source, title, agent, pr or issue, url | An agent in this folder asked a person for something. |
 | `request.answered` | request, kind, pr, issue | request, kind, source, title, agent, pr or issue, url, answer, answered_by | A request was answered. `answer` is a summary, never a secret's value. |
-| `request.dropped` | request, kind, pr, issue | request, kind, source, title, agent, pr or issue, url, why | A request ended with no answer. `why` is `askerEnded`, `folderArchived`, `forgeClosed`, `restarted`, `byPerson` or `expired` (open for 90 days). |
+| `request.dropped` | request, kind, pr, issue | request, kind, source, title, agent, pr or issue, url, why | A request ended with no answer. `why` is `askerEnded`, `folderArchived`, `forgeClosed`, `restarted`, `byPerson`, `expired` (open for 90 days) or `labelRetired` (a forge request whose label no longer asks the person, #10726). |
 
 ## Restarts
 

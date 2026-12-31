@@ -1,5 +1,4 @@
 import AgentsKitCore
-import AppKit
 import SwiftUI
 
 /// Reports ▸ Cost of one project (#8772, wireframes #8588; #10016): Spend, Tokens and Time of
@@ -30,7 +29,6 @@ struct ProjectCostView: View {
     @State private var loading = false
     @State private var read: Date?
     @State private var narrow = false
-    @State private var exportProblem: String?
 
     private var project: WorkList.Project { model.workProject(of: filter) }
 
@@ -86,14 +84,6 @@ struct ProjectCostView: View {
         }
         .onGeometryChange(for: Bool.self) { $0.size.width < CGFloat(StatTileWords.narrowWidth) } action: { narrow = $0 }
         .navigationTitle("Cost")
-        .toolbar {
-            ToolbarItem {
-                Button("Export CSV", icon: "square.and.arrow.up") { Task { await export() } }
-                    .help("Export CSV")
-                    .paperToolbarButton()
-            }
-            .paperToolbarBackground()
-        }
         .task(id: ask) { await load() }
         // What a machine spent moved (cost/changed, #9501): read again, so Today and the newest
         // bar do not go stale while the page is open. A burst is one read.
@@ -103,7 +93,6 @@ struct ProjectCostView: View {
             guard !Task.isCancelled else { return }
             await load()
         }
-        .heldProblem("Dragon Rider cannot export cost", problem: { exportProblem }, dismiss: { exportProblem = nil })
     }
 
     private func load() async {
@@ -119,11 +108,6 @@ struct ProjectCostView: View {
         } else {
             failed = true
         }
-    }
-
-    private func export() async {
-        let answers = await model.projectUsage(project, keys: keys, range: range, exportCSV: true) ?? []
-        exportProblem = CostExport.save(answers.compactMap(\.usage.csv), name: "\(project.name) cost.csv")
     }
 
     // MARK: Head

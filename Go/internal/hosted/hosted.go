@@ -22,7 +22,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/kms"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/hosted/billing"
 )
 
 // Config is what the service needs. Nothing in it is a secret except GitHubSecret,
@@ -89,13 +88,6 @@ type Config struct {
 	// size to its high-water mark; with no Disk, no total.
 	StorageTotal int64
 
-	// Billing (#2225): Stripe's secret key; "" is billing off (FR-031). With it, the Pro
-	// plan's price and the webhook's signing secret are needed too.
-	StripeKey, StripePrice, StripeWebhookSecret string
-	// Stripe's address, API when ""; Stripe itself, for tests (a fake), over the key.
-	StripeAPI string
-	Stripe    billing.Stripe
-
 	// What the hourly sweep does with a free account that nobody used for 90 days (#6785):
 	// IdleOff, IdlePause, or IdleDelete, which pauses it and deletes it 90 days later. ""
 	// is IdleDelete.
@@ -120,8 +112,6 @@ type Service struct {
 	markKey []byte
 	// Cloudflare Turnstile on the sign-up page, or nil (turnstile.go).
 	turnstile *turnstile
-	// Stripe, or nil when billing is off.
-	stripe billing.Stripe
 
 	mu     sync.Mutex
 	copies map[string]*copyRunning
@@ -130,8 +120,6 @@ type Service struct {
 	stopped  bool
 	// Closed by Stop, for the idle sweep.
 	stop chan struct{}
-	// When the Stripe events acted on were last swept (billing.go).
-	stripeSwept time.Time
 	// When the service's own lists were last swept (recordbounds.go).
 	recordsSwept time.Time
 	// The day each account's last use was written by this copy of the service, so it is
@@ -176,16 +164,6 @@ func New(ctx context.Context, cfg Config) (*Service, error) { //nolint:gocritic 
 	if cfg.MinGitHubAge == 0 {
 		cfg.MinGitHubAge = defaultMinGitHubAge
 	}
-	var stripe billing.Stripe
-	if cfg.StripeKey != "" || cfg.Stripe != nil {
-		if cfg.StripePrice == "" || cfg.StripeWebhookSecret == "" {
-			return nil, errors.New("billing needs the Pro plan's price and the webhook's signing secret: AGENTS_HOSTED_STRIPE_PRICE and AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET")
-		}
-		stripe = cfg.Stripe
-		if stripe == nil {
-			stripe = billing.NewHTTP(cfg.StripeKey, cfg.StripeAPI)
-		}
-	}
 	own, err := kms.Kept{Store: store.NewPrefixed(cfg.Store, hostedPrefix), Keeper: cfg.Keeper}.ControlKey(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("the hosted service's own key: %w", err)
@@ -194,7 +172,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) { //nolint:gocritic 
 		sessions: sessions{key: controllink.HKDF(own, []byte("agents-hosted-session-v1"), nil, 32), now: cfg.Now},
 		github: gitHub{clientID: cfg.GitHubClientID, secret: cfg.GitHubSecret, web: cfg.GitHubWeb, api: cfg.GitHubAPI,
 			redirect: "https://" + cfg.Domain + "/signin/callback"},
-		stripe: stripe, copies: map[string]*copyRunning{}, starting: map[string]chan struct{}{}, stop: make(chan struct{}),
+		copies: map[string]*copyRunning{}, starting: map[string]chan struct{}{}, stop: make(chan struct{}),
 		disk: &disk{read: cfg.Disk, now: cfg.Now}, oidc: map[string]*oidcSignIn{}, markKey: emailMarkKey(own)}
 	if (cfg.TurnstileSiteKey == "") != (cfg.TurnstileSecret == "") {
 		return nil, errors.New("Turnstile needs both AGENTS_HOSTED_TURNSTILE_SITE_KEY and AGENTS_HOSTED_TURNSTILE_SECRET")

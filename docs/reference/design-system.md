@@ -233,7 +233,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   - **Machines:** Needs you, **This project** (machines with this project's folders, or that
     Auto machine picks for it). The badge counts only this project's machines' needs. + opens
     app Settings ▸ Machines. Every other machine, and All Machines, are on Welcome ▸ Machines.
-  - **Reports:** Cost, Velocity, Cycle time, Follow-on commits, Multiplier.
+  - **Reports:** Cost, Velocity, Cycle time, Follow-on commits.
   - **Status:** the project's group, under its name (Connectors, Events; #8774),
     with no badge. Events has only the project's folders and what its sessions wait for. The
     **App-wide** group (Runtimes and allowances, Secrets, Accounts, Environment, Your
@@ -245,7 +245,8 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 - **Narrow window (under 860 pt):** the list hides and the rail stays. A press on the rail
   shows the list over the page (level 1). Toolbar actions go to ». **Hidden list (⌃⌘S):**
   the rail and its badges stay, and the column stays at most 760.
-- **The inspector** sits beside the chat from 1060 pt, and opens over it under 1060 pt.
+- **The inspector** sits beside the chat when the chat's column is 800 pt or wider, and opens
+  over it when the column is narrower (#10366). The rail and the list are not in the column.
   ⌥⌘0 shows or hides it.
 - **Toolbar:** 44 high: the title, actions as icon buttons, at most one segmented control,
   ⋯, the inspector toggle last.
@@ -270,7 +271,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 | ⌘R | Read the page again (Work, Machines, Reports; Status on the Remote) |
 | ⌥⌘T | Show a chart as a table, or the table as a chart |
 | ← → on a chart | Move between bars |
-| ⌥⌘S, ⌥⌘R, ⌘0 | Cost, Runtimes (Settings on the Mac), Multiplier (stay) |
+| ⌥⌘S, ⌥⌘R | Cost, Runtimes (Settings on the Mac) |
 | Return, Esc, ⌘. | In a sheet: the primary; Cancel. In an alert with a destructive button, Return is Cancel |
 
 An iPad with a keyboard uses the Mac's keys (#9126).
@@ -319,7 +320,7 @@ Remote's values. The Mac uses the token without `-touch`.
 | One-line row | 28 | **44** | `size.row.height-touch` |
 | Two-line row (a session, #8914) | 46 | **60** | `size.row.height-two-line-touch` |
 | A card's or a sheet's button | — | **44**; small **32** with a 44 hit area | `size.button.touch`, `size.button.touch-small` |
-| Pill (model, level, Charge to, Reach, work ref) | — | **28**, with a 44 hit area | `size.pill.touch` |
+| Pill (model, level, Reach, work ref) | — | **28**, with a 44 hit area | `size.pill.touch` |
 | A page's edge | `space.xxxl` on a wide page | **16** compact, **20** regular | `space.page`, `space.page-regular` |
 | Row radius | 6 | **10** | `radius.row-touch` |
 | Rail (iPad) | 56, items 40 × 44 | **72**, items **60 × 56** | `size.rail.width-touch`, `size.rail.item-width-touch`, `size.rail.item-height-touch` |
@@ -429,14 +430,14 @@ draws these and none its own. Tokens only (`Paper.Space`, `Paper.Size`, `Paper.R
   bar, at the medium detent. There is no pull from the right edge.
 - **The prompt bar** floats above the home indicator and rides the keyboard. New Session
   and an open session use one layout (#10093). Linked work refs are above the prompt on
-  the left and Charge to on the right. Attach and the placement controls (Project,
+  the left. Attach and the placement controls (Project,
   Machine, Worktree) sit below the prompt on the left. Runtime, model options, Dictate,
   Voice mode, and Send sit on the right where available. An open session shows the
   selected runtime and the Git branch, with the worktree name if it differs.
   In New Session, Auto shows only the Machine icon and No worktree only the Worktree icon; the value stays in the accessible name.
   Reach is in the Worktree pill's list. Once a session starts, Project and Machine are
   said, not offered. On iPhone the placement pills scroll sideways so Send stays in view.
-  Charge to and Reach open sheets. Each work ref opens its item on the forge. An Ask card stays above the keyboard. A message
+  Reach opens a sheet. Each work ref opens its item on the forge. An Ask card stays above the keyboard. A message
   that failed to send shows "Not sent", Try Again and Edit.
 
 ### Sheets and Settings
@@ -965,7 +966,7 @@ The sizes of the window's parts (#8719): Swift `Paper.Size`, CSS `var(--size-…
 | hit | `--size-hit` | `Paper.Size.hit` | `44px` | The least hit area of a control on iPhone and iPad, both ways: Apple's 44 pt (#9123). A smaller control keeps this area round it. |
 | button.touch | `--size-button-touch` | `Paper.Size.buttonTouch` | `44px` | A card's or a sheet's button on iPhone and iPad (#9123). |
 | button.touch-small | `--size-button-touch-small` | `Paper.Size.buttonTouchSmall` | `32px` | A small button on iPhone and iPad; its hit area stays size.hit (#9123). |
-| pill.touch | `--size-pill-touch` | `Paper.Size.pillTouch` | `28px` | A pill on iPhone and iPad: model, level, Charge to, Reach (#9123); its hit area stays size.hit. |
+| pill.touch | `--size-pill-touch` | `Paper.Size.pillTouch` | `28px` | A pill on iPhone and iPad: model, level, Reach (#9123); its hit area stays size.hit. |
 | list.width-touch | `--size-list-width-touch` | `Paper.Size.listWidthTouch` | `340px` | The section's list column on iPad (#9126, 340 since #10373). |
 | chat.width-min-touch | `--size-chat-width-min-touch` | `Paper.Size.chatWidthMinTouch` | `380px` | The narrowest the chat gets on iPad before the list hides (#9126). |
 | inspector.width-min-touch | `--size-inspector-width-min-touch` | `Paper.Size.inspectorWidthMinTouch` | `320px` | The narrowest the chat and the inspector each get on iPad before the inspector opens over the chat (#9126). |
@@ -1273,8 +1274,7 @@ The pages and the plan are in `specs/5139-last-update/spec.md`.
 ## Marks
 
 The Dragon Rider logo, the app's mark, has one source: `scripts/design.sh marks` copies it, and writes
-every app icon, favicon, touch icon and in-app mark (new-session page, first run, pairing, the
-Multiplier's crowd) from it. `scripts/design.sh marks --check` fails
+every app icon, favicon, touch icon and in-app mark (new-session page, first run, pairing) from it. `scripts/design.sh marks --check` fails
 when a committed mark differs.
 
 ## Not on this page

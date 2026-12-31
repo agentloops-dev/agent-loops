@@ -33,7 +33,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Launch the app with a clean environment](launch-the-app-with-a-clean-environment.md) — `open` from this session leaks CLAUDE_* into th…
 - [leftover-launchd-jobs-look-like-crashes](leftover-launchd-jobs-look-like-crashes.md) — An app that "keeps crashing" every ~60s with no crash report is usually a leftover launchctl-submitted helper 
 - [Local first, no cloud login](local-first-no-cloud-login.md) — every cloud service has a local version; backend store is plain files, no SQLite; client caches may use SQLite/IndexedDB (#6253)
-- [mac-swipe-walk-needs-hid-and-a-wide-window](mac-swipe-walk-needs-hid-and-a-wide-window.md) — Walking a trackpad swipe on a scratch window needs HID-tap scroll events with the window in front, and a windo
+- [mac-swipe-walk-needs-hid-and-a-wide-window](mac-swipe-walk-needs-hid-and-a-wide-window.md) — row swipes and the chat follow mode need HID with the window in front and wide; page Back/Forward and a chat pane swipe walk in process with walk.py button/swipe (#10546)
 - [Machines and groups](machines-and-groups.md) — Alex 2026-10-15: one user per machine, scopes control plane/user/project, approve-to-join; groups and bots removed (#10655)…
 - [message_session goes downward](message-session-goes-downward.md) — a session takes messages only from its starter; a lane reports by ending its turn, a lead messages only lanes it started
 - [model-menu-comes-from-the-acp-adapter](model-menu-comes-from-the-acp-adapter.md) — A missing or mislabelled model in the app's start form is almost always the globally installed ACP adapter lag
@@ -78,6 +78,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Browser screenshots refuse /tmp](browser-screenshots-land-in-the-main-checkout.md) — browser_take_screenshot refuses /tmp (3 sessions on 2026-12-24); write to your worktree's build/, then move
 - [Browser tool argument names](browser-tool-argument-names.md) — browser_click takes `target` (not `ref`), browser_find takes `text` or `regex` (not `query`); load the schema first
 - [Lineage tests fail on Mac main](lineage-tests-fail-on-mac-main.md) — health/sessions/signin agentsd tests fail on main on the Mac; check on a main copy, let Linux CI prove them
+- [The screen lease goes at turn end](screen-lease-goes-at-turn-end.md) — letGoOfScreen releases "screen" when a turn ends; lease tests use their own name ("rig") (#10422)
 - [Toolbar draws catalogue symbols empty](toolbar-draws-catalogue-symbols-empty.md) — macOS 27 toolbar items lose Image("lucide.x"); use Image(toolbarIcon:) there, Image(icon:) elsewhere (#4976)
 - [Outside code is not built here](outside-code-is-not-built-here.md) — cloning/building SwiftDraw or running picosvg was refused; data tarballs are fine; prefer platform libraries (#4976)
 - [The repo is agent-loops](repo-is-agent-loops.md) — agentloops-dev/agent-loops since 2026-11-13 (#5296); old names redirect; daemon alias learnt daily
@@ -116,3 +117,4 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [10355-no-kafka-disk-event-transport](10355-no-kafka-disk-event-transport.md) — Alex 2026-12-23: no real Kafka; project events use a disk log in the control plane store
 - [Agents sign up, never ask for credentials](agents-sign-up-never-ask-for-credentials.md) — Alex 2026-12-23: own accounts via agentloops@fastmail.com; only SMS, passkey, root MFA go to Alex (#10356)
 - [Platform connector tests: two parts](platform-connector-tests-two-parts.md) — Alex 2026-12-25 (#10531): local first (scratch app + plane, tunnel, test App and repo), then production on control.agentloops.dev; results per part on the issue
+- [Stop a turn by its seq](stop-a-turn-by-its-seq.md) — #10712: cancelTurn(seq) checks and stops under one l.mu hold; a stale barge-in stopped the next (voice) turn

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +17,9 @@ import (
 // executeProjectForge answers only on the authenticated machine channel. The
 // local folder and the current GitHub App access must both match the request.
 func (d *Daemon) executeProjectForge(call *wire.ForgeProjectExecute) (any, error) {
+	if call.Operation == githubmcp.AuthorWriteOperation {
+		return d.projectGitHubAuthorWrite(call)
+	}
 	if call.Target != nil && call.Target.Provider != "github" {
 		return d.executeConfiguredProjectForge(call)
 	}
@@ -55,6 +59,45 @@ func (d *Daemon) executeProjectForge(call *wire.ForgeProjectExecute) (any, error
 		return nil, err
 	}
 	return d.runProjectForge(ctx, folder, target, call, checkTarget)
+}
+
+// projectGitHubAuthorWrite answers the control plane's question about a pull request's
+// author (#10701): a webhook says CONTRIBUTOR for a member whose membership is private, and
+// only this machine has the App's key to ask GitHub with an installation token.
+func (d *Daemon) projectGitHubAuthorWrite(call *wire.ForgeProjectExecute) (any, error) {
+	var request githubmcp.AuthorWriteRequest
+	if call.Target == nil || call.Target.Provider != "github" || json.Unmarshal(call.Request, &request) != nil || request.Login == "" {
+		return nil, Invalid("Give a GitHub App repository and a pull request author.")
+	}
+	installation, err := strconv.ParseInt(call.Target.Account, 10, 64)
+	if err != nil {
+		return nil, Invalid("Give a GitHub App installation.")
+	}
+	repository, err := strconv.ParseInt(call.Target.Container, 10, 64)
+	if err != nil {
+		return nil, Invalid("Give a GitHub repository.")
+	}
+	credential, err := d.projectGitHubCredential()
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(credential.URL, request.Hook) {
+		return nil, errors.New("the GitHub App connection changed")
+	}
+	ctx, cancel := context.WithTimeout(d.ctx, 10*time.Second)
+	defer cancel()
+	bot := d.appClient()
+	token, err := bot.PlatformGitHubToken(ctx, &credential, installation, repository, false)
+	if err != nil {
+		return nil, err
+	}
+	client := githubmcp.NewRealGitHub(bot.API, func() string { return token }, nil)
+	client.Client = bot.HTTP
+	write, err := client.CanWrite(ctx, repository, request.Login)
+	if err != nil {
+		return nil, err
+	}
+	return githubmcp.AuthorWriteAnswer{Write: write}, nil
 }
 
 func (d *Daemon) runProjectForge(ctx context.Context, folder string, target projectGitHubToolTarget, call *wire.ForgeProjectExecute,

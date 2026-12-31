@@ -38,6 +38,10 @@ every turn, from `<its folder>/<its name>.behaviour`:
   edit <path> [<path> ...]
           the turn adds a line to each file, by its path in the session's folder (made when
           it is not there), then answers: for seeing a turn's Changed files card (#5035).
+  shell <command>
+          the turn asks the client for a terminal (ACP terminal/create) that runs the
+          command in /bin/sh, shows the call with the terminal as its content, waits for
+          it to exit, then answers: for seeing a terminal row's output (#10544).
   ok      (or no file) it answers, saying what it was handed.
 
 So a walk can make a runtime run out, and later come back, by rewriting one file.
@@ -117,6 +121,24 @@ def call_tool(session_id, name, arguments):
     return content[0].get("text", "")
 
 
+asked = [0]
+
+
+def ask(method, params):
+    """A request to the client, and its result: lines read meanwhile are dropped."""
+    asked[0] += 1
+    want = f"fake-{asked[0]}"
+    send({"jsonrpc": "2.0", "id": want, "method": method, "params": params})
+    for line in sys.stdin:
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        if message.get("id") == want and "method" not in message:
+            return message.get("result") or {}
+    return {}
+
+
 def prompt(request_id, params):
     session_id = params.get("sessionId", "")
     blocks = params.get("prompt", [])
@@ -194,6 +216,24 @@ def prompt(request_id, params):
             with open(path, "a") as f:
                 f.write(f"A line from {NAME}.\n")
         say(session_id, f"Edited {len(how) - 1} files.")
+        reply(request_id, {"stopReason": "end_turn"})
+        return
+    if how and how[0] == "shell":
+        command = behaviour().split(maxsplit=1)[1]
+
+        def update(body):
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": session_id, "update": body}})
+
+        terminal = ask("terminal/create", {"sessionId": session_id, "command": "/bin/sh", "args": ["-c", command]})
+        tid = terminal.get("terminalId", "")
+        update({"sessionUpdate": "tool_call", "toolCallId": "shell-1", "title": command, "kind": "execute",
+                "status": "in_progress", "rawInput": {"command": command},
+                "content": [{"type": "terminal", "terminalId": tid}]})
+        exited = ask("terminal/wait_for_exit", {"sessionId": session_id, "terminalId": tid})
+        update({"sessionUpdate": "tool_call_update", "toolCallId": "shell-1", "status": "completed",
+                "rawOutput": {"exitCode": exited.get("exitCode")}})
+        ask("terminal/release", {"sessionId": session_id, "terminalId": tid})
+        say(session_id, f"Ran {command}.")
         reply(request_id, {"stopReason": "end_turn"})
         return
     if how and how[0] == "plan":

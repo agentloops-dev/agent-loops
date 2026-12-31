@@ -46,12 +46,6 @@
 //	AGENTS_HOSTED_TURNSTILE_SITE_KEY   Cloudflare Turnstile on the sign-up page (#3388), with
 //	AGENTS_HOSTED_TURNSTILE_SECRET     its secret key; both or neither, and neither is off
 //
-// Billing (#2225), off without a key:
-//
-//	AGENTS_HOSTED_STRIPE_KEY            Stripe's secret (or restricted) key
-//	AGENTS_HOSTED_STRIPE_PRICE          the Pro plan's price, price_…
-//	AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET the webhook endpoint's signing secret, whsec_…
-//
 // Metrics (#2226), on a port of their own that the proxy does not pass:
 //
 //	AGENTS_HOSTED_METRICS_PORT     Prometheus text at /metrics, 9795; off turns it off
@@ -142,9 +136,7 @@ func hostedConfig(where string, st store.Store, logf func(string)) (hosted.Confi
 		ReleaseFolder:  os.Getenv("AGENTS_CONTROL_RELEASES"),
 		ReleaseVersion: os.Getenv("AGENTS_CONTROL_RELEASE_VERSION"),
 		SignUp:         strings.ToLower(os.Getenv("AGENTS_HOSTED_SIGNUP")), IdleAccounts: strings.ToLower(os.Getenv("AGENTS_HOSTED_IDLE_ACCOUNTS")),
-		StripeKey: os.Getenv("AGENTS_HOSTED_STRIPE_KEY"), StripePrice: os.Getenv("AGENTS_HOSTED_STRIPE_PRICE"),
-		StripeWebhookSecret: os.Getenv("AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET"),
-		TurnstileSiteKey:    os.Getenv("AGENTS_HOSTED_TURNSTILE_SITE_KEY"), TurnstileSecret: os.Getenv("AGENTS_HOSTED_TURNSTILE_SECRET")}
+		TurnstileSiteKey: os.Getenv("AGENTS_HOSTED_TURNSTILE_SITE_KEY"), TurnstileSecret: os.Getenv("AGENTS_HOSTED_TURNSTILE_SECRET")}
 	if err := hostedLimits(&cfg, where); err != nil {
 		return hosted.Config{}, err
 	}
@@ -206,7 +198,7 @@ func listen(ctx context.Context, service *hosted.Service, cfg *hosted.Config, lo
 		}
 		_ = server.Shutdown(shutdown)
 	}()
-	logf("agents-hosted " + buildinfo.Version + " listening on :" + port + ", billing " + onOff(cfg.StripeKey != ""))
+	logf("agents-hosted " + buildinfo.Version + " listening on :" + port)
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -232,14 +224,6 @@ func serveMetrics(service *hosted.Service, port string, logf func(string)) (*htt
 		}
 	}()
 	return metrics, nil
-}
-
-// onOff is "on" or "off", for the start-up line.
-func onOff(on bool) string {
-	if on {
-		return "on"
-	}
-	return "off"
 }
 
 // number is a whole number from the environment, 0 when unset.

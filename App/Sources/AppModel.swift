@@ -49,6 +49,9 @@ final class AppModel {
     }
     /// Whether the host has listed its accounts yet: until then no session is told its account is gone.
     private(set) var accountProfilesRead = false
+    /// What the terminals the host runs for an agent have printed so far (#10544). The
+    /// kit's, so a phone shows the same (033).
+    var terminalOutput: [String: String] { work.terminalOutput }
     var isConnected = false
     /// Whether the daemon's list of folders has arrived at least once. Until it has,
     /// an empty sidebar means "not yet", not "none".
@@ -552,8 +555,8 @@ final class AppModel {
             if showsCycletime { return .cycletime }
             if showsWork { return .work(workPlace.kind) }
             if showsMessages { return .messages }
-            // Nothing else open is the home page (#5696), as the detail draws it.
-            guard let key = selectedFolderKey else { return selection == nil && !composing ? homeItem : nil }
+            // Nothing else open picks no row (#10724: the Multiplier home page is gone).
+            guard let key = selectedFolderKey else { return nil }
             if let id = openWorkflow { return .workflow(id, in: key) }
             if case .review(let id)? = folderPage { return .review(id, in: key) }
             if folderPage == .archivedSessions { return .archivedSessions(key) }
@@ -562,7 +565,7 @@ final class AppModel {
             if folderPage == .artifacts { return .projectArtifacts(key) }
             if let openPin { return .pin(openPin, in: key) }
             if let selection { return .session(selection) }
-            return composing ? .folder(key) : homeItem
+            return composing ? .folder(key) : nil
         }
         set {
             // The person's own pick wins over a banner still waiting for its lists.
@@ -594,8 +597,6 @@ final class AppModel {
                 showFolderPage(.mcpServers, of: key)
             case .review(let id, let key):
                 showFolderPage(.review(id), of: key)
-            case .multiplier:
-                showMultiplier()
             case .spending:
                 showsSpending = true
             case .tokens:
@@ -660,17 +661,6 @@ final class AppModel {
             }
         }
     }
-
-    /// The Multiplier page (#3986), the home page: where the window opens and where it goes
-    /// when the selection clears (the Dashboard is gone, #8894). Every page, folder page, pin,
-    /// workflow and chat closed. From its row under Reports or View ▸ Multiplier (⌘0).
-    func showMultiplier() {
-        closePages()
-        showNothing()
-    }
-
-    /// The home page's row: the Multiplier page's (#8894).
-    var homeItem: SidebarItem { .multiplier }
 
     /// Every page about all the work closed (Cost, Time, Work, Messages, …), so the detail
     /// column draws the folder, chat, pin or workflow under them: `ContentView.detail` draws
@@ -1920,15 +1910,6 @@ final class AppModel {
         work.replaceStoreNotes(notes)
     }
 
-    /// The Multiplier (#3903), asked on connecting and each time the hero page opens, then
-    /// heard on `multiplier/changed`. A host too old to know the method leaves it nil, and
-    /// the page says it has no number yet.
-    func refreshMultiplier() async {
-        guard let multiplier = try? await macClient.call(DaemonAPI.Method.multiplierState, Optional<String>.none,
-                                                    returning: DaemonAPI.Multiplier.self) else { return }
-        work.replaceMultiplier(multiplier)
-    }
-
     func refreshWakeState() async {
         guard let state = try? await macClient.call(DaemonAPI.Method.wakeState,
                                                  Optional<String>.none,
@@ -2169,8 +2150,8 @@ final class AppModel {
         return histories.isEmpty ? nil : .merged(histories)
     }
 
-    func usageSpend(_ range: DaemonAPI.ReportRange, exportCSV: Bool? = nil) async -> [DaemonAPI.SpendBreakdown] {
-        let request = DaemonAPI.SpendRequest(range: range, exportCSV: exportCSV)
+    func usageSpend(_ range: DaemonAPI.ReportRange) async -> [DaemonAPI.SpendBreakdown] {
+        let request = DaemonAPI.SpendRequest(range: range)
         var reports: [DaemonAPI.SpendBreakdown] = []
         for host in chartHosts {
             if let report = try? await client(for: host).call(DaemonAPI.Method.usageSpend, request,
@@ -2184,8 +2165,8 @@ final class AppModel {
     /// What one project used (#8772), for the Cost report of its window: each machine's
     /// `usage/project` with the project's id (#8952) and its folders there, named by machine.
     /// A machine too old to know the method is left out; nil when none answers.
-    func projectUsage(_ project: WorkList.Project, keys: [FolderKey], range: DaemonAPI.ReportRange,
-                      exportCSV: Bool? = nil) async -> [(name: String, usage: DaemonAPI.ProjectUsage)]? {
+    func projectUsage(_ project: WorkList.Project, keys: [FolderKey],
+                      range: DaemonAPI.ReportRange) async -> [(name: String, usage: DaemonAPI.ProjectUsage)]? {
         var machines = chartHosts
         for key in keys where !machines.contains(key.host) { machines.append(key.host) }
         // Every machine at once (#9501): each may wait up to 2 s for its lineage, so the page
@@ -2193,7 +2174,7 @@ final class AppModel {
         let calls = machines.map { host in
             let names = keys.filter { $0.host == host }.map(\.folder.lastPathComponent)
             let request = DaemonAPI.ProjectUsageRequest(project: project.id, folders: names.isEmpty ? nil : names,
-                                                        range: range, exportCSV: exportCSV)
+                                                        range: range)
             return (client: client(for: host), request: request,
                     name: isOnThisMac(host) || host == .mac ? hosts.label(.mac) : hosts.label(host))
         }
@@ -2225,8 +2206,7 @@ final class AppModel {
         return histories.isEmpty ? nil : .merged(histories)
     }
 
-    /// The PRs that landed (#4597), for the Velocity page: this Mac's lineage alone, as the
-    /// Multiplier is (#4595, v1), since two hosts that worked on one PR would count it twice.
+    /// The PRs that landed (#4597), for the Velocity page: this Mac's lineage alone (#4595, v1), since two hosts that worked on one PR would count it twice.
     /// Nil when the host does not know the method, and the page keeps its progress wheel.
     /// With a project (#8773), only the PRs in the repos of that project's folders.
     /// With no project, `folders` (this Mac's paths, #9501) keep the PRs in their repos alone.
@@ -2252,13 +2232,6 @@ final class AppModel {
                                                     DaemonAPI.ProjectScope(project: project, folders: project == nil ? folders : nil),
                                                     returning: FollowOnHistory.self) else { return nil }
         return .merged([history])
-    }
-
-    /// The Multiplier of one project (#8773), for its window's Multiplier page: this Mac's merges in the
-    /// project's repos and its agents working there. Nil when the host could not say.
-    func projectMultiplier(project: String) async -> DaemonAPI.Multiplier? {
-        try? await macClient.call(DaemonAPI.Method.multiplierState, DaemonAPI.ProjectScope(project: project),
-                                  returning: DaemonAPI.Multiplier.self)
     }
 
     /// This Mac first, then every server that has said what it spends.
@@ -3775,10 +3748,10 @@ final class AppModel {
         case DaemonAPI.Notification.wakeChanged, DaemonAPI.Notification.modesChanged,
              DaemonAPI.Notification.attentionChanged, DaemonAPI.Notification.storeNotesChanged,
              DaemonAPI.Notification.preferencesChanged,
-             DaemonAPI.Notification.multiplierChanged,
+             DaemonAPI.Notification.mergesChanged,
              DaemonAPI.Notification.backupsChanged:
-            // The Multiplier and display choices are the person's, kept on the Mac's own
-            // host (#3903, #1033). Settings ▸ Machines ▸ This Mac ▸ Backups is this Mac's (#1810).
+            // Velocity's merges and display choices are the person's, kept on the Mac's own
+            // host (#4595, #1033). Settings ▸ Machines ▸ This Mac ▸ Backups is this Mac's (#1810).
             return
         default:
             break
@@ -3879,7 +3852,7 @@ final class AppModel {
         DaemonAPI.Notification.mcpHostedChanged, DaemonAPI.Notification.wakeChanged,
         DaemonAPI.Notification.selfUpdateChanged, DaemonAPI.Notification.modesChanged, DaemonAPI.Notification.storeNotesChanged,
         DaemonAPI.Notification.preferencesChanged,
-        DaemonAPI.Notification.multiplierChanged,
+        DaemonAPI.Notification.mergesChanged,
         DaemonAPI.Notification.runtimeChanged, DaemonAPI.Notification.runtimeAccountChanged,
         DaemonAPI.Notification.clientPermissionsChanged,
         DaemonAPI.Notification.personChanged, DaemonAPI.Notification.sandboxChanged, DaemonAPI.Notification.autoChanged,
@@ -3938,7 +3911,6 @@ final class AppModel {
         async let bringing: Void = refreshBringBacks()
         async let wake: Void = refreshWakeState()
         async let storeNotes: Void = refreshStoreNotes()
-        async let multiplier: Void = refreshMultiplier()
         async let leases: Void = refreshLeases()
         async let hostedMCP: Void = refreshHostedMCP()
         async let mcpHealth = refreshMCPHealth()
@@ -3952,7 +3924,7 @@ final class AppModel {
         await display
         _ = await (popped, runtimes, accounts, workflows, pinned, requests, permissions,
                    elicitations, attention, resuming, cost, retention, clientPermissions, cloning, bringing, moving, wake, leases, modes,
-                   transcript, runtimeStates, sandbox, person, disk, capacity, storeNotes, hostedMCP, mcpHealth, multiplier,
+                   transcript, runtimeStates, sandbox, person, disk, capacity, storeNotes, hostedMCP, mcpHealth,
                    auto)
     }
 
@@ -5098,7 +5070,6 @@ final class AppModel {
     var sessionDrag: SessionDrag?
     /// The session tree the drag reads, until the sessions change (#7978).
     @ObservationIgnored let parentTreeCache = ParentTreeCache()
-    var chargingSession: UUID?
     /// What a drop where the pointer is would do, while a row is dragged (#8583).
     var dropTip: String?
 

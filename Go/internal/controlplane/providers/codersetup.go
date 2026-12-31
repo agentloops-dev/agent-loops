@@ -221,6 +221,10 @@ func (p *Providers) runCoderSetup(person, id string, r *ProviderRecord, host, na
 	ask.Command = command
 	var installed coderconnect.SetupResult
 	err = p.askCoderSetup(r, "coder_install", &ask, &installed, coderInstallPatience)
+	if err == nil {
+		// The provider's card says the carrier needs coder only while it has none (#10588).
+		p.noteCarrierCLI(r.ID, deref(r.Machine), installed.Code == coderconnect.NoCLI)
+	}
 	switch {
 	case err != nil:
 		fail(wire.MachineSetupStepIDInstall, "SSH check failed: "+errorWords(err)+". Install did not start.")

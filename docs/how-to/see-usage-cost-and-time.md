@@ -39,10 +39,8 @@ the record began shows as **Earlier**.
 
 ## What Spend shows
 
-On the Mac and Remote, choose **By** on the Cost page to see spend by **Runtime**,
-**Project**, **Feature** or **Epic**.
-**Unassigned** shows spend without an assignment in the selected breakdown. The Mac
-can export the breakdown as CSV.
+On the Mac, under the chart, each runtime has its spend in the range. A project's Cost
+shows only that project's spend, tokens and time.
 
 The chart shows money, in the currency that most was spent in. Under the chart:
 

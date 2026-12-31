@@ -1,8 +1,8 @@
 package controlplane
 
 import (
-	"math"
 	"encoding/json"
+	"math"
 	"testing"
 	"time"
 
@@ -14,15 +14,12 @@ import (
 
 var dropletPrice = wire.MachinePrice{Amount: 0.036, Currency: "USD", Per: "hour", While: "exists"}
 
-
 // An hour is split over the work by working time; the rest is idle, with the project when
-// all the work was in one (#5525).
+// all the work was in one (#5525). A compute row has no runtime, tokens or time (#10728).
 func TestAComputeHourIsSplitByWorkingTimeAndTheRestIsIdle(t *testing.T) {
-	charged := &wire.ChargeWork{Project: "p-a", Method: wire.ChargeMethodDirect, Epic: new("github:issue:o/r#1"),
-		Account: new("work"), Model: new("opus")}
 	rows := computeRows(dropletPrice, []wire.UsageRollupRow{
-		{Folder: "agents", Runtime: "claude", Charge: charged, WorkingSeconds: 900},
-		{Folder: "agents", Runtime: "codex", Charge: charged, WorkingSeconds: 900},
+		{Folder: "agents", Runtime: "claude", Project: new("p-a"), WorkingSeconds: 900},
+		{Folder: "agents", Runtime: "codex", Project: new("p-a"), WorkingSeconds: 900},
 		{Folder: "agents", Runtime: "claude", WorkingSeconds: 0},
 	}, func(string) string { return "p-a" })
 	if len(rows) != 2 {
@@ -30,45 +27,44 @@ func TestAComputeHourIsSplitByWorkingTimeAndTheRestIsIdle(t *testing.T) {
 	}
 	var work, idle wire.UsageRollupRow
 	for _, r := range rows {
-		if r.Charge.Method == wire.ChargeMethodIdle {
+		if r.Folder == "" {
 			idle = r
 		} else {
 			work = r
 		}
 	}
-	if !near(work.Cost["USD"], 0.018) || work.Charge.Account != nil || work.Charge.Model != nil || *work.Charge.Epic != "github:issue:o/r#1" ||
-		!isCompute(work.Charge) || work.Turns != 0 || work.WorkingSeconds != 0 {
-		t.Errorf("work %+v %+v", work, work.Charge)
+	if !near(work.Cost["USD"], 0.018) || deref(work.Project) != "p-a" || work.Runtime != "" || work.Turns != 0 || work.WorkingSeconds != 0 {
+		t.Errorf("work %+v", work)
 	}
-	if !near(idle.Cost["USD"], 0.018) || idle.Charge.Project != "p-a" || !isCompute(idle.Charge) {
-		t.Errorf("idle %+v %+v", idle, idle.Charge)
+	if !near(idle.Cost["USD"], 0.018) || deref(idle.Project) != "p-a" || idle.Runtime != "" {
+		t.Errorf("idle %+v", idle)
 	}
 
 	// Parallel agents that worked more than the hour share all of it, with no idle; work
-	// in two projects; a row from before #5531 is direct work of its folder's project.
+	// in two projects; a row from before #9460 is its folder's project's.
 	rows = computeRows(wire.MachinePrice{Amount: 73, Currency: "EUR", Per: "month", While: "running"}, []wire.UsageRollupRow{
-		{Folder: "agents", Charge: charged, WorkingSeconds: 3600},
+		{Folder: "agents", Project: new("p-a"), WorkingSeconds: 3600},
 		{Folder: "site", WorkingSeconds: 3600},
 	}, func(folder string) string { return "p-" + folder })
 	if len(rows) != 2 || !near(rows[0].Cost["EUR"]+rows[1].Cost["EUR"], 0.1) {
 		t.Fatalf("%+v", rows)
 	}
 	for _, r := range rows {
-		if r.Charge.Method != wire.ChargeMethodDirect || (r.Folder == "site") != (r.Charge.Project == "p-site") {
-			t.Errorf("%+v %+v", r, r.Charge)
+		if want := map[string]string{"agents": "p-a", "site": "p-site"}[r.Folder]; deref(r.Project) != want {
+			t.Errorf("%+v", r)
 		}
 	}
 
 	// No work: the whole hour is idle, of no project.
 	rows = computeRows(dropletPrice, nil, func(string) string { return "" })
-	if len(rows) != 1 || rows[0].Charge.Method != wire.ChargeMethodIdle || rows[0].Charge.Project != "" || !near(rows[0].Cost["USD"], 0.036) {
+	if len(rows) != 1 || rows[0].Folder != "" || rows[0].Project != nil || !near(rows[0].Cost["USD"], 0.036) {
 		t.Fatalf("%+v", rows)
 	}
 }
 
 // A stopped droplet's hour is banked at its list price beside the AI spend, split over the
 // machine's usage when it comes in, and the day adds up its hours (#5525). Reports read it
-// as the machine's, with kind compute.
+// as the machine's, with no runtime.
 func TestTheControlPlaneBanksAMachinesComputeHourBesideItsAISpend(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
@@ -95,7 +91,7 @@ func TestTheControlPlaneBanksAMachinesComputeHourBesideItsAISpend(t *testing.T) 
 		t.Fatal(err)
 	}
 	work := wire.UsageRollupRow{Folder: "agents", Runtime: "claude", Cost: map[string]float64{"USD": 2}, Turns: 1, WorkingSeconds: 1800,
-		Charge: &wire.ChargeWork{Project: "p-a", Method: wire.ChargeMethodDirect}}
+		Project: new("p-a")}
 	rollup := wire.UsageRollup{Hours: []wire.UsageRollupPeriod{{At: at, Rows: []wire.UsageRollupRow{work}}},
 		Days: []wire.UsageRollupPeriod{{At: day, Rows: []wire.UsageRollupRow{work}}}}
 	params, _ := json.Marshal(rollup)
@@ -120,9 +116,9 @@ func TestTheControlPlaneBanksAMachinesComputeHourBesideItsAISpend(t *testing.T) 
 				t.Errorf("%s: %+v", r, row)
 			}
 			switch {
-			case !isCompute(row.Charge):
+			case row.Runtime != "":
 				ai += row.Cost["USD"]
-			case row.Charge.Method == wire.ChargeMethodIdle:
+			case row.Folder == "":
 				idle += row.Cost["USD"]
 			default:
 				compute += row.Cost["USD"]
@@ -131,7 +127,8 @@ func TestTheControlPlaneBanksAMachinesComputeHourBesideItsAISpend(t *testing.T) 
 		if ai != 2 || !near(compute, 0.018) || !near(idle, 0.018) {
 			t.Errorf("%s: ai %v compute %v idle %v: %+v", r, ai, compute, idle, report.Rows)
 		}
-		if b := report.Spend; b == nil || len(b.ByProject) != 1 || b.ByProject[0].Key != "p-a" || !near(b.ByProject[0].Cost["USD"], 2.036) {
+		if b := report.Spend; b == nil || len(b.ByRuntime) != 2 || b.ByRuntime[0].Key != "" || !near(b.ByRuntime[0].Cost["USD"], 0.036) ||
+			b.ByRuntime[1].Key != "claude" || !near(b.ByRuntime[1].Cost["USD"], 2) {
 			t.Errorf("%s: spend %+v", r, b)
 		}
 	}

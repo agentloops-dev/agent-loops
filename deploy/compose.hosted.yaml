@@ -80,10 +80,6 @@ services:
       AGENTS_HOSTED_TURNSTILE_SITE_KEY: ${AGENTS_HOSTED_TURNSTILE_SITE_KEY:-}
       AGENTS_HOSTED_TURNSTILE_SECRET: ${AGENTS_HOSTED_TURNSTILE_SECRET:-}
       AGENTS_HOSTED_STORAGE_TOTAL_GB: ${AGENTS_HOSTED_STORAGE_TOTAL_GB:-}
-      # Billing (#2225): off without a key.
-      AGENTS_HOSTED_STRIPE_KEY: ${AGENTS_HOSTED_STRIPE_KEY:-}
-      AGENTS_HOSTED_STRIPE_PRICE: ${AGENTS_HOSTED_STRIPE_PRICE:-}
-      AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET: ${AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET:-}
       # Caddy's address below: only its X-Forwarded-For says where a request came from.
       AGENTS_CONTROL_TRUSTED_PROXIES: 172.30.62.250
       # Metrics (#2226) on a port Caddy does not pass, for this machine only: its published

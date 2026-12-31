@@ -97,24 +97,17 @@ struct ProjectWindowTests {
 
     // A project window's prompt bar goes by its own folder, not the main window's (#8884).
 
-    @Test func aProjectWindowsChargeToNamesItsOwnProject() {
+    @Test func aProjectWindowsPromptBarGoesByItsOwnFolder() {
         let own = summary(api, host: devbox, project: "p1")
         let selected = FolderKey(host: .mac, folder: web)
-        let key = PromptBarFolder.key(window: own.key, selected: selected)
-        #expect(key == own.key)
+        #expect(PromptBarFolder.key(window: own.key, selected: selected) == own.key)
         #expect(PromptBarFolder.host(window: own.key, selectedHost: .mac) == devbox)
-        let names = ["p1": "shop", "p2": "zephyr-api"]
-        let folders = [own, summary(web, project: "p2")]
-        let caption = PromptBarFolder.caption(folders.first { $0.key == key }) { $0.flatMap { names[$0] } }
-        #expect(caption == "shop")
     }
 
     @Test func theMainWindowsPromptBarGoesByTheSelectedFolder() {
         let selected = FolderKey(host: devbox, folder: web)
         #expect(PromptBarFolder.key(window: nil, selected: selected) == selected)
         #expect(PromptBarFolder.host(window: nil, selectedHost: devbox) == devbox)
-        #expect(PromptBarFolder.caption(summary(web)) { _ in nil } == "web")
-        #expect(PromptBarFolder.caption(nil) { _ in "shop" } == nil)
     }
 
     // A project window's Project Settings goes by its own folder, not the main window's (#9142).

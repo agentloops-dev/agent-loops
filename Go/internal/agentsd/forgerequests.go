@@ -17,8 +17,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Forge requests (#3865, spec 3862 §4): a GitHub issue labelled alex-todo or needs-account,
-// with its "## What Alex does" checklist, or an open, non-draft pull request with a review
+// Forge requests (#3865, spec 3862 §4): a GitHub issue labelled alex-todo, with its
+// "## What Alex does" checklist, or an open, non-draft pull request with a review
 // requested from the person (#5803), with its screenshots, is a request like an agent's
 // question. A sweep every forgeRequestEvery lists the open items of each source (forge/issues
 // and forge/pulls, so one search for every folder) and opens, updates or ends their records.
@@ -39,12 +39,17 @@ type forgeRequestLabel struct {
 // reviewRequested is a pull request request's source (#5803): a review requested from the person.
 const reviewRequested = "review-requested"
 
-// forgeRequestLabels are the two labels and the requested review (spec 3862 §4: a fixed set,
-// not a setting).
+// forgeRequestLabels are the label and the requested review (spec 3862 §4: a fixed set, not a
+// setting). needs-account is not one (#10726): agents make every outside account themselves
+// (#5679, #10356), so it is agent work, not an ask of the person.
 var forgeRequestLabels = []forgeRequestLabel{
 	{"alex-todo", false, wire.RequestKindStep},
-	{"needs-account", false, wire.RequestKindAccount},
 	{reviewRequested, true, wire.RequestKindApprove},
+}
+
+// isForgeRequestLabel says a forge request's label is still one of forgeRequestLabels.
+func isForgeRequestLabel(f *wire.RequestForge) bool {
+	return slices.ContainsFunc(forgeRequestLabels, func(l forgeRequestLabel) bool { return l.of(f) })
 }
 
 // of says a request is of this source.
@@ -138,8 +143,10 @@ func allDone(lines []wire.RequestChecklistLine) bool {
 	return true
 }
 
-// sweepForgeRequests lists each label's open items once and brings the records in step.
+// sweepForgeRequests lists each label's open items once and brings the records in step. An open
+// request of a label that is no longer a source (needs-account, #10726) is dropped first.
 func (d *Daemon) sweepForgeRequests(ctx context.Context) {
+	d.dropRetiredForgeRequests()
 	for _, l := range forgeRequestLabels {
 		var list wire.ForgeList
 		var err error
@@ -180,6 +187,18 @@ func (d *Daemon) sweepForgeRequests(ctx context.Context) {
 			if l.of(r.Forge) && !seen[r.Forge.URL] {
 				d.forgeRequestGone(ctx, r)
 			}
+		}
+	}
+}
+
+// dropRetiredForgeRequests drops each open forge request whose label is not in
+// forgeRequestLabels, as labelRetired: nobody can answer it in the app any more.
+func (d *Daemon) dropRetiredForgeRequests() {
+	items := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range items {
+		r := &items[i]
+		if r.Source == wire.RequestSourceForge && r.Forge != nil && !isForgeRequestLabel(r.Forge) {
+			d.endRequest(r.ID, wire.RequestStateDropped, nil, wire.RequestEndedWhyLabelRetired, nil)
 		}
 	}
 }

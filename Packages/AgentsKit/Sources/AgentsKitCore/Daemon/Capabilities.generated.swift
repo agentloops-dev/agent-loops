@@ -6,7 +6,6 @@
 public enum Capability {
     public static let agentSettings1 = "agent-settings/1"
     public static let agent1 = "agent/1"
-    public static let agentsCharge1 = "agents.charge/1"
     public static let agentsEditQueued1 = "agents.edit-queued/1"
     public static let agentsExport1 = "agents.export/1"
     public static let agentsFind1 = "agents.find/1"
@@ -48,6 +47,7 @@ public enum Capability {
     public static let chatContinueInNewSession1 = "chat.continue-in-new-session/1"
     public static let chatContinueOnAccount1 = "chat.continue-on-account/1"
     public static let chatContinueWhenBack1 = "chat.continue-when-back/1"
+    public static let chatTerminalOutput1 = "chat.terminal-output/1"
     public static let clientPermissions1 = "client-permissions/1"
     public static let clientTeam1 = "client.team/1"
     public static let clientWire1 = "client.wire/1"
@@ -167,6 +167,7 @@ public enum Capability {
     public static let machineAccounts1 = "machine.accounts/1"
     public static let machineAccounts2 = "machine.accounts/2"
     public static let machineAgentSecrets1 = "machine.agent-secrets/1"
+    public static let machinePush1 = "machine.push/1"
     public static let machineRootSetup1 = "machine.root-setup/1"
     public static let machineSetupAttempt1 = "machine.setup-attempt/1"
     public static let machineSetupScript1 = "machine.setup-script/1"
@@ -187,12 +188,12 @@ public enum Capability {
     public static let maturity1 = "maturity/1"
     public static let mcpToolLevels1 = "mcp.tool-levels/1"
     public static let mcp1 = "mcp/1"
+    public static let merges1 = "merges/1"
     public static let messagesAll1 = "messages.all/1"
     public static let messagesMarkRead1 = "messages.mark-read/1"
     public static let messagesReply1 = "messages.reply/1"
     public static let messages1 = "messages/1"
     public static let modes1 = "modes/1"
-    public static let multiplier1 = "multiplier/1"
     public static let notices1 = "notices/1"
     public static let options1 = "options/1"
     public static let orgIdentity1 = "org-identity/1"
@@ -317,7 +318,6 @@ public enum Capability {
         "agents/archive": "agents/1",
         "agents/branchFrom": "chat.branch/1",
         "agents/cancelContinue": "chat.continue-when-back/1",
-        "agents/charge": "agents.charge/1",
         "agents/continueInFolder": "agents/1",
         "agents/continueInNew": "host.org-routes/1",
         "agents/continueInNewSession": "chat.continue-in-new-session/1",
@@ -538,6 +538,7 @@ public enum Capability {
         "mac/open": "mac/1",
         "mac/reveal": "mac/1",
         "mac/terminal": "mac/1",
+        "machine/pushReady": "machine.push/1",
         "machine/usage": "machine.usage/1",
         "marketplaces/add": "marketplaces/1",
         "marketplaces/list": "marketplaces/1",
@@ -568,7 +569,6 @@ public enum Capability {
         "messages/read": "messages/1",
         "messages/reply": "messages.reply/1",
         "modes/remembered": "modes/1",
-        "multiplier/state": "multiplier/1",
         "options/remembered": "options/1",
         "permissions/answer": "permissions/1",
         "permissions/pending": "permissions/1",
@@ -729,6 +729,7 @@ public enum Capability {
         "agent/removed": "agent/1",
         "agent/resuming": "agent/1",
         "agent/showFile": "agent/1",
+        "agent/terminalOutput": "chat.terminal-output/1",
         "agentSettings/changed": "agent-settings/1",
         "agents/draftOptions": "agents/1",
         "attention/changed": "attention/1",
@@ -752,9 +753,9 @@ public enum Capability {
         "live/frame": "live.frame/1",
         "mcp/healthChanged": "mcp/1",
         "mcp/hostedChanged": "mcp/1",
+        "merges/changed": "merges/1",
         "modes/changed": "modes/1",
         "move/changed": "sessions.moving/1",
-        "multiplier/changed": "multiplier/1",
         "pages/changed": "pages/1",
         "person/changed": "person/1",
         "pins/changed": "pins/1",
@@ -969,7 +970,6 @@ public enum Capability {
         "machines/watch": "machines.watch/1",
         "maturity/complete": "maturity/1",
         "messages/conversationsAll": "messages.all/1",
-        "multiplier/count": "multiplier/1",
         "notices/take": "notices/1",
         "people/forViews": "people/1",
         "people/setForgeLogins": "people/1",
@@ -1043,7 +1043,7 @@ public enum Capability {
         "usage/rollup": "reports/1",
         "user/dropSecretOffer": "user/5",
         "user/removeSecret": "user/2",
-        "user/sealedSecret": "user/4",
+        "user/sealedSecret": "user/8",
         "user/secretNames": "user/2",
         "user/secretOffers": "user/5",
         "user/secretRecipients": "user/2",
@@ -1112,7 +1112,6 @@ public enum Capability {
         "agents/archive",
         "agents/branchFrom",
         "agents/cancelContinue",
-        "agents/charge",
         "agents/continueInFolder",
         "agents/continueInNew",
         "agents/continueInNewSession",
@@ -1311,7 +1310,6 @@ public enum Capability {
         "messages/markAllRead",
         "messages/read",
         "messages/reply",
-        "multiplier/state",
         "options/remembered",
         "permissions/answer",
         "permissions/pending",
@@ -1407,6 +1405,7 @@ public enum Capability {
             "folders.signed-upload/1",
             "machine.accounts/1",
             "user/3",
+            "user/4",
             "user/6",
             "project.scope/1",
         ],

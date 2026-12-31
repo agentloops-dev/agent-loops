@@ -10,8 +10,8 @@ import (
 
 // Velocity (#4595, #4596): velocity/history, the PRs the agents worked on that landed, by
 // the hour and the day and by repository, shaped as usage/history is so the clients draw it
-// with the same chart code. The PRs are the ones the Multiplier counts, kept in the cost
-// ledger as they merge (multiplierMergesLocked): the lineage store keeps 90 days of ended
+// with the same chart code. The PRs are the agents' merges, kept from the cost
+// ledger as they merge (mergesLocked): the lineage store keeps 90 days of ended
 // work, so this counts from it on each ask and keeps no ledger of its own.
 
 // velocityHistory is velocity/history at now: 168 hours and 90 days, in the host's time zone.
@@ -24,7 +24,7 @@ func (d *Daemon) velocityHistory(now time.Time, repos repoSet) wire.VelocityHist
 	d.workMu.Lock()
 	defer d.workMu.Unlock()
 	nodes := d.costLedgerLocked().Nodes
-	for n, m := range d.multiplierMergesLocked() {
+	for n, m := range d.mergesLocked() {
 		repo := mergeRepo(nodes, n)
 		if !repos.has(repo) {
 			continue
@@ -72,7 +72,7 @@ func (s repoSet) has(repo string) bool {
 }
 
 // projectRepos is the forge repos of project's folders on this host (#8773, #9326): Velocity,
-// Cycle time, the Multiplier and Work ▸ Deploys (#8766) in a project's window keep only these. "" is nil, every repo. It
+// Cycle time and Work ▸ Deploys (#8766) in a project's window keep only these. "" is nil, every repo. It
 // reads each folder's origin, so it is called with no lock held.
 func (d *Daemon) projectRepos(project string) repoSet {
 	if project == "" {

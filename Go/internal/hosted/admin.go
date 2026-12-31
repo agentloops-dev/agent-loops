@@ -230,12 +230,18 @@ func parseSignIn(who string) (SignIn, bool) {
 }
 
 // SetPlan puts an account on a plan by hand (#2224): a running copy has its limits within
-// a minute. Billing sets it too (#2225).
+// a minute. The idle clock starts on the day Pro ends (#6785).
 func (a Admin) SetPlan(ctx context.Context, id, plan string) error {
 	if !ValidPlan(plan) {
 		return fmt.Errorf("%q is not a plan: free or pro", plan)
 	}
-	acc, err := a.accounts().update(ctx, id, func(acc *Account) { acc.Plan = plan })
+	today := dayOf(a.now())
+	acc, err := a.accounts().update(ctx, id, func(acc *Account) {
+		if plans[plan].ID == PlanFree && paid(acc) {
+			useOn(acc, today, false)
+		}
+		acc.Plan = plan
+	})
 	if err == nil && acc == nil {
 		err = fmt.Errorf("there is no account %q", id)
 	}

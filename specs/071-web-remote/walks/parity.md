@@ -38,7 +38,7 @@ A new feature that is on none of the lists is Mac only, unless Alex says Core.
 - the join and sign-in approval cards, pairing and sign-in, and the strips that say a machine or the control plane is away;
 - the Remote's trimmed Settings: This app (Voice, Notifications, Sidebar) and Help;
 - day-to-day coding from the Remote (Alex, 2026-11-07, #4030): the person's Secrets and For One Session, Accounts, the Machines group (its rows, New, Start, Stop, Delete, what a machine needs, and a machine's page), a machine's runtimes' **Sign In…** and **Update**, **Add Folder…** and **Clone Git URL…**, and **Move to Machine…**.
-- the Velocity page, the PRs that landed over time, and the Cycle time page, how long those PRs took, under Reports after Multiplier on the Remote (Alex, 2026-11-11, #4758; Cycle time #6648).
+- the Velocity page, the PRs that landed over time, and the Cycle time page, how long those PRs took, under Reports on the Remote (Alex, 2026-11-11, #4758; Cycle time #6648).
 
 **Old tier names.** Rows written before 2026-12-26 can still say **Mac + web**, **Web + Mac link** or **Web only**, and `scripts/parity-counts.py` still counts them. Read **Mac + web** as Mac only, and a row whose feature is only on the web as gone. A row about a removed feature (teams, organisations, groups, bots, single sign-on, SCIM, policy, achievements, forge releases and deploys) is history.
 

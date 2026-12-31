@@ -60,6 +60,8 @@
 
 ## Phase 4: Billing (#2225; area billing)
 
+**Removed (#10729, Alex 2026-12-30):** the paid plan through Stripe (billing, Checkout, the customer portal and the webhook). The hosted service stays, free; Pro is a plan the operator sets by hand. #10729 says what billing did and how to bring it back.
+
 - [x] T050 [US6] Tests with a fake Stripe: no key → no routes, no **Upgrade** (SC-006); Upgrade → Checkout with `client_reference_id`; webhook: bad signature refused, old one refused, each event acted on once (SC-007); deleted subscription → Free, nothing deleted; Manage Billing → portal.
 - [x] T051 [US6] `Go/internal/hosted/billing/`: `Stripe`, `stripeHTTP`, `Verify`.
 - [x] T052 [US6] Routes and the account page's **Upgrade** and **Manage Billing**; the Stripe ids on the account.

@@ -134,22 +134,6 @@ func Rollup(nodes []wire.LineageCostNode, of wire.LineageNode) wire.LineageCostR
 	return r
 }
 
-// InitiativeRollup adds up nodes whose spend was charged to of. The caller has
-// already selected the shares of each node that belong to the initiative.
-func InitiativeRollup(nodes []wire.LineageCostNode, of wire.LineageNode) wire.LineageCostRollup {
-	r := emptyRollup(of)
-	own := of
-	if of.Kind == KindEpic {
-		own.Kind = KindIssue
-	}
-	for ix := range nodes {
-		n := &nodes[ix]
-		addToRollup(&r, n, own)
-	}
-	finishRollup(&r)
-	return r
-}
-
 func emptyRollup(of wire.LineageNode) wire.LineageCostRollup {
 	return wire.LineageCostRollup{Node: of, Own: blankCost(), Total: blankCost(), Waste: blankCost(), Unlinked: blankCost(),
 		Parts: []wire.LineageCostNode{}}

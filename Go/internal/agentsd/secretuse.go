@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -23,7 +24,7 @@ import (
 //
 // The answers:
 //
-//   - once: this use, and no other;
+//   - once: this use, and no other; kept over a restart until the use is taken (#10673);
 //   - session: every use at this place by this session, until it is archived or agentsd
 //     restarts;
 //   - always: a grant for this place, for every session, kept in the sealed record, so a
@@ -49,9 +50,87 @@ type secretUseState struct {
 	// secretUseHeld is each call held on a request, by the request's id: it hears the answer.
 	secretUseHeld map[wire.UUID]chan string
 	// secretUseOnce counts the uses a person allowed once, and secretUseSession the places
-	// allowed for a session, both by secretUseKey. In memory only: a restart asks again.
+	// allowed for a session, both by secretUseKey. A session's places are in memory only: a
+	// restart asks again. A use allowed once and not taken yet is also in secretUseOnceKept,
+	// so a restart between the answer and the agent's next call does not ask again (#10673).
 	secretUseOnceLeft map[string]int
 	secretUseSessions map[string]bool
+	secretUseOnceKept *store.JSONFile[onceAllowed]
+}
+
+// secretUseOnceFile keeps the uses allowed once and not taken yet, by the request's id.
+const secretUseOnceFile = "secret-use-once.json"
+
+// onceAllowed is one use allowed once: its secretUseKey and its session. Never the value.
+type onceAllowed struct {
+	Key   string    `json:"key"`
+	Agent wire.UUID `json:"agent"`
+	At    wire.Date `json:"at"`
+}
+
+// openSecretUseOnce is the small file of the uses allowed once. An entry goes when its use is
+// taken, when its session is archived, or after requestKeepFor, the time an ended request
+// is kept; at most requestFileLimit, the oldest going first.
+func (d *Daemon) openSecretUseOnce() *store.JSONFile[onceAllowed] {
+	return smallFile(d, store.Spec{Name: secretUseOnceFile, Kind: "key-value", Scope: "machine",
+		Bounds: store.Bounds{MaxRecordBytes: 1 << 10, MaxCount: requestFileLimit, MaxAge: requestKeepFor, Action: store.EvictOldest}},
+		func() string { return filepath.Join(d.Store.Loc.Root, secretUseOnceFile) }, func(o *onceAllowed) *wire.Date { return &o.At })
+}
+
+// loadSecretUseOnce reads the uses allowed once before a restart, at start. One whose session
+// is gone or archived is let go.
+func (d *Daemon) loadSecretUseOnce() {
+	if d.secretUseOnceKept == nil {
+		return
+	}
+	var gone []string
+	kept, err := d.secretUseOnceKept.Read()
+	if err != nil {
+		log.Printf("secret use: %s: %v", secretUseOnceFile, err)
+	}
+	d.secretUseMu.Lock()
+	for id, o := range kept {
+		if a := d.Store.Agent(o.Agent); a == nil || a.State == wire.AgentStateArchived {
+			gone = append(gone, id)
+			continue
+		}
+		if d.secretUseOnceLeft == nil {
+			d.secretUseOnceLeft = map[string]int{}
+		}
+		d.secretUseOnceLeft[o.Key]++
+	}
+	d.secretUseMu.Unlock()
+	if len(gone) > 0 {
+		d.changeSecretUseOnce(func(m map[string]onceAllowed) {
+			for _, id := range gone {
+				delete(m, id)
+			}
+		})
+	}
+}
+
+// changeSecretUseOnce changes the file of the uses allowed once. One it cannot write is in
+// memory still, and asks again only after a restart.
+func (d *Daemon) changeSecretUseOnce(change func(map[string]onceAllowed)) {
+	if d.secretUseOnceKept == nil {
+		return
+	}
+	if err := d.secretUseOnceKept.Update(func(m map[string]onceAllowed) error { change(m); return nil }); err != nil {
+		log.Printf("secret use: %s: %v", secretUseOnceFile, err)
+	}
+}
+
+// tookSecretUseOnce lets go of one kept use allowed once with key, the oldest.
+func (d *Daemon) tookSecretUseOnce(key string) {
+	d.changeSecretUseOnce(func(m map[string]onceAllowed) {
+		oldest := ""
+		for id, o := range m {
+			if o.Key == key && (oldest == "" || o.At < m[oldest].At || o.At == m[oldest].At && id < oldest) {
+				oldest = id
+			}
+		}
+		delete(m, oldest)
+	})
 }
 
 // secretUseKey is one session's use of one secret at one place.
@@ -199,6 +278,7 @@ func (d *Daemon) secretUseAllowed(agent wire.UUID, name string, use wire.SecretU
 			delete(d.secretUseOnceLeft, key)
 		}
 		d.secretUseMu.Unlock()
+		d.tookSecretUseOnce(key)
 		return true
 	}
 	d.secretUseMu.Unlock()
@@ -326,6 +406,10 @@ func (d *Daemon) answerSecretUse(rec wire.Request, a *wire.RequestSecretUseAnswe
 			d.secretUseOnceLeft = map[string]int{}
 		}
 		d.secretUseOnceLeft[key]++
+		// Kept, so a restart before the agent calls again does not ask again (#10673).
+		defer d.changeSecretUseOnce(func(m map[string]onceAllowed) {
+			m[string(rec.ID)] = onceAllowed{Key: key, Agent: agent, At: now()}
+		})
 	case secretUseSession, secretUseAlways:
 		if !always {
 			if d.secretUseSessions == nil {
@@ -385,6 +469,13 @@ func (d *Daemon) forgetSessionSecretUses(agent wire.UUID) {
 		}
 	}
 	d.forgetReleased(sealedSessionStore(agent))
+	d.changeSecretUseOnce(func(m map[string]onceAllowed) {
+		for id, o := range m {
+			if strings.HasPrefix(o.Key, prefix) {
+				delete(m, id)
+			}
+		}
+	})
 }
 
 // changeGrant adds or takes away a grant: the record is sealed again, with its grants in

@@ -5,7 +5,6 @@ package wire
 // The capabilities that Packages/Wire names (#1748): x-capability on each method.
 const CapAgentSettings1 = "agent-settings/1"
 const CapAgent1 = "agent/1"
-const CapAgentsCharge1 = "agents.charge/1"
 const CapAgentsEditQueued1 = "agents.edit-queued/1"
 const CapAgentsExport1 = "agents.export/1"
 const CapAgentsFind1 = "agents.find/1"
@@ -47,6 +46,7 @@ const CapChatBranch1 = "chat.branch/1"
 const CapChatContinueInNewSession1 = "chat.continue-in-new-session/1"
 const CapChatContinueOnAccount1 = "chat.continue-on-account/1"
 const CapChatContinueWhenBack1 = "chat.continue-when-back/1"
+const CapChatTerminalOutput1 = "chat.terminal-output/1"
 const CapClientPermissions1 = "client-permissions/1"
 const CapClientTeam1 = "client.team/1"
 const CapClientWire1 = "client.wire/1"
@@ -166,6 +166,7 @@ const CapMachineImages1 = "machine-images/1"
 const CapMachineAccounts1 = "machine.accounts/1"
 const CapMachineAccounts2 = "machine.accounts/2"
 const CapMachineAgentSecrets1 = "machine.agent-secrets/1"
+const CapMachinePush1 = "machine.push/1"
 const CapMachineRootSetup1 = "machine.root-setup/1"
 const CapMachineSetupAttempt1 = "machine.setup-attempt/1"
 const CapMachineSetupScript1 = "machine.setup-script/1"
@@ -186,12 +187,12 @@ const CapMarketplaces1 = "marketplaces/1"
 const CapMaturity1 = "maturity/1"
 const CapMcpToolLevels1 = "mcp.tool-levels/1"
 const CapMcp1 = "mcp/1"
+const CapMerges1 = "merges/1"
 const CapMessagesAll1 = "messages.all/1"
 const CapMessagesMarkRead1 = "messages.mark-read/1"
 const CapMessagesReply1 = "messages.reply/1"
 const CapMessages1 = "messages/1"
 const CapModes1 = "modes/1"
-const CapMultiplier1 = "multiplier/1"
 const CapNotices1 = "notices/1"
 const CapOptions1 = "options/1"
 const CapOrgIdentity1 = "org-identity/1"
@@ -316,7 +317,6 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/archive", "agents/1"},
 	{"agents/branchFrom", "chat.branch/1"},
 	{"agents/cancelContinue", "chat.continue-when-back/1"},
-	{"agents/charge", "agents.charge/1"},
 	{"agents/continueInFolder", "agents/1"},
 	{"agents/continueInNew", "host.org-routes/1"},
 	{"agents/continueInNewSession", "chat.continue-in-new-session/1"},
@@ -537,6 +537,7 @@ var HostCapabilities = pairs([][2]string{
 	{"mac/open", "mac/1"},
 	{"mac/reveal", "mac/1"},
 	{"mac/terminal", "mac/1"},
+	{"machine/pushReady", "machine.push/1"},
 	{"machine/usage", "machine.usage/1"},
 	{"marketplaces/add", "marketplaces/1"},
 	{"marketplaces/list", "marketplaces/1"},
@@ -567,7 +568,6 @@ var HostCapabilities = pairs([][2]string{
 	{"messages/read", "messages/1"},
 	{"messages/reply", "messages.reply/1"},
 	{"modes/remembered", "modes/1"},
-	{"multiplier/state", "multiplier/1"},
 	{"options/remembered", "options/1"},
 	{"permissions/answer", "permissions/1"},
 	{"permissions/pending", "permissions/1"},
@@ -728,6 +728,7 @@ var HostCapabilities = pairs([][2]string{
 	{"agent/removed", "agent/1"},
 	{"agent/resuming", "agent/1"},
 	{"agent/showFile", "agent/1"},
+	{"agent/terminalOutput", "chat.terminal-output/1"},
 	{"agentSettings/changed", "agent-settings/1"},
 	{"agents/draftOptions", "agents/1"},
 	{"attention/changed", "attention/1"},
@@ -751,9 +752,9 @@ var HostCapabilities = pairs([][2]string{
 	{"live/frame", "live.frame/1"},
 	{"mcp/healthChanged", "mcp/1"},
 	{"mcp/hostedChanged", "mcp/1"},
+	{"merges/changed", "merges/1"},
 	{"modes/changed", "modes/1"},
 	{"move/changed", "sessions.moving/1"},
-	{"multiplier/changed", "multiplier/1"},
 	{"pages/changed", "pages/1"},
 	{"person/changed", "person/1"},
 	{"pins/changed", "pins/1"},
@@ -788,6 +789,7 @@ var HostNotifications = set([]string{
 	"agent/removed",
 	"agent/resuming",
 	"agent/showFile",
+	"agent/terminalOutput",
 	"agentSettings/changed",
 	"agents/draftOptions",
 	"attention/changed",
@@ -811,9 +813,9 @@ var HostNotifications = set([]string{
 	"live/frame",
 	"mcp/healthChanged",
 	"mcp/hostedChanged",
+	"merges/changed",
 	"modes/changed",
 	"move/changed",
-	"multiplier/changed",
 	"pages/changed",
 	"person/changed",
 	"pins/changed",
@@ -1028,7 +1030,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/watch", "machines.watch/1"},
 	{"maturity/complete", "maturity/1"},
 	{"messages/conversationsAll", "messages.all/1"},
-	{"multiplier/count", "multiplier/1"},
 	{"notices/take", "notices/1"},
 	{"people/forViews", "people/1"},
 	{"people/setForgeLogins", "people/1"},
@@ -1102,7 +1103,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"usage/rollup", "reports/1"},
 	{"user/dropSecretOffer", "user/5"},
 	{"user/removeSecret", "user/2"},
-	{"user/sealedSecret", "user/4"},
+	{"user/sealedSecret", "user/8"},
 	{"user/secretNames", "user/2"},
 	{"user/secretOffers", "user/5"},
 	{"user/secretRecipients", "user/2"},
@@ -1233,6 +1234,7 @@ var DeclaredCapabilities = map[string][]string{
 		"folders.signed-upload/1",
 		"machine.accounts/1",
 		"user/3",
+		"user/4",
 		"user/6",
 		"project.scope/1",
 	},

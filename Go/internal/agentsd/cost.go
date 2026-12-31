@@ -401,7 +401,7 @@ func (d *Daemon) bankSessionCost(id wire.UUID, c wire.Cost) {
 	d.recordUsageLocked(runtime, wire.UsageBucket{Cost: map[string]float64{c.Currency: added}})
 	at := time.Now()
 	d.costMu.Unlock()
-	d.bankCharge(a, runtime, at, wire.LineageCost{Cost: map[string]float64{c.Currency: added}}, false)
+	d.bankSpend(a, runtime, at, wire.LineageCost{Cost: map[string]float64{c.Currency: added}}, false)
 	d.change(id, func(a *wire.Agent) {
 		to := map[string]float64{}
 		for k, v := range a.CostToDate {
@@ -513,7 +513,7 @@ func (d *Daemon) bankTurnUsage(id wire.UUID, u wire.TurnUsage) {
 		EstimatedTurns: estimated})
 	d.costMu.Unlock()
 	if len(b.EstimatedCost) > 0 {
-		d.bankCharge(a, a.RuntimeID, at, wire.LineageCost{Cost: b.EstimatedCost}, true)
+		d.bankSpend(a, a.RuntimeID, at, wire.LineageCost{Cost: b.EstimatedCost}, true)
 	}
 	d.bankWork(a, wire.LineageCost{Cost: map[string]float64{}, InputTokens: b.InputTokens, OutputTokens: b.OutputTokens,
 		LimitTokens: &counted, Turns: 1})
@@ -553,7 +553,6 @@ func (d *Daemon) registerCost() {
 	On(d, wire.CallUsageHistory, func(ctx context.Context, c *Client, _ wire.Empty) (wire.UsageHistory, error) {
 		return d.usageHistory(), nil
 	})
-	On(d, wire.CallAgentsCharge, d.chargeSession)
 	On(d, wire.CallUsageSpend, func(_ context.Context, _ *Client, r wire.SpendRequest) (wire.SpendBreakdown, error) {
 		return d.localSpend(r, time.Now())
 	})

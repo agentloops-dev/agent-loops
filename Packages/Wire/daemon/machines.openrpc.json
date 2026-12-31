@@ -490,6 +490,27 @@
       }
     },
     {
+      "name": "machine/pushReady",
+      "x-capability": "machine.push/1",
+      "description": "Asked by the control plane on channel 0 for Auto's machine pick (#10662): can a session in this folder push its branch to the folder's forge? It reads the folder's origin, this machine's forge connection, git's credential helper for that address and gh's sign-in; it never reads or sends a token. Not a window's method.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/PushReadyRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/PushReady"
+        }
+      }
+    },
+    {
       "name": "machine/usage",
       "x-capability": "machine.usage/1",
       "description": "A machine's page (#3626): its CPU and memory now, and every disk its agents write to with its level. Asked while the page is open; nothing is kept between asks but the machine's last CPU time.",

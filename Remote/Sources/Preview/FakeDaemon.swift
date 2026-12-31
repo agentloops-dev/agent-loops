@@ -35,8 +35,6 @@ private actor FakeState {
     private(set) var agents: [Agent] = Canned.agents
     private(set) var permissions: [PermissionRequest] = [Canned.question]
     private(set) var forms: [ElicitationRequest] = [Canned.form]
-    private var multiplierAsks = 0
-    private var merged = false
     private let reportProject = "4d8a9a2a-6d4d-4506-916a-89eefb4595b9"
     private let lighthouseProject = "05b01035-35ac-4fad-a6fd-47cfddd1cbff"
     private let lighthouseRef = "github:issue:example/lighthouse#88"
@@ -143,19 +141,6 @@ private actor FakeState {
             case DaemonAPI.Method.runtimesAccounts:
                 return .success(try JSONValue.encoding([RuntimeAccount]()))
 
-            case DaemonAPI.Method.forgeIssues where promptBarWalk:
-                try checkReportProject(params)
-                let request = try params?.decode(DaemonAPI.ForgeListRequest.self)
-                if request?.query == "failed" {
-                    throw JSONRPCError(code: -32603, message: "Could not read the scratch issues.")
-                }
-                let issue = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/scratch#42"),
-                                                title: "Check the prompt bar", state: "open",
-                                                url: "https://github.com/example/scratch/issues/42", updatedAt: Date())
-                let query = request?.query ?? ""
-                let matches = query.isEmpty || issue.title.localizedCaseInsensitiveContains(query)
-                return .success(try JSONValue.encoding(DaemonAPI.ForgeList(items: matches ? [issue] : [])))
-
             case DaemonAPI.Method.agentsOptions:
                 return .success(try JSONValue.encoding(
                     DaemonAPI.OptionsResponse(draftID: UUID(), options: Canned.startOptions)))
@@ -236,22 +221,7 @@ private actor FakeState {
                 await change(request?.agentID) { $0.rename(to: request.flatMap { Agent.cleanedTitle($0.title) }) }
                 return .success(.object([:]))
 
-            // The Multiplier page (#4116): 3.2×, then a merge 4 s after the page asks (the
-            // second ask: the first is the catch-up's), or `— ×` with `-fakeMultiplier none`.
-            case DaemonAPI.Method.multiplierState:
-                if reportsMode != nil, let scope = try params?.decode(DaemonAPI.ProjectScope.self), scope.project != nil {
-                    try checkReportProject(params)
-                    if reportsMode == "empty" {
-                        let empty = DaemonAPI.Multiplier(since: Date(), baseline: Canned.multiplier(merged: false).baseline)
-                        return .success(try JSONValue.encoding(empty))
-                    }
-                }
-                multiplierAsks += 1
-                if multiplierAsks == 2, !Canned.noMultiplier { Task { await merge() } }
-                return .success(try JSONValue.encoding(Canned.multiplier(merged: merged)))
-
-
-            // Velocity (#4758): 13 weeks of scratch PRs, or none with `-fakeMultiplier none`.
+            // Velocity (#4758): 13 weeks of scratch PRs, or none with `-fakeMerges none`.
             case DaemonAPI.Method.velocityHistory:
                 if reportsMode != nil { try checkReportProject(params) }
                 let history = Canned.velocity
@@ -398,13 +368,6 @@ private actor FakeState {
         await tell(DaemonAPI.Notification.agentChanged, try? JSONValue.encoding(agents[index]))
     }
 
-    /// A PR merges while the Multiplier page is open (#4116), for its rising line.
-    private func merge() async {
-        try? await Task.sleep(for: .seconds(4))
-        merged = true
-        await tell(DaemonAPI.Notification.multiplierChanged, try? JSONValue.encoding(Canned.multiplier(merged: true)))
-    }
-
     /// Push something at whoever is connected. The far end of a `JSONRPCConnection` is
     /// an actor, so this is a hop rather than a call.
     private func tell(_ method: String, _ params: JSONValue?) async {
@@ -412,25 +375,14 @@ private actor FakeState {
     }
 }
 
-/// The Multiplier page's figures (#4116), all scratch.
+/// The report pages' figures (#4758, #6648), all scratch; none with `-fakeMerges none`.
 private extension Canned {
-    static let noMultiplier = UserDefaults.standard.string(forKey: "fakeMultiplier") == "none"
-
-    static func multiplier(merged: Bool) -> DaemonAPI.Multiplier {
-        let baseline = DaemonAPI.MultiplierBaseline(prsPerWeek: 1.4, hoursPerWeek: 40, source: "DX 2025")
-        let since = Date().addingTimeInterval(-7 * 86_400)
-        if noMultiplier { return DaemonAPI.Multiplier(since: since, baseline: baseline) }
-        return DaemonAPI.Multiplier(prsMerged: merged ? 5 : 4, multiplier: merged ? 3.6 : 3.2,
-                                    engineerHours: merged ? 143 : 128, agentsWorking: 2, since: since,
-                                    baseline: baseline,
-                                    changedBy: merged ? DaemonAPI.LineageNode(kind: "pr", ref: "github:example/shop#1234") : nil,
-                                    bestWeek: 4.1, mostAtOnce: 9)
-    }
+    static let noMerges = UserDefaults.standard.string(forKey: "fakeMerges") == "none"
 
     /// Velocity's PRs (#4758): a steady 13 weeks in two scratch repositories, quieter at the
     /// weekend, with a revert now and then; today's by the hour.
     static var velocity: VelocityHistory {
-        if noMultiplier { return VelocityHistory(now: stamp(Date(), "yyyy-MM-dd'T'HH")) }
+        if noMerges { return VelocityHistory(now: stamp(Date(), "yyyy-MM-dd'T'HH")) }
         let calendar = Calendar.current
         let now = Date()
         var days: [String: [String: VelocityBucket]] = [:]
@@ -455,7 +407,7 @@ private extension Canned {
     }
 
     static var cycleTime: CycleTimeHistory {
-        if noMultiplier { return CycleTimeHistory(now: stamp(Date(), "yyyy-MM-dd'T'HH")) }
+        if noMerges { return CycleTimeHistory(now: stamp(Date(), "yyyy-MM-dd'T'HH")) }
         let calendar = Calendar.current
         let now = Date()
         var days: [String: CycleTimeBucket] = [:]

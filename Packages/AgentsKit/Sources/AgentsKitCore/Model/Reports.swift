@@ -65,21 +65,7 @@ public extension DaemonAPI {
         }
     }
 
-    /// The project and work at the time the machine banked the spend.
-    struct ChargeWork: Codable, Sendable, Hashable {
-        public var project: String
-        public var method: String
-        /// `ai` or `compute` (#5525): a machine's hour at its provider's list price. Nil is `ai`.
-        public var kind: String?
-        public var account: String?
-        public var model: String?
-        public var node: LineageNode?
-        public var epic: String?
-        public var feature: String?
-        public var adjustment: Bool?
-    }
-
-    /// An empty key means Unassigned.
+    /// Spend by currency under one key: a runtime or a folder.
     struct SpendTotal: Codable, Sendable, Hashable {
         public var key: String
         public var cost: [String: Decimal]
@@ -90,39 +76,18 @@ public extension DaemonAPI {
         }
     }
 
-    struct ChargeAssignment: Codable, Sendable, Hashable {
-        public var target: LineageNode
-        public var at: Date
-        public var epic: String?
-        public var feature: String?
-    }
-
-    struct ChargeSessionRequest: Codable, Sendable, Hashable {
-        public var agentID: UUID
-        public var target: LineageNode
-
-        public init(agentID: UUID, target: LineageNode) {
-            self.agentID = agentID
-            self.target = target
-        }
-    }
-
     struct SpendRequest: Codable, Sendable, Hashable {
         public var range: ReportRange
-        public var exportCSV: Bool?
 
-        public init(range: ReportRange, exportCSV: Bool? = nil) {
+        public init(range: ReportRange) {
             self.range = range
-            self.exportCSV = exportCSV
         }
     }
 
+    /// `usage/spend`'s answer: a machine's spend by runtime. A machine's compute (#5525) has
+    /// the empty key.
     struct SpendBreakdown: Codable, Sendable, Hashable {
-        public var byProject: [SpendTotal]
-        public var byEpic: [SpendTotal]
-        public var byFeature: [SpendTotal]
         public var byRuntime: [SpendTotal]?
-        public var csv: String?
     }
 
     /// `usage/project` (#8772, #8952): the window's project, and what its Cost report filters by.
@@ -136,16 +101,14 @@ public extension DaemonAPI {
         public var folder: String?
         /// Only this runtime, or every runtime.
         public var runtime: String?
-        public var exportCSV: Bool?
 
         public init(project: String, folders: [String]? = nil, range: ReportRange, folder: String? = nil,
-                    runtime: String? = nil, exportCSV: Bool? = nil) {
+                    runtime: String? = nil) {
             self.project = project
             self.folders = folders
             self.range = range
             self.folder = folder
             self.runtime = runtime
-            self.exportCSV = exportCSV
         }
     }
 
@@ -232,8 +195,6 @@ public extension DaemonAPI {
         public var periods: [ProjectUsagePeriod]
         public var byFolder: [SpendTotal]
         public var byRuntime: [SpendTotal]
-        public var byFeature: [SpendTotal]
-        public var byEpic: [SpendTotal]
         /// Since the machine's local midnight, whatever the range and filters.
         public var today: ProjectUsagePeriod
         public var allTime: [String: Decimal]
@@ -241,24 +202,20 @@ public extension DaemonAPI {
         public var since: String?
         public var folders: [String]
         public var runtimes: [String]
-        public var csv: String?
 
         public init(range: ReportRange, periods: [ProjectUsagePeriod] = [], byFolder: [SpendTotal] = [],
-                    byRuntime: [SpendTotal] = [], byFeature: [SpendTotal] = [], byEpic: [SpendTotal] = [],
+                    byRuntime: [SpendTotal] = [],
                     today: ProjectUsagePeriod = ProjectUsagePeriod(at: ""), allTime: [String: Decimal] = [:],
-                    since: String? = nil, folders: [String] = [], runtimes: [String] = [], csv: String? = nil) {
+                    since: String? = nil, folders: [String] = [], runtimes: [String] = []) {
             self.range = range
             self.periods = periods
             self.byFolder = byFolder
             self.byRuntime = byRuntime
-            self.byFeature = byFeature
-            self.byEpic = byEpic
             self.today = today
             self.allTime = allTime
             self.since = since
             self.folders = folders
             self.runtimes = runtimes
-            self.csv = csv
         }
     }
 
@@ -296,7 +253,6 @@ public extension DaemonAPI {
         /// What the agents did (#2019): sessions, pull requests and waits. Nil from a machine
         /// before #2019, whose rows count as nothing done.
         public var counts: ReportCounts?
-        public var charge: ChargeWork?
 
         public init(at: String, person: String, personName: String, host: String, hostName: String,
                     folder: String, project: String? = nil, projectName: String? = nil, runtime: String,
@@ -304,7 +260,7 @@ public extension DaemonAPI {
                     inputTokens: Int = 0, outputTokens: Int = 0, thoughtTokens: Int = 0, cachedReadTokens: Int = 0,
                     cachedWriteTokens: Int = 0, turns: Int = 0, unpricedTurns: Int = 0,
                     workingSeconds: Double = 0, waitingSeconds: Double = 0,
-                    counts: ReportCounts? = nil, charge: ChargeWork? = nil) {
+                    counts: ReportCounts? = nil) {
             self.at = at
             self.person = person
             self.personName = personName
@@ -326,7 +282,6 @@ public extension DaemonAPI {
             self.workingSeconds = workingSeconds
             self.waitingSeconds = waitingSeconds
             self.counts = counts
-            self.charge = charge
         }
     }
 

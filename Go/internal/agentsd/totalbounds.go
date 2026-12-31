@@ -6,6 +6,7 @@ import (
 	"log"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/boundmap"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -95,18 +96,6 @@ func addReportRow(rows map[string]wire.UsageRollupRow, folder, runtime, workflow
 	addReportPeriodRow(rows, folder, runtime, workflow, route, add, reportRows, reportRowsMost)
 }
 
-func chargeReportKey(folder, runtime, workflow, route string, charge *wire.ChargeWork) string {
-	if charge == nil {
-		return reportKey(folder, runtime, workflow, route)
-	}
-	encoded, _ := json.Marshal(charge)
-	key := reportKey(folder, runtime, workflow, "") + "\tcharge:" + string(encoded)
-	if route != "" {
-		key += "\troute:" + route
-	}
-	return key
-}
-
 // projectReportKey is key for a row of a project's folder (#9460): two folders with one
 // name in two projects keep two rows. A row of no project, and a row from before, keeps
 // its key.
@@ -118,13 +107,12 @@ func projectReportKey(key, project string) string {
 }
 
 func addReportPeriodRow(rows map[string]wire.UsageRollupRow, folder, runtime, workflow, route string, add *wire.UsageRollupRow, regular, most int) {
-	charge, project := add.Charge, deref(add.Project)
-	k := projectReportKey(chargeReportKey(folder, runtime, workflow, route, charge), project)
+	project := deref(add.Project)
+	k := projectReportKey(reportKey(folder, runtime, workflow, route), project)
 	if !boundmap.Fits(rows, k, regular, reportKeyBytes) {
-		if charge != nil || regular == most {
+		if regular == most {
 			overflow := rows[boundmap.Other]
 			overflow.Folder, overflow.Runtime = boundmap.Other, boundmap.Other
-			overflow.Charge = &wire.ChargeWork{Method: wire.ChargeMethodOther}
 			addRollupRow(&overflow, add)
 			rows[boundmap.Other] = overflow
 			return
@@ -137,7 +125,7 @@ func addReportPeriodRow(rows map[string]wire.UsageRollupRow, folder, runtime, wo
 		k = reportKey(folder, runtime, workflow, route)
 	}
 	row := rows[k]
-	row.Folder, row.Runtime, row.Charge = folder, runtime, charge
+	row.Folder, row.Runtime = folder, runtime
 	if project != "" {
 		row.Project = &project
 	}
@@ -159,7 +147,7 @@ func boundReport(r *reportFile) {
 		return *s
 	}
 	for hour, rows := range r.Hours {
-		if len(rows) <= reportRowsMost && !slices.ContainsFunc(slices.Collect(maps.Keys(rows)), func(k string) bool { return len(k) > reportKeyBytes }) {
+		if len(rows) <= reportRowsMost && !slices.ContainsFunc(slices.Collect(maps.Keys(rows)), func(k string) bool { return len(k) > reportKeyBytes || oldChargeKey(k) }) {
 			for k, row := range rows { //nolint:gocritic // rangeValCopy: the body changes its own copy
 				cost := make(map[string]float64, len(row.Cost))
 				for _, c := range slices.Sorted(maps.Keys(row.Cost)) {
@@ -177,7 +165,24 @@ func boundReport(r *reportFile) {
 		}
 		r.Hours[hour] = out
 	}
+	// A day keeps its rows as they are, but for rows of a charge from before #10728: those
+	// add up into the row of their folder, runtime and project.
+	for day, rows := range r.Days {
+		if !slices.ContainsFunc(slices.Collect(maps.Keys(rows)), oldChargeKey) {
+			continue
+		}
+		out := make(map[string]wire.UsageRollupRow, min(len(rows), reportDayRows))
+		for _, k := range slices.Sorted(maps.Keys(rows)) {
+			row := rows[k]
+			addReportPeriodRow(out, row.Folder, row.Runtime, word(row.Workflow), word(row.Route), &row, reportDayRows, reportDayRows)
+		}
+		r.Days[day] = out
+	}
 }
+
+// oldChargeKey is the key of a row that a charge split, before #10728 removed charges: its
+// file's row has no charge now, so it goes on the row of its folder, runtime and project.
+func oldChargeKey(k string) bool { return strings.Contains(k, "\tcharge:") }
 
 // firstWithin is the first of list that are at most most bytes as JSON.
 func firstWithin(list []string, most int) []string {

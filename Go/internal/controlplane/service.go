@@ -39,6 +39,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/usersettings"
+	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/coder/websocket"
 )
@@ -149,6 +150,9 @@ type Config struct {
 // Service is ControlService.
 type Service struct {
 	cfg Config
+	// authorWrite keeps GitHub's answer to whether a pull request's author can write to the
+	// repository for a short time (#10701).
+	authorWrite *githubmcp.AuthorWriteCache
 	// sizesWait is how a store-size measurement waits between its batches (#8415): nil waits
 	// storeSizesPause, or less when stopped. The tests count the batches with it.
 	sizesWait func(time.Duration) bool
@@ -156,8 +160,6 @@ type Service struct {
 	releases *releaseFiles
 	// The control key, and the one before a rotation (#997): read with currentKeys.
 	keyBook
-	// The Multiplier of each person, by their lineage objects' tags (#3903).
-	multiplierBook
 	// Each machine's hints and the newest operation on each secret (#4158): memory only.
 	secretInfoBook
 	// secretOpsSeen is the ids of the machines' secret operations the audit has (#6464).
@@ -318,7 +320,7 @@ func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it chan
 	cfg = withDefaults(cfg)
 	metrics := newMetrics()
 	cfg.Store = countedStore{Store: cfg.Store, m: metrics}
-	s := &Service{cfg: cfg, keyBook: keyBook{keys: controlKeys{private: cfg.PrivateKey, public: public}}, origin: origin, copyID: strings.ToLower(records.NewUUID()[:8]),
+	s := &Service{cfg: cfg, authorWrite: githubmcp.NewAuthorWriteCache(), keyBook: keyBook{keys: controlKeys{private: cfg.PrivateKey, public: public}}, origin: origin, copyID: strings.ToLower(records.NewUUID()[:8]),
 		records: records.New(cfg.Store), started: time.Now(), desk: notices.NewDesk(), phase: &phaseBox{phase: phaseServing}, sockets: map[*Conn]bool{}, stop: make(chan struct{}),
 		reads: readGate{every: readAgainEvery}, metrics: metrics}
 	s.sources = newSources(cfg.TrustedProxies, s.log)

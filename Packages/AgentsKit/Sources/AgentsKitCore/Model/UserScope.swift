@@ -226,7 +226,7 @@ public extension DaemonAPI {
     /// `user/sealedSecret` (#5112, #5114): this client's own sealed copy of one of the person's
     /// secrets, to reveal or copy it. The control plane audits it with the name, never the value.
     struct UserSealedSecretRequest: Codable, Sendable, Hashable {
-        public enum Purpose: String, Codable, Sendable, Hashable { case reveal, copy }
+        public enum Purpose: String, Codable, Sendable, Hashable { case reveal, copy, reseal }
         /// A card's part, for a copy of that one part (#3531).
         public enum Part: String, Codable, Sendable, Hashable { case number, expiry, cvc, name, zip }
         /// The account it was opened from, for the audit entry.

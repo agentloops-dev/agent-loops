@@ -67,12 +67,7 @@ func (s *Service) scopedReport(ctx context.Context, r wire.ReportRange, scope *w
 	rows = projectRows(rows, scope)
 	spend := spendreport.New()
 	for i := range rows {
-		row := &rows[i]
-		var project string
-		if row.Project != nil {
-			project = *row.Project
-		}
-		spend.Add(row.Runtime, project, row.Charge, row.Cost)
+		spend.Add(rows[i].Runtime, rows[i].Cost)
 	}
 	totals := spend.Totals()
 	return wire.UsageReport{Range: r, Rows: rows, Scope: scope, Spend: &totals}, nil

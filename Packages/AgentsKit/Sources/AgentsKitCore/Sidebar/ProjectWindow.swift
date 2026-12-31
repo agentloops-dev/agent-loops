@@ -91,7 +91,7 @@ public enum ProjectWindowTitle {
         case .workflow, .archivedWorkflows, .allWorkflows: .workflows
         case .allArtifacts, .projectArtifacts, .projectArtifact, .docs: .artifacts
         case .folderMCPServers: .connectors
-        case .spending, .tokens, .time, .velocity, .cycletime, .multiplier: .reports
+        case .spending, .tokens, .time, .velocity, .cycletime: .reports
         case .machine, .allMachines, .resources: .machines
         case .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus,
              .projectConnectorsStatus, .personalConnectorsStatus: .status
@@ -171,19 +171,14 @@ public enum ProjectWindowAddFolder: Equatable, Sendable {
 }
 
 /// The folder a window's prompt bar works in (#8884): the window's own (a project's or a
-/// folder's window, #1089), else the main window's selected folder. Charge to, its issue
-/// search, label suggestions and the counts all go by it, so a project window never charges
-/// a session to another project's issue.
+/// folder's window, #1089), else the main window's selected folder. Its issue search, label
+/// suggestions and the counts all go by it, so a project window never offers another
+/// project's issue.
 public enum PromptBarFolder {
     public static func key(window: FolderKey?, selected: FolderKey?) -> FolderKey? { window ?? selected }
 
     /// The machine of that folder: the window's, else the selected folder's machine.
     public static func host(window: FolderKey?, selectedHost: MachineRef) -> MachineRef { window?.host ?? selectedHost }
-
-    /// The line under Charge to: the folder's project, else its own name.
-    public static func caption(_ folder: DaemonAPI.FolderSummary?, projectName: (String?) -> String?) -> String? {
-        folder.map { projectName($0.project) ?? $0.name }
-    }
 }
 
 /// The folder Project Settings keeps its settings in (#9142): a project window's own folder,

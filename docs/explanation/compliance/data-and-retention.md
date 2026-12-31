@@ -46,6 +46,7 @@ Mac.
 | `erased.json` | document | Every agent deleted here | 10,000 IDs of 128 bytes each, for 90 days; the oldest goes first (#6715) | Hourly, and on write: age, and the count when it is twice over |
 | `elsewhere.json` | key-value | Sessions started on or from other machines | 800 entries of 64 KiB each, for 90 days from when the two machines last spoke of the session, so one in use stays; the one heard of the longest ago goes first | Hourly, and on write: age, and the count when it is twice over |
 | `requests/<id>.json` | document | Open questions and forms | 1,000 records of 256 KiB each, and 90 days from when it was asked, open too (#6718). Ended ones 14 days; the oldest ended one goes first. An open one is never evicted: a new one past 1,000 open is refused. At 90 days an open one is dropped, and the session that asked is told once. An answer is cut to 16 KiB, and 100 waiters are listed. | Hourly and at start; on write when it is twice over the count |
+| `secret-use-once.json` | key-value | Each use of an Ask before use secret that a person allowed once and the agent has not taken yet: the secret's name, the place, the session and when, never the value (#10673) | 1,000 entries of 1 KiB each, for 14 days; the oldest goes first. An entry goes when its use is taken or its session is archived, so a restart between the answer and the agent's next call does not ask again | Hourly, at start, and on write |
 | `archived-summaries.json`, in the cache folder | cache | An index of the archived agents | With the agents. 64 MiB, and 256 KiB for a summary: one over is left out (the newest are kept) and its record is read in full at the next start (#7244). Made again when it is missing. | On write |
 | `revisions.json` | log | Which records changed and went | 2,000 removals, 7 days; the oldest goes first (#7350) | On each removal |
 | `alive.json` | key-value | When the machine last ran, and the sessions a stop cut off or a start has still to pick up | One, of 1 MiB: a larger one is not written, and the one before stays (#7350) | On write |
@@ -61,7 +62,7 @@ Mac.
 | `usage-history.json` | time series | Usage and cost | The last 168 hours and 90 days, by date; 128 KiB each. Past 32 runtimes or 16 currencies, the rest is on `other`, so no total is lost (#7245) | On write and hourly (#3686) |
 | `time-history.json` | time series | Time, recaps and records | The last 168 hours, 90 days and 90 recaps, by date; 64 KiB each. Past 32 runtimes, the rest is on `other` (#7245) | On write and hourly (#3686) |
 | `spend.json` | time series | Spend for the cost limits | The last 7 days, by date; 4 KiB each. Past 16 currencies, the rest is on `other` (#7245) | On write and hourly (#3686) |
-| `report-hours.json` | time series | Usage totals and spend with the project and initiative at banking | 7 days by the hour and 13 months by the day. A day holds 200 rows. An hour holds 300 rows. Rows past the charge limit go to `other` (#5531) | On write |
+| `report-hours.json` | time series | Usage totals and spend with the project at banking | 7 days by the hour and 13 months by the day. A day holds 200 rows. An hour holds 300 rows. Rows past the limit go to `other` (#5531) | On write |
 | `features-history.json` | time series | How often each feature is used | The last 90 days, by date; 2 MiB each. Past 2,000 methods, the rest is on `other` (#7245) | On write and hourly (#3686) |
 | `lineage.jsonl` | log; graph | Links between issues, PRs and sessions, each session's changes of state (#4274), and a copied node's latest snapshot (#7701) | Ended links 90 days, 20,000 links; changes of state 90 days (each session's latest kept), 20,000. The oldest go first. A rewrite keeps one snapshot line per ref; there is no separate count of refs. A line is 4 KiB at most: a larger change is refused (#7247). The forward and reverse maps are memory only | When it opens, when it grows by 2,000, and hourly (#3649); a line's size on write |
 | `lineage-cost.json` | graph | Cost of each lineage node | 90 days, 5,000 nodes of 64 KiB, and 1,000 notices told of each kind. Of a larger node, its lists, title and labels are cut; its total stays (#7245) | On write |
@@ -285,7 +286,7 @@ script again. The target checks the signed approval before it runs the script.
 | --- | --- | --- | --- | --- |
 | Kept requests | document | Prompts and agent starts for a stopped workspace, **with their attachments** (up to 40 MiB each) | Waiting requests expire after 90 days at most; failed requests expire after 7 days. At most 20 requests and 800 MiB per machine. The control plane refuses a new request at either limit; it does not evict a person's request (#3647, #6674). Why one was not sent is cut at 512 bytes, so marking it stays within its 40 MiB. One that cannot be read goes at 90 days too (#7251) | On delivery, on keep, hourly |
 | Host copies | cache | Each machine's last folders and agents, up to 500, **with titles** | One a machine, at most 4 MiB: the agents past that are not kept, and nor are folders that alone are larger. A live copy's heartbeat is at most 4 KiB (#7248) | When the machine is forgotten |
-| Usage reports | time series | Usage, cost and time by person, project, folder, machine and runtime. Charge rows keep the project and initiative at banking | 7 days by the hour, 13 months by the day (#5531). A period of a machine is at most 1 MiB, and one over it is not kept; 200,000 hours and 100,000 days of all machines, the oldest going first (#7248) | On write; hourly |
+| Usage reports | time series | Usage, cost and time by person, project, folder, machine and runtime. Rows keep the project at banking | 7 days by the hour, 13 months by the day (#5531). A period of a machine is at most 1 MiB, and one over it is not kept; 200,000 hours and 100,000 days of all machines, the oldest going first (#7248) | On write; hourly |
 | Lineage | graph | Cost of each issue, PR and session node | 5,000 nodes, 32 MiB and 90 days a machine: the oldest go. A node over 64 KiB is not kept. A removed machine's a day after its last send (#6768) | On write, hourly |
 | Lineage graph | graph; log | Each machine's links and its sessions' changes of state (working, waiting, needs-you, stopped, archived, deleted), as refs, states and times, in `v1/lineage-graph/<machine>/` (#4275); each send in a small file until a merge of several into one (#6863) or a roll-up (#6584) | Links as on the machine: an ended link 90 days after its end, 20,000 a machine. States as on the machine: 90 days, and each session's last state whatever its age, 20,000 a machine. At most 32 sends before a roll-up. A link is at most 2 KiB and a state 1 KiB, and one over it is not kept; a machine's links at most 48 MiB and its states 24 MiB (#7248). A removed machine's a day after its last send | On write, hourly |
 | Build timings | time series | Each machine's CI runs of a repository, with their jobs and steps, as refs, times, attempts, conclusions, runner labels and names, in `v1/build-timings/<machine>/` (#5232). No commit or PR titles, no logs | As on the machine: 90 days, 20,000 runs a repository, a pull request run's steps for 14 days. A day of a repository is at most 4 MiB, and the runs past it are not kept (#7248). A machine that stopped sending is bounded once a day; a removed machine's goes a day after its last send | On write, hourly |
@@ -323,14 +324,13 @@ service keeps these records.
 
 | Records | Kind | What they keep | How long, how large |
 | --- | --- | --- | --- |
-| Account | document | Sign-in provider (GitHub, Apple or Google) and its user ID, login, plan, suspension or idle pause, certificate time, **Stripe customer and subscription IDs**, the date it signed up, the day it was last used | A free account is **paused** after 90 days with no use, and **deleted** 90 days after that, unless its owner signs in (below, #6785). A paid account stays while it is paid (the exception below). Until **Delete Account** at most. 100 accounts, then a new one is refused; 8 KiB a record. Hourly |
+| Account | document | Sign-in provider (GitHub, Apple or Google) and its user ID, login, plan, suspension or idle pause, certificate time, the date it signed up, the day it was last used | A free account is **paused** after 90 days with no use, and **deleted** 90 days after that, unless its owner signs in (below, #6785). A Pro account stays while it is on Pro (the exception below). Until **Delete Account** at most. 100 accounts, then a new one is refused; 8 KiB a record. Hourly |
 | Sign-in links | document | Which account a GitHub, Apple or Google user is | With its account (above). One an account, 128 bytes each. |
 | Account usage | key-value | The bytes the account's store holds | With its account (above). One an account, 128 bytes each. |
 | Deleted accounts | key-value | A deleted account's id, the day it was deleted, and why (idle, or Delete Account). Nothing of who it was | 90 days, so the account's address answers **410 gone** and its machines stop dialling it; then it answers 404. 1,000 of 128 bytes; the oldest over that go (#6785). Hourly |
 | The account's control plane store | all of the kinds | All of the section above | Plan limits: 1 or 20 GB, 2 or 20 machines, 5 or 50 clients, audit 7 or 90 days. Until **Delete Account**. |
 | Invites | document | Expiry, and **who used it** | 14 days to use it, 90 at most. It goes when that time ends, used or not, and with **Delete Account** of the account that used it. 1,000 of 4 KiB; a new one over that is refused (#6782). Hourly |
 | Waitlist | document | Who asked to join | 90 days; removed sooner on sign-up or a block. 10,000 of 4 KiB; a new one over that is refused (#6786). Hourly |
-| Stripe events | key-value | Stripe event IDs already seen | 30 days, 10,000 of 1 KiB; the oldest over that go. An event's type is cut at 128 bytes (#7251). Daily |
 | Operator backups | blob | Each account's store, on the operator's disk | The newest 7 by default; `--keep N` sets it, 1 to 90 (#3648). An account's copy goes at 90 days. The newest copy of an account that exists always stays, past the count and the age, on purpose: it is the way back. A copy over 10 MB is made, with a warning (Alex, 2026-11-24). Applied after each backup: the service does not know the folder (#6787) |
 | Email links | key-value | Which account a sign-in email is | With its account (above). At most one an account, 128 bytes each. |
 | Allow list | key-value | GitHub logins that may sign up, and when the operator allowed each | 90 days from the last allow; an account that was made stays. 10,000 of 4 KiB; a new one over that is refused (#6783). Hourly |
@@ -338,7 +338,7 @@ service keeps these records.
 
 **Idle accounts (#6785, epic #7092; Alex, 2026-11-27).** An account is used when its owner
 signs in at agentloops.dev, when a client or a machine proves its key to the account's
-control plane (also each day that such a socket stays open), and on the day a paid plan
+control plane (also each day that such a socket stays open), and on the day its Pro plan
 ends. A request with no key (a crawler, `/readyz`) is not a use. The service keeps the day of
 the last use, and writes it once a day at most. An account from before this change starts
 its clock on the day the change shipped.
@@ -356,9 +356,9 @@ its clock on the day the change shipped.
 - **The operator's switch:** `AGENTS_HOSTED_IDLE_ACCOUNTS` is `delete` (the default),
   `pause` (pause, never delete) or `off`.
 
-**An exception to the 90-day rule (#7094, narrowed by #6785):** a **paid** account, with its
-sign-in links, its email link and its usage, has no age while it is paid, for at most 100
-accounts. Its idle clock starts on the day its plan ends. The operator's suspension is not
+**An exception to the 90-day rule (#7094, narrowed by #6785):** a **Pro** account (the
+operator puts it on Pro by hand; the service has no paid plan, #10729), with its sign-in
+links, its email link and its usage, has no age while it is on Pro, for at most 100 accounts. Its idle clock starts on the day its plan ends. The operator's suspension is not
 an idle pause: the sweep never deletes a suspended account.
 
 The service keeps nothing for a signed-in browser: a session is a signed cookie for 30 days.
@@ -366,7 +366,7 @@ The service keeps nothing for a signed-in browser: a session is a signed cookie 
 **Delete Account** stops the account's control plane, writes its tombstone (above), and
 deletes its store, its usage, the invites its sign-in used, its email link, the account and
 its sign-in link. It does not delete the
-account's machines. It leaves the operator's backups of it, and Stripe's own records.
+account's machines. It leaves the operator's backups of it.
 
 ## Dragon Rider on the Mac
 

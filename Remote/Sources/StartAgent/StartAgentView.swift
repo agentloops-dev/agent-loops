@@ -18,7 +18,6 @@ struct StartAgentView: View {
     let key: FolderKey
     private var folder: URL { key.folder }
 
-    @State private var pickingCharge = false
     @State private var showingReach = false
     @State private var text = ""
     @State private var attachments: [Attachment] = []
@@ -157,16 +156,6 @@ struct StartAgentView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { promptBar.liftsRemoteToasts() }
-        .sheet(isPresented: $pickingCharge) {
-            ChargePicker(cost: nil, offersFeatures: false, charged: projectName,
-                         current: draftWorkRefs?.first.flatMap(SessionWorkRefs.node(of:)),
-                         clear: draftWorkRefs == nil ? nil : { draftWorkRefs = nil }) { query in
-                try await model.forgeList(.issue, .init(folder: key.folder.path, state: "open", query: query, limit: 50,
-                                                        project: model.autoMachineProject(key)), on: key.host)
-            } choose: { _, item in
-                if let item, let ref = SessionWorkRefs.input(of: item) { draftWorkRefs = [ref] }
-            }
-        }
         .sheet(isPresented: $showingReach) {
             @Bindable var model = model
             let projectFolders = model.projectGroups.first { $0.folders.contains { $0.key == key } }?.folders ?? []
@@ -226,7 +215,7 @@ struct StartAgentView: View {
                 SheetNote(text: LevelWords.noRuntime(model.startAutoPreview?.skipped ?? [], name: PromptWords.runtimeName),
                           reservesSpace: false)
             }
-            workAndCharge
+            workRefs
             // The chat's prompt bar (#2621, #2752): one raised card holding the attachments and
             // the words beside Dictate, and the pills between Attach and Send.
             VStack(alignment: .leading, spacing: 8) {
@@ -305,10 +294,6 @@ struct StartAgentView: View {
         .background(Paper.ground)
     }
 
-    private var projectName: String? {
-        model.projectNames.name(of: model.autoMachineProject(key))
-    }
-
     private var worktreeChip: some View {
         let folders = ReachWords.offered(project: model.startFolders, cwd: folder, reached: [])
         // Reach is in the Worktree menu (#10093), in a folder that is not a repository too.
@@ -318,20 +303,11 @@ struct StartAgentView: View {
         }
     }
 
-    private var workAndCharge: some View {
-        let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs, prompt: text, project: projectName)
-        return HStack {
+    /// The work the session starts on, as Work gave it.
+    private var workRefs: some View {
+        HStack {
             SessionWorkPills(refs: draftWorkRefs ?? [], compact: true)
             Spacer(minLength: 0)
-            Button {
-                focused = false
-                pickingCharge = true
-            } label: {
-                StartChip(title: title == "Unassigned" ? nil : title, systemImage: "receipt", chevron: false)
-            }
-            .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the charge pill.
-            .accessibilityLabel("Charge to, \(title)")
-            .disabled(model.isStarting || hostOff)
         }
     }
 

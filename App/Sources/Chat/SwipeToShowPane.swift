@@ -159,18 +159,32 @@ struct SwipeAnchorView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView {
         let view = Anchor()
-        anchor.view = view
+        view.owner = anchor
         return view
     }
 
     func updateNSView(_ view: NSView, context: Context) {
-        anchor.view = view
+        (view as? Anchor)?.owner = anchor
+        if view.window != nil { anchor.view = view }
     }
 
     /// Where the chat is, never what a click lands on: behind the transcript, it was
     /// still hit before the chat's own rows, so no card took a click (#2374).
+    ///
+    /// It takes the anchor once it is in a window, not when it is made: when the main window's
+    /// page changes, SwiftUI makes a second one that it never shows, and that one took the
+    /// anchor from the shown one, so the page's swipe was never over it (#10546).
     final class Anchor: NSView {
+        weak var owner: SwipeAnchor? {
+            didSet { if window != nil { owner?.view = self } }
+        }
+
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { owner?.view = self }
+        }
     }
 }
 

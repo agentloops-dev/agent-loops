@@ -335,6 +335,11 @@ public final class AgentsModel {
             if let oldValue { dropAnsweredSends(of: oldValue) }
             // A chat opens at its end, whatever the last one was left at.
             isFollowingEnd = true
+            // Output is kept for the chat on screen only (#203, #10544). The host sends what
+            // a terminal still holds to whoever comes to show its agent.
+            terminalOutput = [:]
+            terminalsByWrite = []
+            terminalOutputBytes = 0
             liveFrames = [:]
         }
     }
@@ -499,14 +504,24 @@ public final class AgentsModel {
     public private(set) var wakeState: DaemonAPI.WakeState?
     /// Files the host could not read in this run (#205); empty when all read.
     public private(set) var storeNotes: [String] = []
-    /// The Multiplier (#3903), for the hero page (#3904); nil until the host has said, or
-    /// from a host that predates it.
-    public private(set) var multiplier: DaemonAPI.Multiplier?
-    /// When `multiplier` was last read or heard (#5144), for the Multiplier page's "Last update".
-    public private(set) var multiplierReadAt: Date?
-    /// The merges heard on `multiplier/changed` (#9493): a project's report pages read again
+    /// The merges heard on `merges/changed` (#9493): a project's report pages read again
     /// when their project's count moves.
     public private(set) var merges = MergeCount()
+
+    /// What each command the agent on screen ran has printed (033, #203, #10544), by the
+    /// terminal's ID.
+    ///
+    /// Here rather than in the Mac's own model so a phone shows the same output in a
+    /// call's detail. The output is streamed, not kept in the transcript. Bounded per
+    /// terminal (its tail) and as a whole; the terminals written to least recently go first.
+    public private(set) var terminalOutput: [String: String] = [:]
+    public static let terminalOutputLimit = 200_000
+    /// Bytes of output kept across all terminals, and how many terminals.
+    public static let terminalOutputBudget = 2_000_000
+    public static let terminalsKept = 64
+    /// The kept terminals in the order they were last written to, oldest first.
+    @ObservationIgnored private var terminalsByWrite: [String] = []
+    @ObservationIgnored private var terminalOutputBytes = 0
 
     /// A choice made on a control that the daemon has not yet confirmed (033).
     ///
@@ -628,10 +643,11 @@ public final class AgentsModel {
         case modesChanged(DaemonAPI.RememberedModes)
         case wakeChanged(DaemonAPI.WakeState)
         case storeNotesChanged(DaemonAPI.StoreNotes)
-        case multiplierChanged(DaemonAPI.Multiplier)
+        case mergesChanged(DaemonAPI.MergesChanged)
         case artifactPublished(DaemonAPI.ArtifactPublishedNotification)
         case showFile(DaemonAPI.ShowFileNotification)
         case resuming(DaemonAPI.ResumingNotification)
+        case terminalOutput(DaemonAPI.TerminalOutputNotification)
         case liveFrame(LiveFrame)
         /// Ours, and unreadable. Claimed, so nobody else guesses at it, and skipped.
         case unreadable
@@ -643,7 +659,7 @@ public final class AgentsModel {
     /// a client with notifications of its own — the Mac has shells and terminals —
     /// can go on and handle them.
     ///
-    /// With `showing`, an entry for any other agent is `.skipped` on its
+    /// With `showing`, an entry or terminal output for any other agent is `.skipped` on its
     /// agentID alone, before the rest of it is decoded (#203). A host sends them only to
     /// the client showing that agent; this is for the moment the chat changes, and for a
     /// host from before.
@@ -652,7 +668,7 @@ public final class AgentsModel {
         func decode<T: Decodable>(_ type: T.Type, _ wrap: (T) -> Update) -> Update {
             (try? params?.decode(type)).map(wrap) ?? .unreadable
         }
-        if let showing, method == DaemonAPI.Notification.agentEntry
+        if let showing, method == DaemonAPI.Notification.agentEntry || method == DaemonAPI.Notification.agentTerminalOutput
             || method == DaemonAPI.Notification.desktopControlLiveFrame || method == DaemonAPI.Notification.liveFrame
             || method == DaemonAPI.Notification.agentArtifactPublished {
             let agentID = params?["agentID"]?.stringValue.flatMap(UUID.init(uuidString:))
@@ -693,11 +709,12 @@ public final class AgentsModel {
         case DaemonAPI.Notification.modesChanged: return decode(DaemonAPI.RememberedModes.self, Update.modesChanged)
         case DaemonAPI.Notification.wakeChanged: return decode(DaemonAPI.WakeState.self, Update.wakeChanged)
         case DaemonAPI.Notification.storeNotesChanged: return decode(DaemonAPI.StoreNotes.self, Update.storeNotesChanged)
-        case DaemonAPI.Notification.multiplierChanged: return decode(DaemonAPI.Multiplier.self, Update.multiplierChanged)
+        case DaemonAPI.Notification.mergesChanged: return decode(DaemonAPI.MergesChanged.self, Update.mergesChanged)
         case DaemonAPI.Notification.agentArtifactPublished:
             return decode(DaemonAPI.ArtifactPublishedNotification.self, Update.artifactPublished)
         case DaemonAPI.Notification.agentShowFile: return decode(DaemonAPI.ShowFileNotification.self, Update.showFile)
         case DaemonAPI.Notification.agentResuming: return decode(DaemonAPI.ResumingNotification.self, Update.resuming)
+        case DaemonAPI.Notification.agentTerminalOutput: return decode(DaemonAPI.TerminalOutputNotification.self, Update.terminalOutput)
         case DaemonAPI.Notification.liveFrame: return decode(LiveFrame.self, Update.liveFrame)
         // A host from before live/frame: its screen frames.
         case DaemonAPI.Notification.desktopControlLiveFrame:
@@ -919,9 +936,8 @@ public final class AgentsModel {
         case .storeNotesChanged(let notes):
             storeNotes = notes.notes
 
-        case .multiplierChanged(let multiplier):
-            replaceMultiplier(multiplier)
-            merges.heard(multiplier)
+        case .mergesChanged(let merge):
+            merges.heard(merge)
 
         case .artifactPublished(let notification):
             guard notification.agentID == watching else { return }
@@ -942,8 +958,34 @@ public final class AgentsModel {
                 resuming.remove(notification.agentID)
             }
 
+        case .terminalOutput(let notification):
+            guard notification.agentID == watching else { return }
+            keepTerminalOutput(notification)
+
         case .unreadable, .skipped:
             break
+        }
+    }
+
+    /// One terminal's output, its tail kept, then the oldest terminals dropped down to the
+    /// budget, never the one just written to.
+    private func keepTerminalOutput(_ notification: DaemonAPI.TerminalOutputNotification) {
+        let id = notification.terminalID
+        let before = terminalOutput[id]?.utf8.count ?? 0
+        var text = notification.whole == true ? notification.chunk : terminalOutput[id, default: ""] + notification.chunk
+        // The tail, because a build that prints for ten minutes is read from the end.
+        // Bytes first: they are counted already, and characters are counted by walking.
+        if text.utf8.count > Self.terminalOutputLimit, text.count > Self.terminalOutputLimit {
+            text = String(text.suffix(Self.terminalOutputLimit))
+        }
+        terminalOutput[id] = text
+        terminalOutputBytes += text.utf8.count - before
+        if let at = terminalsByWrite.lastIndex(of: id) { terminalsByWrite.remove(at: at) }
+        terminalsByWrite.append(id)
+        while terminalsByWrite.count > 1,
+              terminalOutputBytes > Self.terminalOutputBudget || terminalsByWrite.count > Self.terminalsKept {
+            let oldest = terminalsByWrite.removeFirst()
+            terminalOutputBytes -= terminalOutput.removeValue(forKey: oldest)?.utf8.count ?? 0
         }
     }
 
@@ -1511,10 +1553,6 @@ public final class AgentsModel {
     public func rememberedMode(for runtimeID: String) -> JSONValue? { rememberedModes[runtimeID] }
     public func replaceWakeState(_ state: DaemonAPI.WakeState) { wakeState = state }
     public func replaceStoreNotes(_ notes: DaemonAPI.StoreNotes) { storeNotes = notes.notes }
-    public func replaceMultiplier(_ multiplier: DaemonAPI.Multiplier, at read: Date = Date()) {
-        self.multiplier = multiplier
-        multiplierReadAt = read
-    }
 
     // MARK: Choices in flight
 

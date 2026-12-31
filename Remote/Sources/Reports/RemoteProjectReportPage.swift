@@ -42,18 +42,6 @@ struct RemoteProjectReportPage: View {
                     }
                 }
             }
-        case .multiplier:
-            ProjectReportReadPage(title: "Multiplier", name: name, project: project, chart: false,
-                                  load: {
-                await model.readProjectReport(DaemonAPI.Method.multiplierState, project: project,
-                                              returning: DaemonAPI.Multiplier.self)
-            }) { multiplier in
-                ProjectReportTiles(values: ProjectReports.multiplierTiles(multiplier))
-                if multiplier.prsMerged == 0 {
-                    PageEmpty("No pull requests merged", icon: "chart-column",
-                              line: "No pull requests merged in \(name) in the last 7 days.")
-                }
-            }
         default:
             EmptyView()
         }

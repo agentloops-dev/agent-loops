@@ -172,7 +172,10 @@ struct AboveAppKit<Content: View>: NSViewRepresentable {
 ///
 /// It stops at a split view's column (#10364). The main window's chat column spans the whole
 /// window under the sidebar, so a raised column drew the chat's ground over the sidebar.
-private final class RaisedHostingView: NSHostingView<AnyView> {
+///
+/// The walk's shot draws it again last (#10745): it draws a clip view's content again over
+/// the render, and the chat's clip view is under this one.
+final class RaisedHostingView: NSHostingView<AnyView> {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard let content = window?.contentView else { return }

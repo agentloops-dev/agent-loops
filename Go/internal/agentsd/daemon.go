@@ -332,6 +332,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.dismissed = d.openReviewMarks("review-dismissals.json")
 	d.opened = d.openReviewMarks("review-opened.json")
 	d.lockSeen = d.openLockSeen()
+	d.secretUseOnceKept = d.openSecretUseOnce()
 	d.runsFile = d.openWorkflowRuns()
 	d.opts.Store(&opts)
 	d.jobCancel = cancel
@@ -353,6 +354,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.loadRepoAliases()
 	d.loadEvents()
 	d.loadRequests()
+	d.loadSecretUseOnce()
 	d.beginMCPApprovals()
 	d.removeOldSignInFiles()
 	d.joinedControl.Store(d.ownHostID() != "")

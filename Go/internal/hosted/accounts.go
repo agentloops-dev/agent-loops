@@ -30,7 +30,7 @@ import (
 //
 // <who> is a GitHub user's id, as before #3386, or apple/<sub> or google/<sub>. <mark> is
 // an email's keyed hash (emailMark), never the address.
-//	hosted/v1/stripe/<event>.json  a Stripe event acted on, so once (#2225, billing.go)
+//
 //	accounts/<id>/v1/…             the account's control plane's store, its sealed key too
 const (
 	hostedPrefix   = "hosted/"
@@ -57,9 +57,6 @@ type Account struct {
 	Suspended *Suspension `json:"suspended,omitempty"`
 	// When its name's certificate was first allowed (FR-008), so it counts once.
 	Certificate *time.Time `json:"certificate,omitempty"`
-	// Its Stripe customer and subscription (#2225, FR-035): no card data.
-	StripeCustomer     string `json:"stripe_customer,omitempty"`
-	StripeSubscription string `json:"stripe_subscription,omitempty"`
 }
 
 // Suspension is why and when the operator suspended an account, or the idle sweep paused it.
@@ -163,6 +160,7 @@ const (
 )
 
 func accountKey(id string) string { return accountsFolder + id + ".json" }
+
 // signInKey is a sign-in's link to its account: hosted/v1/github/<id>.json for a GitHub
 // user, as before #3386.
 func signInKey(si *SignIn) string {

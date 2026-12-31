@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -321,6 +322,9 @@ func projectForgeForPeer(ctx context.Context, s *Service, host string, params js
 	var call wire.ForgeProjectExecute
 	if json.Unmarshal(params, &call) != nil || call.Target == nil {
 		return nil, false
+	}
+	if call.Operation == githubmcp.AuthorWriteOperation {
+		return s.gitHubAuthorWriteForPeer(ctx, host, &call)
 	}
 	project, err := s.readEventProject(ctx, call.Project)
 	if err != nil || project == nil || project.Events == nil || !s.canHearProjectEvents(host, project, project.Events.Organisation) {

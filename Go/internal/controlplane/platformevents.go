@@ -99,7 +99,15 @@ func (s *Service) serveGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		plain(w, http.StatusForbidden, "The repository is outside this GitHub installation.\n")
 		return
 	}
-	event, ok := githubmcp.ProjectPullRequestOpened(pr)
+	event, ok, err := githubmcp.ProjectPullRequestOpened(ctx, pr, s.authorWrite.With(s.askGitHubAuthorWrite(hook, installation, pr.GetRepo().GetFullName())))
+	if err != nil {
+		// Refuse what could not be checked: a stranger's pull request must not reach the project.
+		s.cfg.Logger.Warn("GitHub pull request refused: its author's access could not be checked",
+			"hook", hook, "repository", pr.GetRepo().GetID(), "number", pr.GetPullRequest().GetNumber(),
+			"author", pr.GetPullRequest().GetUser().GetLogin(), "association", pr.GetPullRequest().GetAuthorAssociation(), "error", err)
+		plain(w, http.StatusServiceUnavailable, "The pull request author's access could not be checked.\n")
+		return
+	}
 	if !ok {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -109,6 +117,55 @@ func (s *Service) serveGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// askGitHubAuthorWrite asks the installation's executor machine, which has the App's key,
+// whether login can write to the repository (#10701). The control plane has no App key.
+func (s *Service) askGitHubAuthorWrite(hook string, installation *gitHubPlatformInstallation, repository string) githubmcp.CanWrite {
+	return func(ctx context.Context, repo int64, login string) (bool, error) {
+		host := installation.Executor
+		if host == "" || !s.router.Reaches(host) {
+			return false, errors.New("the GitHub App's executor machine is not connected")
+		}
+		request, err := json.Marshal(githubmcp.AuthorWriteRequest{Hook: hook, Login: login})
+		if err != nil {
+			return false, err
+		}
+		target := wire.GitHubConnectorTarget(installation.Installation, repo)
+		answer := s.askProjectForge(ctx, host, &wire.ForgeProjectExecute{
+			Repository: repository, Operation: githubmcp.AuthorWriteOperation, Target: &target, Request: request,
+		})
+		if answer == nil {
+			return false, errors.New("the GitHub App's executor machine did not answer")
+		}
+		if len(answer.Error) != 0 {
+			return false, fmt.Errorf("the GitHub App's executor machine refused: %s", answer.Error)
+		}
+		var write githubmcp.AuthorWriteAnswer
+		if json.Unmarshal(answer.Result, &write) != nil {
+			return false, errors.New("the GitHub App's executor machine gave no answer about the author")
+		}
+		return write.Write, nil
+	}
+}
+
+// gitHubAuthorWriteForPeer passes a copy's author check to the executor machine this copy
+// holds, when the hook's installation names that machine and includes the repository.
+func (s *Service) gitHubAuthorWriteForPeer(ctx context.Context, host string, call *wire.ForgeProjectExecute) (any, bool) {
+	var request githubmcp.AuthorWriteRequest
+	if call.Target == nil || json.Unmarshal(call.Request, &request) != nil {
+		return nil, false
+	}
+	installation, err := s.readGitHubPlatformInstallation(ctx, request.Hook)
+	if err != nil || installation == nil || installation.Executor != host {
+		return nil, false
+	}
+	repo, err := strconv.ParseInt(call.Target.Container, 10, 64)
+	if err != nil || !installation.includes(repo) || *call.Target != wire.GitHubConnectorTarget(installation.Installation, repo) {
+		return nil, false
+	}
+	answer := s.router.Ask(host, wire.CallForgeExecuteProject.Name, call, fanPatience)
+	return answer, answer != nil
 }
 
 func (s *Service) routeGitHubOccurrence(ctx context.Context, hook string, repo int64, event wire.MCPOccurrence) error {

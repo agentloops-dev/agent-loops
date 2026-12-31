@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/coderconnect"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -257,6 +258,31 @@ func (p *Providers) forget(record *ProviderRecord) {
 			p.log(fmt.Sprintf("provider: %s's secrets stay on %s: %s", record.ID, p.hostName(machine), errorWords(err)))
 		}
 	}()
+}
+
+// forgetCoder is forget for a guided Coder provider, waited for (#10586): "" when its key or
+// grant was revoked in Coder or there was none to revoke, else words that say it stays live
+// there and how to revoke it. An offline machine can't revoke it.
+func (p *Providers) forgetCoder(record *ProviderRecord) string {
+	machine, c := deref(record.Machine), record.Coder
+	if machine == "" || c == nil {
+		return ""
+	}
+	raw, err := Ask(p.router, machine, p.hostName(machine), wire.CallProvidersForget.Name,
+		wire.ProviderForget{Provider: wire.ProviderID(record.ID)}, time.Minute)
+	if err == nil {
+		return notRevokedOf(raw)
+	}
+	p.log(fmt.Sprintf("provider: %s's secrets stay on %s: %s", record.ID, p.hostName(machine), errorWords(err)))
+	why := p.hostName(machine) + ", which keeps the key, did not answer"
+	if !p.router.Online(machine) {
+		why = p.hostName(machine) + ", which keeps the key, is offline"
+	}
+	expires := time.Time{}
+	if c.ExpiresAt != nil {
+		expires = c.ExpiresAt.Time()
+	}
+	return coderconnect.NotRevoked(c.Deployment, c.Method, "", why, expires)
 }
 
 // carriedCodespace is the codespaces-api provider a link's workspace is from, when a

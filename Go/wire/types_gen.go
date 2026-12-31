@@ -359,8 +359,6 @@ type Agent struct {
 
 	WorksOn []SessionWorkRef `json:"worksOn,omitzero"`
 
-	ChargeAssignment *ChargeAssignment `json:"chargeAssignment,omitzero"`
-
 	RefsRevision *int64 `json:"refsRevision,omitzero"`
 
 	UnresolvedRefs []UnresolvedSessionRef `json:"unresolvedRefs,omitzero"`
@@ -1642,13 +1640,14 @@ const AutoFieldPermission AutoField = "permission"
 const AutoFieldPermissionRequests AutoField = "permissionRequests"
 const AutoFieldSandbox AutoField = "sandbox"
 
-// Why no machine fits: none has the project, none with the project runs the os asked for (#8196; text names the ones that do), none has the runtime installed and signed in, or every machine with the project is offline.
+// Why no machine fits: none has the project, none with the project runs the os asked for (#8196; text names the ones that do), none has the runtime installed and signed in, every machine with the project is offline, or none that is left can push to the project's forge (#10662; text names each machine and what it lacks).
 type AutoMachineNone string
 
 const AutoMachineNoneNoFolder AutoMachineNone = "noFolder"
 const AutoMachineNoneNoOS AutoMachineNone = "noOS"
 const AutoMachineNoneNoRuntime AutoMachineNone = "noRuntime"
 const AutoMachineNoneOffline AutoMachineNone = "offline"
+const AutoMachineNoneNoPush AutoMachineNone = "noPush"
 
 // The answer of sessions/previewStart (#5374): the pick, or why none fits. The control plane makes the reason line; a client draws what it is given. The pick at start may differ if the state moved.
 type AutoMachinePick struct {
@@ -3122,62 +3121,6 @@ type ChannelSender struct {
 	Email *string `json:"email,omitzero"`
 
 	Dkim *ChannelDKIM `json:"dkim,omitzero"`
-}
-
-type ChargeAssignment struct {
-	Target LineageNode `json:"target"`
-
-	At Date `json:"at"`
-
-	Epic *string `json:"epic,omitzero"`
-
-	Feature *string `json:"feature,omitzero"`
-}
-
-// What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's list price, split over the work that ran on it by working time, with the rest idle. Absent means ai.
-type ChargeKind string
-
-const ChargeKindAi ChargeKind = "ai"
-const ChargeKindCompute ChargeKind = "compute"
-
-type ChargeMethod string
-
-const ChargeMethodDirect ChargeMethod = "direct"
-const ChargeMethodOverhead ChargeMethod = "overhead"
-const ChargeMethodIdle ChargeMethod = "idle"
-const ChargeMethodUnassigned ChargeMethod = "unassigned"
-const ChargeMethodOther ChargeMethod = "other"
-
-type ChargeSessionRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	AgentID UUID `json:"agentID"`
-
-	Target LineageNode `json:"target"`
-}
-
-// Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the line count limit.
-type ChargeWork struct {
-	Project string `json:"project"`
-
-	Method ChargeMethod `json:"method"`
-
-	Kind *ChargeKind `json:"kind,omitzero"`
-
-	// The runtime account ID. Absent for the runtime's own sign-in.
-	Account *string `json:"account,omitzero"`
-
-	Model *string `json:"model,omitzero"`
-
-	Node *LineageNode `json:"node,omitzero"`
-
-	Epic *string `json:"epic,omitzero"`
-
-	Feature *string `json:"feature,omitzero"`
-
-	// A correction that transfers spend without editing the original charge.
-	Adjustment *bool `json:"adjustment,omitzero"`
 }
 
 type ChartHint struct {
@@ -11288,6 +11231,15 @@ const MemoryPressureNormal MemoryPressure = "normal"
 const MemoryPressureWarn MemoryPressure = "warn"
 const MemoryPressureCritical MemoryPressure = "critical"
 
+// merges/changed's params (#9493, #10724): a PR the person's agents worked on merged, so a report page (Velocity, Cycle time) reads again.
+type MergesChanged struct {
+	// The PR that merged.
+	ChangedBy LineageNode `json:"changedBy"`
+
+	// The projects whose folders on this host have changedBy's repo, so a project's window reads its reports again only for its own merges.
+	Projects []string `json:"projects,omitzero"`
+}
+
 type MessageSender struct {
 	AgentID UUID `json:"agentID"`
 
@@ -11709,68 +11661,6 @@ type MoveWhen string
 const MoveWhenNow MoveWhen = "now"
 const MoveWhenAfterTurn MoveWhen = "afterTurn"
 const MoveWhenNothing MoveWhen = "nothing"
-
-// The Multiplier (#3901, #3903; method in specs/3901-multiplier/spec.md): the PRs the person's agents merged in the last 7 days, less the merged reverts, against the PRs an average engineer merged in a week in 2025. With a control plane it counts all the person's machines, else this machine. multiplier and engineerHours are absent when nothing is counted: the page shows — ×, not 0×.
-type Multiplier struct {
-	// The PRs counted: merged in the range, less the merged reverts, never below 0. A PR counts when a session of the person worked on it.
-	PrsMerged int64 `json:"prsMerged"`
-
-	// The merged reverts in the range.
-	Reverts int64 `json:"reverts"`
-
-	// prsMerged ÷ baseline.prsPerWeek, to one decimal: 5.0 is 5.0×.
-	Multiplier *float64 `json:"multiplier,omitzero"`
-
-	// prsMerged × baseline.hoursPerWeek ÷ baseline.prsPerWeek, to the whole hour.
-	EngineerHours *float64 `json:"engineerHours,omitzero"`
-
-	// This machine's agents with a turn running now.
-	AgentsWorking int64 `json:"agentsWorking"`
-
-	// The start of the range: 7 days before it was counted.
-	Since Date `json:"since"`
-
-	Baseline MultiplierBaseline `json:"baseline"`
-
-	// On multiplier/changed: the PR whose merge or revert changed it.
-	ChangedBy *LineageNode `json:"changedBy,omitzero"`
-
-	// On multiplier/changed with changedBy (#9493): the projects whose folders on this host have changedBy's repo, so a project's window reads its reports again only for its own merges. Absent on a read and on a baseline change.
-	Projects []string `json:"projects,omitzero"`
-
-	// The person's best week (#3988): the highest Multiplier of a calendar week, Monday to Sunday in the host's time zone, this week too, counted as multiplier is. Absent until the first counted merge is 7 days old, or when no week has a figure.
-	BestWeek *float64 `json:"bestWeek,omitzero"`
-
-	// The most of this machine's agents in a turn at the same time, ever (#3988): the time history's record. Absent when none has run.
-	MostAtOnce *int64 `json:"mostAtOnce,omitzero"`
-
-	// When the person's first counted merge or merged revert happened (#4250), in the record the host keeps (90 days of ended work) or the control plane's. Absent: their agents have not merged a PR yet, and the page says their first one starts the count.
-	FirstMergeAt *Date `json:"firstMergeAt,omitzero"`
-}
-
-// What the Multiplier compares with (#3902), so that no client keeps its own copy: an engineer with no AI in 2025.
-type MultiplierBaseline struct {
-	// Merged PRs a week: 1.4 unless the person set their own (#3991), from 0.1 to 100, to one decimal.
-	PrsPerWeek float64 `json:"prsPerWeek"`
-
-	// The hours of that week: 40.
-	HoursPerWeek float64 `json:"hoursPerWeek"`
-
-	// Where the figure is from, for the page's small line: DX 2025.
-	Source string `json:"source"`
-
-	// The person's own line under the figures (#3991), from Settings ▸ Cost ▸ Multiplier. Absent: the default line, "An average engineer merged <prsPerWeek> PRs a week (<source>)".
-	Line *string `json:"line,omitzero"`
-}
-
-// multiplier/count's params (#3988): the host's time zone, so the control plane counts calendar weeks as the person does, and the person's baseline (#3991).
-type MultiplierCountParams struct {
-	// An IANA zone name, such as Europe/London. Absent or unknown: UTC.
-	TimeZone *string `json:"timeZone,omitzero"`
-
-	// The person's baseline on the host (#3991), so the figure is the same on every machine. Absent: 1.4.
-	PrsPerWeek *float64 `json:"prsPerWeek,omitzero"`
-}
 
 // A runtime's own setting for one level: config option values (mode, model, effort), a sandbox choice, or the answer to permission requests.
 type NativeSetting struct {
@@ -13280,10 +13170,6 @@ type ProjectUsage struct {
 
 	ByRuntime []SpendTotal `json:"byRuntime"`
 
-	ByFeature []SpendTotal `json:"byFeature"`
-
-	ByEpic []SpendTotal `json:"byEpic"`
-
 	// Since this machine's local midnight, whatever the range and the filters but the project.
 	Today ProjectUsagePeriod `json:"today"`
 
@@ -13298,8 +13184,6 @@ type ProjectUsage struct {
 
 	// The runtimes in the range, for the Runtime filter.
 	Runtimes []string `json:"runtimes"`
-
-	Csv *string `json:"csv,omitzero"`
 }
 
 // One UTC hour or day of a project's use on one machine (#8772).
@@ -13352,8 +13236,6 @@ type ProjectUsageRequest struct {
 
 	// Only this runtime; absent for every runtime.
 	Runtime *string `json:"runtime,omitzero"`
-
-	ExportCSV *bool `json:"exportCSV,omitzero"`
 }
 
 // The approved version and subscribed project event types of a workflow.
@@ -14282,6 +14164,11 @@ type ProviderOptions struct {
 	Aws *ProviderAWSOptions `json:"aws,omitzero"`
 }
 
+// providers/remove's result, and a carrier's result to providers/forget and providers/keepSecrets (#10586): notRevoked, when the provider's Coder key or grant was not revoked in Coder, in words for the person that name the key and say how to revoke it. Empty when it was revoked or there was nothing to revoke.
+type ProviderRemoved struct {
+	NotRevoked *string `json:"notRevoked,omitzero"`
+}
+
 // providers/remove, providers/refresh, providers/options (with no `id`, the default provider). #9830: for a guided Coder provider, providers/options reads one page of the person's workspaces (`cursor`), then the templates they may use in `organization` (`templateCursor`), and the parameters of `template`'s active version; providers/refresh reads the page at `cursor` again. #9951: for a guided AWS EC2 provider, providers/options gives `aws`, and providers/refresh reads its linked instances again by their IDs, 50 to a call.
 type ProviderRequest struct {
 	ID *ProviderID `json:"id,omitzero"`
@@ -14435,6 +14322,9 @@ type ProviderSummary struct {
 
 	// The ssh public key of the machine that carries it, as that machine said in its last hello (#8093): its machine groups' member installs sign in with it, so the pool template must let it in. Absent when that machine has no key, and from an older machine or control plane.
 	MachineSSHPublicKey *string `json:"machineSSHPublicKey,omitzero"`
+
+	// Only on providers/update's answer (#10586): the provider's old Coder key or grant was not revoked in Coder when the new credential was kept, in words for the person that name the key and say how to revoke it.
+	NotRevoked *string `json:"notRevoked,omitzero"`
 }
 
 // providers/deleteWorkspace (#4610): one of a provider's workspaces that no machine is linked to.
@@ -14449,6 +14339,22 @@ type PushEnvironment string
 
 const PushEnvironmentDevelopment PushEnvironment = "development"
 const PushEnvironmentProduction PushEnvironment = "production"
+
+// machine/pushReady's answer (#10662). Ready is false only when the folder's origin is an https address and this machine has no way to sign a push to it: no forge connection, no git credential helper for it, and gh is not signed in to it.
+type PushReady struct {
+	Ready bool `json:"ready"`
+
+	// The host of the folder's origin, such as github.com, when it has one.
+	ForgeHost *string `json:"forgeHost,omitzero"`
+
+	// When not ready: what is missing, one sentence, such as 'No credential for github.com: no GitHub connection, no git credential helper, and gh is not signed in.'
+	Missing *string `json:"missing,omitzero"`
+}
+
+// machine/pushReady (#10662): can this machine push the folder's branch to its forge?
+type PushReadyRequest struct {
+	Folder URL `json:"folder"`
+}
 
 // clients/setPushToken (#1460): a device's own APNs token, in hex, for the control plane to push its notices to. No token takes it away.
 type PushToken struct {
@@ -14859,8 +14765,6 @@ const ReportRangeThreeMonths ReportRange = "threeMonths"
 
 // One hour or day of one machine's folder and runtime, with its person (#1811).
 type ReportRow struct {
-	Charge *ChargeWork `json:"charge,omitzero"`
-
 	// The UTC hour ("2026-10-21T15") or day ("2026-10-21").
 	At string `json:"at"`
 
@@ -15082,7 +14986,7 @@ type Request struct {
 	// The session that asked.
 	AskedBy *UUID `json:"askedBy,omitzero"`
 
-	// A forge item's (#3865): an issue labelled alex-todo or needs-account, or a pull request with a review requested from the person (#5803).
+	// A forge item's (#3865): an issue labelled alex-todo, or a pull request with a review requested from the person (#5803).
 	Forge *RequestForge `json:"forge,omitzero"`
 
 	// Every session that waits on it; the asker first. Kept as history once it ends.
@@ -15144,7 +15048,7 @@ const RequestDroppedWhyForgeClosed RequestDroppedWhy = "forgeClosed"
 const RequestDroppedWhyRestarted RequestDroppedWhy = "restarted"
 const RequestDroppedWhyByPerson RequestDroppedWhy = "byPerson"
 
-// Why a request was dropped, on its record: a RequestDroppedWhy, which a caller can give, or expired, which only the host says (#6718).
+// Why a request was dropped, on its record: a RequestDroppedWhy, which a caller can give, or expired or labelRetired, which only the host says: expired is open for 90 days (#6718); labelRetired is a forge request whose label no longer asks the person (#10726).
 type RequestEndedWhy string
 
 const RequestEndedWhyAskerEnded RequestEndedWhy = "askerEnded"
@@ -15153,6 +15057,7 @@ const RequestEndedWhyForgeClosed RequestEndedWhy = "forgeClosed"
 const RequestEndedWhyRestarted RequestEndedWhy = "restarted"
 const RequestEndedWhyByPerson RequestEndedWhy = "byPerson"
 const RequestEndedWhyExpired RequestEndedWhy = "expired"
+const RequestEndedWhyLabelRetired RequestEndedWhy = "labelRetired"
 
 // UnmarshalJSON reads a value this build does not know as "askerEnded".
 func (v *RequestEndedWhy) UnmarshalJSON(b []byte) error {
@@ -15166,7 +15071,8 @@ func (v *RequestEndedWhy) UnmarshalJSON(b []byte) error {
 		RequestEndedWhyForgeClosed,
 		RequestEndedWhyRestarted,
 		RequestEndedWhyByPerson,
-		RequestEndedWhyExpired:
+		RequestEndedWhyExpired,
+		RequestEndedWhyLabelRetired:
 		*v = RequestEndedWhy(s)
 	default:
 		*v = RequestEndedWhyAskerEnded
@@ -15187,7 +15093,7 @@ type RequestForge struct {
 
 	URL string `json:"url"`
 
-	// alex-todo or needs-account on an issue; review-requested on a pull request with a review requested from the person (#5803), which is no label.
+	// alex-todo on an issue; review-requested on a pull request with a review requested from the person (#5803), which is no label. An open request of another label (needs-account before #10726) is dropped as labelRetired at the next sweep.
 	Label string `json:"label"`
 
 	// An issue's lines under its first "## What <name> does" heading.
@@ -17505,24 +17411,14 @@ type SlashCommand struct {
 }
 
 type SpendBreakdown struct {
-	ByProject []SpendTotal `json:"byProject"`
-
-	ByEpic []SpendTotal `json:"byEpic"`
-
-	ByFeature []SpendTotal `json:"byFeature"`
-
 	ByRuntime []SpendTotal `json:"byRuntime,omitzero"`
-
-	Csv *string `json:"csv,omitzero"`
 }
 
 type SpendRequest struct {
 	Range ReportRange `json:"range"`
-
-	ExportCSV *bool `json:"exportCSV,omitzero"`
 }
 
-// Spend by currency. An empty key means Unassigned.
+// Spend by currency.
 type SpendTotal struct {
 	Key string `json:"key"`
 
@@ -17778,6 +17674,20 @@ type TeamPerson struct {
 	AzureDevOpsLogin *string `json:"azureDevOpsLogin,omitzero"`
 
 	You *bool `json:"you,omitzero"`
+}
+
+// agent/terminalOutput (#10544): what a terminal the host runs for an agent's runtime (ACP terminal/create) printed, sent only to the connections showing the agent. At most 64 KiB of chunk in one notification; when more came, the last part is kept and whole is true.
+type TerminalOutputNotification struct {
+	AgentID UUID `json:"agentID"`
+
+	// The terminal's ID, as the tool call's terminal content names it. Unique within its agent only.
+	TerminalID string `json:"terminalID"`
+
+	// What the terminal printed since the last notification, or with whole everything it still holds.
+	Chunk string `json:"chunk"`
+
+	// When true, chunk replaces what the client holds for the terminal instead of following it: some output was dropped, or a connection came to show the agent.
+	Whole *bool `json:"whole,omitzero"`
 }
 
 // clients/pairTerminal's answer: the code, once a person approved it; else the open request it waits on, and the words to say while it waits.
@@ -18396,8 +18306,6 @@ type UsageRollupPeriod struct {
 
 // One folder and runtime's usage in an hour or a day (#1811), as a machine adds it up.
 type UsageRollupRow struct {
-	Charge *ChargeWork `json:"charge,omitzero"`
-
 	Runtime string `json:"runtime"`
 
 	// The workflow that started the agents of this row (#2019), by its id; absent for agents a person or another agent started.
@@ -18776,11 +18684,12 @@ const UserSealedSecretPartCvc UserSealedSecretPart = "cvc"
 const UserSealedSecretPartName UserSealedSecretPart = "name"
 const UserSealedSecretPartZip UserSealedSecretPart = "zip"
 
-// Why a person's client asks for its copy of a secret (#5114): to show it, or to put it on the clipboard. Only for the audit entry's words.
+// Why a person's client asks for its copy of a secret (#5114): to show it, to put it on the clipboard, or to seal it again with Ask before use turned on or off (reseal, #10620), without the person typing the value again. Only for the audit entry's words.
 type UserSealedSecretPurpose string
 
 const UserSealedSecretPurposeReveal UserSealedSecretPurpose = "reveal"
 const UserSealedSecretPurposeCopy UserSealedSecretPurpose = "copy"
+const UserSealedSecretPurposeReseal UserSealedSecretPurpose = "reseal"
 
 // user/sealedSecret (#5112, #5114): a person's own client asks for its own sealed copy of one of the person's secrets, to reveal or copy it. The control plane writes the audit entry first, with the name and never the value.
 type UserSealedSecretRequest struct {

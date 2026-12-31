@@ -23,6 +23,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/kms"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -809,5 +810,100 @@ func TestWhatsAppHistoryFollowsTheProjectLeader(t *testing.T) {
 	}
 	if err := p.s.whatsAppPlatformAccess(t.Context(), a, access); err == nil {
 		t.Fatal("the former leader kept access to the history")
+	}
+}
+
+// A member whose organisation membership is private is CONTRIBUTOR in the App's webhook
+// (#10701): the plane asks the installation's executor machine, through the copy that holds
+// it, and keeps the answer, so a burst of deliveries asks once.
+func TestGitHubPlatformWebhookAsksTheExecutorAboutTheAuthor(t *testing.T) {
+	t.Parallel()
+
+	keeper, err := kms.LocalKeeper(filepath.Join(t.TempDir(), "keeper"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, key := store.NewMemory(), controllink.NewPrivateKey()
+	setup := func(cfg *Config) { cfg.SecretKeeper = keeper; cfg.ProjectEvents = true }
+	p, front := startCopyWith(t, st, key, setup), startCopyWith(t, st, key, setup)
+	front.waitFor(func() bool { return len(front.s.mesh.peers()) == 1 }, "the executor's copy connected")
+	hook := records.NewUUID()
+	var asked atomic.Int32
+	var broken atomic.Bool
+	p.asked = func(_ string, method string, raw json.RawMessage) (any, bool) {
+		var ask wire.ForgeProjectExecute
+		if method != wire.CallForgeExecuteProject.Name || json.Unmarshal(raw, &ask) != nil || ask.Operation != githubmcp.AuthorWriteOperation {
+			return nil, false
+		}
+		var request githubmcp.AuthorWriteRequest
+		if json.Unmarshal(ask.Request, &request) != nil || request.Hook != hook || ask.Target == nil || *ask.Target != wire.GitHubConnectorTarget(5, 6) {
+			return controllink.AskFailure{Code: invalidParams, Message: "unexpected author check"}, true
+		}
+		asked.Add(1)
+		if broken.Load() {
+			return controllink.AskFailure{Code: internalError, Message: "GitHub said 500"}, true
+		}
+		return githubmcp.AuthorWriteAnswer{Write: request.Login == "private-member"}, true
+	}
+	hostHello := fakeHello("GITHUB-APP")
+	hostHello.Capabilities = append(hostHello.Capabilities, wire.CapConnectorsGithubPlatform1)
+	host := p.hostSaying(hostHello, nil).member.Host
+	front.waitFor(func() bool {
+		return front.s.records.Host(host) != nil && front.s.router.Reaches(host) && !front.s.router.Holds(host)
+	}, "the front copy can reach the executor")
+	busSay[wire.MachineProjects](t, p, host, "projects/joined", wire.ProjectsJoined{Folders: []wire.JoinedFolder{
+		{Project: "project", Name: "Project", Folder: "file:///project", Origin: new("https://github.com/example/repo")},
+	}})
+	const secret = "test-secret"
+	if _, err := p.s.registerGitHubPlatform(t.Context(), host, &wire.GitHubPlatformRegister{
+		Hook: hook, App: 3, Owner: 4, Installation: 5, Repositories: []int64{6},
+		Repository: 6, RepositoryName: "example/repo", ProjectId: "project", WebhookSecret: secret,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	post := func(id int, login, association string) int {
+		t.Helper()
+		payload := fmt.Sprintf(`{"action":"opened","installation":{"id":5},"organization":{"id":4},"repository":{"id":6,"full_name":"example/repo"},
+		"pull_request":{"id":%d,"number":%d,"draft":false,"created_at":"2026-12-27T16:51:00Z",
+		"author_association":%q,"user":{"login":%q,"type":"User"},"head":{"repo":{"id":6}}}}`, id, id, association, login)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, gitHubWebhookBase+hook, strings.NewReader(payload))
+		mac := hmac.New(sha256.New, []byte(secret))
+		_, _ = mac.Write([]byte(payload))
+		req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		req.Header.Set("X-GitHub-Event", "pull_request")
+		w := httptest.NewRecorder()
+		front.s.serveHTTP(w, req)
+		return w.Code
+	}
+	staged := func() int {
+		t.Helper()
+		entries, err := st.List(t.Context(), projectEventSegmentPrefix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(entries)
+	}
+
+	if code := post(1, "public-member", "MEMBER"); code != http.StatusAccepted || asked.Load() != 0 {
+		t.Fatalf("MEMBER: %d, asked %d times, want 202 without asking", code, asked.Load())
+	}
+	for id := 2; id <= 4; id++ {
+		if code := post(id, "private-member", "CONTRIBUTOR"); code != http.StatusAccepted {
+			t.Fatalf("private member: %d, want 202", code)
+		}
+	}
+	if asked.Load() != 1 || staged() != 4 {
+		t.Fatalf("asked %d times for three deliveries, staged %d, want one ask and four events", asked.Load(), staged())
+	}
+	if code := post(5, "stranger", "CONTRIBUTOR"); code != http.StatusNoContent || staged() != 4 {
+		t.Fatalf("stranger: %d, staged %d, want 204 and nothing staged", code, staged())
+	}
+	broken.Store(true)
+	if code := post(6, "unknown", "NONE"); code != http.StatusServiceUnavailable || staged() != 4 {
+		t.Fatalf("failed check: %d, staged %d, want 503 and nothing staged", code, staged())
+	}
+	p.s.router.CloseLocal(host)
+	if code := post(7, "someone-else", "NONE"); code != http.StatusServiceUnavailable || staged() != 4 {
+		t.Fatalf("executor offline: %d, staged %d, want 503 and nothing staged", code, staged())
 	}
 }

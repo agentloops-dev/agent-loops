@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -154,48 +154,37 @@ func TestReportHoursAreSavedOnceNotPerUpdate(t *testing.T) {
 	}
 }
 
-func TestSpendKeepsBankedInitiatives(t *testing.T) {
+// #10728: rows a charge split, from before charges went, add up on load into the row of
+// their folder, runtime and project, and usage/spend gives the spend by runtime.
+func TestOldChargeRowsAddUpByFolderRuntimeAndProject(t *testing.T) {
 	t.Parallel()
+	hour := utcHour(time.Now())
+	day := hour[:10]
+	row := `{"folder":"web","runtime":"claude","project":"shop","cost":{"USD":%v},"inputTokens":0,"outputTokens":0,` +
+		`"thoughtTokens":0,"cachedReadTokens":0,"cachedWriteTokens":0,"turns":0,"unpricedTurns":0,"workingSeconds":0,` +
+		`"charge":{"project":"shop","method":%q}}`
+	period := fmt.Sprintf(`{"web\tclaude\tcharge:{\"project\":\"shop\",\"method\":\"direct\"}\tproject:shop":`+row+
+		`,"web\tclaude\tcharge:{\"project\":\"shop\",\"method\":\"unassigned\"}\tproject:shop":`+row+`}`, 2, "direct", 3, "unassigned")
+	var f reportFile
+	must(t, json.Unmarshal(fmt.Appendf(nil, `{"hours":{%q:%s},"days":{%q:%s}}`, hour, period, day, period), &f))
+	boundReport(&f)
+	for at, rows := range map[string]map[string]wire.UsageRollupRow{hour: f.Hours[hour], day: f.Days[day]} {
+		got, ok := rows[projectReportKey(reportKey("web", "claude", "", ""), "shop")]
+		if len(rows) != 1 || !ok || got.Cost["USD"] != 5 || deref(got.Project) != "shop" {
+			t.Fatalf("%s: %+v", at, rows)
+		}
+	}
+
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
-	folder := t.TempDir()
-	repo := forgeRepo{"github", "example/project"}
-	setRepos(d, map[string]forgeRepo{folder: repo})
-	d.issueLookup = func(context.Context, string, forgeRepo, int) (issueOnForge, error) {
-		return issueOnForge{}, nil
-	}
-	issue, pr, epic := repo.issue(1), repo.pr(2), repo.issue(3)
-	remember := func(feature string) {
-		d.resolvedFromForge([]wire.ForgeItem{
-			{Node: issue, Parent: &epic},
-			{Node: epic, Labels: []wire.ForgeLabel{{Name: "epic"}, {Name: "feature:" + feature}}},
-		})
-	}
-	remember("first")
-	a := seeded(t, d, folder, nil)
-	d.lineageDo(func() {
-		d.link(d.sessionNode(a.ID), issue, lineage.RelWorksOn, lineage.SourceStart)
-		d.link(d.sessionNode(a.ID), pr, lineage.RelReviews, lineage.SourceStart)
-		d.link(pr, issue, lineage.RelFixes, lineage.SourcePRBody)
-	})
-	d.bankSessionCost(a.ID, wire.Cost{Amount: 4, Currency: "USD"})
-	d.lineageSettle(2 * time.Second)
-	remember("second")
-	d.bankSessionCost(a.ID, wire.Cost{Amount: 5, Currency: "USD"})
-	unlinked := seeded(t, d, folder, func(a *wire.Agent) { a.StartedByWorkflow = new("daily-review") })
-	d.bankSessionCost(unlinked.ID, wire.Cost{Amount: 2, Currency: "USD"})
-
-	first := d.lineageCost(wire.LineageNode{Kind: lineage.KindFeature, Ref: "first"})
-	if usd(first.Total) != 4 || len(first.Parts) != 2 {
-		t.Fatalf("the first feature must keep both shares: %+v", first)
-	}
-	if got := d.lineageCost(wire.LineageNode{Kind: lineage.KindEpic, Ref: epic.Ref}); usd(got.Total) != 5 {
-		t.Fatalf("epic total: %+v", got)
-	}
+	d.reportMu.Lock()
+	d.addReportLocked("web", "claude", "", "", hour, wire.UsageRollupRow{Cost: map[string]float64{"USD": 2}})
+	d.addReportLocked("api", "codex", "", "", hour, wire.UsageRollupRow{Cost: map[string]float64{"USD": 1}})
+	d.addReportLocked("api", "claude", "", "", hour, wire.UsageRollupRow{Cost: map[string]float64{"USD": 4}})
+	d.reportMu.Unlock()
 	spend, err := d.localSpend(wire.SpendRequest{Range: wire.ReportRangeWeek}, time.Now())
-	if err != nil || len(spend.ByFeature) != 3 || spend.ByFeature[0].Key != ":overhead" ||
-		spend.ByFeature[0].Cost["USD"] != 2 || spend.ByFeature[1].Cost["USD"] != 4 ||
-		spend.ByFeature[2].Cost["USD"] != 1 || spend.ByProject[0].Cost["USD"] != 7 {
+	if err != nil || len(spend.ByRuntime) != 2 || spend.ByRuntime[0].Key != "claude" || spend.ByRuntime[0].Cost["USD"] != 6 ||
+		spend.ByRuntime[1].Cost["USD"] != 1 {
 		t.Fatalf("spend: %+v, %v", spend, err)
 	}
 }

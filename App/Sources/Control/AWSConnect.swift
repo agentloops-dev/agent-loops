@@ -69,7 +69,7 @@ struct AWSConnect: View {
             header
             Form {
                 Section {
-                    if reconnecting == nil { keeper }
+                    if control.asksKeeper(reconnecting) { keeper }
                     scopeFields
                 }
                 if let attempt {
@@ -295,7 +295,8 @@ struct AWSConnect: View {
         }
     }
 
-    private var noCarrier: Bool { carrier == nil && reconnecting?.machine == nil }
+    private var noCarrier: Bool { control.keeper(reconnecting, chosen: carrier) == nil }
+
 
     // MARK: Calls
 
@@ -330,7 +331,7 @@ struct AWSConnect: View {
             defer { working = false }
             let value = trimmed(tagValue)
             let request = DaemonAPI.ProviderAWSConnectStart(
-                machine: reconnecting == nil ? carrier : nil, id: reconnecting?.id, account: id, region: trimmed(region),
+                machine: control.keeper(reconnecting, chosen: carrier), id: reconnecting?.id, account: id, region: trimmed(region),
                 tagKey: trimmed(tagKey), tagValue: value.isEmpty ? nil : value,
                 sshUser: trimmed(sshUser).isEmpty ? nil : trimmed(sshUser),
                 name: reconnecting == nil ? Words.providerName(account: id, region: trimmed(region)) : nil)

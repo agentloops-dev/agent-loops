@@ -344,8 +344,9 @@ var cardPartWords = map[wire.UserSealedSecretPart]string{
 // mostAccountText bounds an account's service and address in an audit entry.
 const mostAccountText = 200
 
-// sealedSecretAction is the audit entry's words for a reveal or a copy
+// sealedSecretAction is the audit entry's words for a reveal, a copy or a reseal
 // (specs/5112-view-copy-secrets-accounts/wireframes.md, section 9): "Revealed secret NAME",
+// "Changed Ask before use of secret NAME" (#10620),
 // "Revealed card NAME", "Copied the CVC of card NAME", "… of account SERVICE (ADDRESS)".
 // Only a card has parts, and only a copy names one.
 func sealedSecretAction(request wire.UserSealedSecretRequest, card bool) (string, error) {
@@ -355,8 +356,14 @@ func sealedSecretAction(request wire.UserSealedSecretRequest, card bool) (string
 		verb = "Revealed"
 	case wire.UserSealedSecretPurposeCopy:
 		verb = "Copied"
+	case wire.UserSealedSecretPurposeReseal:
+		// The client seals the value again with Ask before use moved (#10620): it never shows it.
+		if request.Part != nil || request.Account != nil {
+			return "", fail(invalidParams, "A reseal is of the whole secret, with no part or account.")
+		}
+		return "Changed Ask before use of secret " + string(request.Name), nil
 	default:
-		return "", fail(invalidParams, "purpose is reveal or copy.")
+		return "", fail(invalidParams, "purpose is reveal, copy or reseal.")
 	}
 	action := verb + " secret " + string(request.Name)
 	if card {

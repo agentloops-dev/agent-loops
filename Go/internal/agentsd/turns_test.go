@@ -97,6 +97,21 @@ func TestMain(m *testing.M) {
 		// connection in an HTTP client's pool is not one: the default client's are let go
 		// first, and another client's (a test's own, a library's) waits for its server.
 		http.DefaultClient.CloseIdleConnections()
+		// A login shell's PATH read (searchPathsContext) does not wait for its caller, by design
+		// (#6886): on a short run it can still be in its shell. It ends within its 5 s timeout and
+		// 1 s WaitDelay, so the check waits for it first (#10688).
+		shellPath.Lock()
+		reading := shellPath.reading
+		shellPath.Unlock()
+		if reading != nil {
+			// TestMain has no t, so no afterLimit(t): the bound is the shell's own.
+			bound := time.NewTimer(7 * time.Second)
+			select {
+			case <-reading:
+			case <-bound.C:
+			}
+			bound.Stop()
+		}
 		if err := goleak.Find(before,
 			goleak.IgnoreTopFunction("net/http.(*persistConn).readLoop"),
 			goleak.IgnoreTopFunction("net/http.(*persistConn).writeLoop"),
