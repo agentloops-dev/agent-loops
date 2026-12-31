@@ -17,19 +17,10 @@ enum WalkCommands {
     static func markFirstList() {
         guard !markedFirstList, ProcessInfo.processInfo.arguments.contains(WalkServer.argument) else { return }
         markedFirstList = true
-        var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.stride
-        var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
-        guard sysctl(&name, 4, &info, &size, nil, 0) == 0 else {
-            note("perf first-list unavailable (process start time)")
-            return
-        }
-        let start = info.kp_proc.p_un.__p_starttime
-        let started = Date(timeIntervalSince1970: Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000)
+        LaunchMarks.mark("first-row")
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue,
                                                           false, CFIndex.max) { _, _ in
-            let milliseconds = Int(Date().timeIntervalSince(started) * 1000)
-            note("perf first-list \(milliseconds) ms since launch")
+            LaunchMarks.mark("first-list")
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }

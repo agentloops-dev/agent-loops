@@ -25,6 +25,7 @@ extension RemoteModel {
     func connect() async {
         guard !reconnect.isStopped, !reconnect.isRunning else { return }
         note("link: looking for the Mac")
+        LaunchMarks.mark("connect")
         networkChanges.start()
         await reconnect.run()
     }
@@ -67,6 +68,7 @@ extension RemoteModel {
                 return false
             }
             note("link: connected after \(ContinuousClock.now - began)")
+            LaunchMarks.mark("connected")
             refusals.connected()
             // A home host that is a server asks for a key as any other server does (#344).
             isConnected = true
@@ -83,13 +85,17 @@ extension RemoteModel {
             // good while it looked connected (073).
             await DaemonClient.$patience.withValue(Self.catchUpPatience) {
                 await announce()
+                LaunchMarks.mark("announced")
                 await identify()
+                LaunchMarks.mark("identified")
             }
             startPresence()
             presence?.connected()
             await DaemonClient.$patience.withValue(Self.catchUpPatience) {
                 await files.reconnected()
+                LaunchMarks.mark("files")
                 await catchUp()
+                LaunchMarks.mark("caught-up")
                 await machineBrowsers[.mac]?.rewatchIfWatching()
             }
             note("link: settled after \(ContinuousClock.now - began); still connected \(isConnected)")

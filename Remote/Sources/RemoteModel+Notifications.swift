@@ -116,6 +116,7 @@ extension RemoteModel {
             switch step {
             case .snapshot:
                 carried = await refreshSnapshot(with: plan.parts)
+                LaunchMarks.mark("snapshot-taken")
                 if carried != nil { sessionsLastRead = Date() }
                 sessionsSnapshot = carried == nil ? .failed : .ready
             case .chat: await loadTranscript()
@@ -164,6 +165,7 @@ extension RemoteModel {
             asked.project = ProjectPick.wireProject(shownProject)
             asked.changedSince = work.listPoint(of: .mac)
             snapshot = try await client.catchUp(.init(agents: asked, parts: CatchUpPart.allCases.filter(parts.contains)))
+            LaunchMarks.mark("snapshot")
         } catch {
             note("catch-up: the snapshot failed: \(error)")
             return nil

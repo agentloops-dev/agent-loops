@@ -118,7 +118,7 @@ public actor LocalCopy: CacheStore {
         WireRef(provider: "agents", type: "session", topic: "", id: session.uuidString.lowercased())
     }
 
-    private var machines: URL { folder.appendingPathComponent("machines", isDirectory: true) }
+    private nonisolated var machines: URL { folder.appendingPathComponent("machines", isDirectory: true) }
     private var transcripts: URL { folder.appendingPathComponent("transcripts", isDirectory: true) }
 
     /// A ref as a file's name: only letters, digits, `-` and `.`; the ref itself is in the file.
@@ -142,8 +142,9 @@ public actor LocalCopy: CacheStore {
     /// Every machine held, in no order.
     public func allMachines() -> [Machine] { machinesRead().map(\.machine) }
 
-    /// Every machine held, in no order, with when it was read from its host (#5141).
-    public func machinesRead() -> [(machine: Machine, at: Date)] {
+    /// Every machine held, in no order, with when it was read from its host (#5141). Nonisolated, so a client can draw
+    /// the copy before its first frame (#10121): it reads only constants and whole files, which are written atomically.
+    public nonisolated func machinesRead() -> [(machine: Machine, at: Date)] {
         let files = (try? FileManager.default.contentsOfDirectory(at: machines, includingPropertiesForKeys: nil)) ?? []
         return files.compactMap { url -> (machine: Machine, at: Date)? in
             guard url.pathExtension == "json", let record = read(Machine.self, at: url) else { return nil }
@@ -276,7 +277,7 @@ public actor LocalCopy: CacheStore {
 
     // MARK: Files
 
-    func read<Value: Codable & Sendable>(_: Value.Type, at url: URL) -> Record<Value>? {
+    nonisolated func read<Value: Codable & Sendable>(_: Value.Type, at url: URL) -> Record<Value>? {
         // One over the largest size, which an older build kept, is a copy missing; the sweep removes it (#7252).
         guard let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int, bytes <= recordCap,
               let data = try? Data(contentsOf: url) else { return nil }

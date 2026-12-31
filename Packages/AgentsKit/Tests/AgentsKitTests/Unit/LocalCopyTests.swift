@@ -53,7 +53,7 @@ struct LocalCopyTests {
         let newer = older.addingTimeInterval(600)
         await keeper.copy.keep(LocalCopy.Machine(host: devbox, folders: [summary()], agents: [agent("a")]), readAt: older)
         await keeper.copy.keep(LocalCopy.Machine(host: .mac, folders: [summary()], agents: [agent("b")]), readAt: newer)
-        #expect(await keeper.copy.machinesRead().first { $0.machine.host == devbox }?.at == older)
+        #expect(keeper.copy.machinesRead().first { $0.machine.host == devbox }?.at == older)
         await keeper.drawMachines()
         #expect(model.copyReadAt == older)
         model.replaceAgents([agent("live")], from: devbox)
@@ -254,7 +254,7 @@ struct LocalCopyTests {
         await keeper.drawMachines()
         model.replaceFolders([summary()], from: devbox)
         await keeper.waitForPendingWrite(of: devbox)
-        #expect(await keeper.copy.machinesRead().first?.at == read)
+        #expect(keeper.copy.machinesRead().first?.at == read)
     }
 
     @Test func refsAreTheWebPagesAndNameAFile() {

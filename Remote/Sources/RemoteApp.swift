@@ -27,6 +27,7 @@ struct RemoteApp: App {
     @State private var scenes = RemoteScenes()
 
     init() {
+        LaunchMarks.mark("app-init")
         // Paper v2's faces (#4992), before the first view draws.
         PaperFonts.register()
         #if DEBUG && targetEnvironment(simulator)
