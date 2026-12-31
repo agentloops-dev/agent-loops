@@ -24,6 +24,8 @@ final class AllProjectsWindowState {
     var workAsked: WorkPlace?
     /// Counted when ⌘N asks for the start form while the window is in front.
     var newSessionAsked = 0
+    /// The Work page shown now, whose own history the mouse's Back and Forward step (#10546).
+    @ObservationIgnored weak var work: MainWindowWorkModel?
     /// Its sheets, Find session and the chat's find bar: the main window has the app's.
     let requests: WindowRequests
 
@@ -187,6 +189,9 @@ struct AllProjectsWindow: View {
         } detail: {
             detail
                 .columnFloor()
+                // Two fingers sideways go back and forward over a page; over a chat they show
+                // its pane instead (#5784, #10546).
+                .swipeBackForward(enabled: stepsBackForward, back: { step(back: true) }, forward: { step(back: false) })
                 // The window's toasts (#10523): errors and Undo after Archive, at the foot of the
                 // detail column. The main window only: the model holds one toast, and a project
                 // window drawing it too would show it twice.
@@ -199,6 +204,8 @@ struct AllProjectsWindow: View {
         // Its content cannot make it taller than the screen (#5739).
         .windowFloor(width: 640, height: 420)
         .toolbar { toolbar }
+        // The mouse's back and forward buttons and a three-finger swipe (#9314, #10546), as the toolbar's ‹ ›.
+        .pageBackForward(back: { step(back: true) }, forward: { step(back: false) })
         .modifier(RenameSheet(agent: agent))
         .navigationTitle(AppCheckout.windowTitle(windowTitle))
         .navigationSubtitle(agent.flatMap { projectName(of: $0) } ?? "")
@@ -314,6 +321,24 @@ struct AllProjectsWindow: View {
         }
     }
 
+    /// Whether the page has the toolbar's Back and Forward: a Mail page, or Work with its own.
+    private var stepsBackForward: Bool {
+        if case .work = pick { return true }
+        return pageHasHistory
+    }
+
+    /// Back or Forward from the mouse or the trackpad (#10546), as the toolbar's ‹ › on this page:
+    /// Work's own history on Work, the window's on a Mail page, nothing over a chat.
+    private func step(back: Bool) {
+        if case .work = pick {
+            guard let work = windowState.work else { return }
+            back ? work.workHistory.back() : work.workHistory.forward()
+        } else if pageHasHistory {
+            back ? pageHistory.back() : pageHistory.forward()
+            pick = pageHistory.current
+        }
+    }
+
     private var pageRefreshes: Bool {
         switch pick {
         case .projectConnectorsStatus, .allWorkflows, .allMachines, .allArtifacts, .spending: true
@@ -343,7 +368,8 @@ struct AllProjectsWindow: View {
         } else if pick == .messages {
             AllProjectsMessagesPage(filter: activeFilter).id(activeFilter)
         } else if case .work = pick {
-            MainWindowWorkPage(filter: activeFilter, tab: $workTab, asked: $windowState.workAsked).id(activeFilter)
+            MainWindowWorkPage(filter: activeFilter, tab: $workTab, asked: $windowState.workAsked,
+                               shown: { windowState.work = $0 }).id(activeFilter)
                 .onChange(of: pick, initial: true) { _, picked in
                     if case .work(let kind) = picked, kind != workTab { workTab = kind }
                 }

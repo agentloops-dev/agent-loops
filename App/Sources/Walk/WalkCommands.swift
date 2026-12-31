@@ -221,6 +221,18 @@ enum WalkCommands {
             }
             return ["ok": true, "did": try WalkEvents.drag(try target(request), from: CGPoint(x: x, y: y),
                                                            to: CGPoint(x: toX, y: toY))]
+        case "button", "swipe":
+            // The mouse's side buttons and two fingers sideways (#10546), at a point of the shot.
+            guard let x = request["x"] as? Double, let y = request["y"] as? Double else { throw WalkError("\(verb) wants x and y") }
+            let window = try target(request), point = CGPoint(x: x, y: y)
+            if verb == "swipe" {
+                guard let sideways = request["sideways"] as? Double else { throw WalkError("swipe wants sideways") }
+                return ["ok": true, "did": try WalkEvents.swipe(window, at: point, sideways: sideways)]
+            }
+            guard let which = request["which"] as? String, ["back", "forward"].contains(which) else {
+                throw WalkError("button wants back or forward")
+            }
+            return ["ok": true, "did": try WalkEvents.sideButton(window, at: point, back: which == "back")]
         case "key":
             guard let name = request["key"] as? String else { throw WalkError("key wants a key") }
             let window = try target(request)
