@@ -39,7 +39,7 @@ struct DigitalOceanConnect: View {
             header
             Form {
                 Section { connectSection }
-                if asksKeeper { Section { keeper } }
+                if control.asksKeeper(reconnecting) { Section { keeper } }
                 if reconnecting == nil {
                     Section {
                         DisclosureGroup(Words.tokenInstead, isExpanded: $usesToken) { tokenFallback }
@@ -134,7 +134,7 @@ struct DigitalOceanConnect: View {
             Button(Words.connect) { connect() }
                 .buttonStyle(.paperProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(busy || keeperMachine == nil)
+                .disabled(busy || control.keeper(reconnecting, chosen: carrier) == nil)
             Spacer()
         }
     }
@@ -167,17 +167,12 @@ struct DigitalOceanConnect: View {
         signIn = nil
     }
 
-    /// On Reconnect, only when its carrier is offline (#10585): then it moves to the one chosen.
-    private var asksKeeper: Bool { ProviderCarrier.asksKeeper(reconnecting, choices: control.carriers) }
-
-    /// The machine it connects on: its carrier while that is online, else the one chosen.
-    private var keeperMachine: MachineRef? { ProviderCarrier.keeper(reconnecting, chosen: carrier, choices: control.carriers) }
 
     private func connect() {
         stop()
         step = .starting
         signIn = Task {
-            let request = DaemonAPI.ProviderOAuthStart(preset: Words.preset, machine: keeperMachine,
+            let request = DaemonAPI.ProviderOAuthStart(preset: Words.preset, machine: control.keeper(reconnecting, chosen: carrier),
                                                        id: reconnecting?.id)
             switch await control.oauthStart(request) {
             case .failure(let refusal):

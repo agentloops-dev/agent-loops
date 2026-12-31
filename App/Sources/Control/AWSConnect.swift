@@ -69,7 +69,7 @@ struct AWSConnect: View {
             header
             Form {
                 Section {
-                    if asksKeeper { keeper }
+                    if control.asksKeeper(reconnecting) { keeper }
                     scopeFields
                 }
                 if let attempt {
@@ -295,13 +295,8 @@ struct AWSConnect: View {
         }
     }
 
-    private var noCarrier: Bool { keeperMachine == nil }
+    private var noCarrier: Bool { control.keeper(reconnecting, chosen: carrier) == nil }
 
-    /// On Reconnect, only when its carrier is offline (#10585): then it moves to the one chosen.
-    private var asksKeeper: Bool { ProviderCarrier.asksKeeper(reconnecting, choices: control.carriers) }
-
-    /// The machine it connects on: its carrier while that is online, else the one chosen.
-    private var keeperMachine: MachineRef? { ProviderCarrier.keeper(reconnecting, chosen: carrier, choices: control.carriers) }
 
     // MARK: Calls
 
@@ -336,7 +331,7 @@ struct AWSConnect: View {
             defer { working = false }
             let value = trimmed(tagValue)
             let request = DaemonAPI.ProviderAWSConnectStart(
-                machine: keeperMachine, id: reconnecting?.id, account: id, region: trimmed(region),
+                machine: control.keeper(reconnecting, chosen: carrier), id: reconnecting?.id, account: id, region: trimmed(region),
                 tagKey: trimmed(tagKey), tagValue: value.isEmpty ? nil : value,
                 sshUser: trimmed(sshUser).isEmpty ? nil : trimmed(sshUser),
                 name: reconnecting == nil ? Words.providerName(account: id, region: trimmed(region)) : nil)

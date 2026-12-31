@@ -81,7 +81,7 @@ struct CoderConnect: View {
             header
             Form {
                 Section { deploymentField }
-                if asksKeeper { Section { keeper } }
+                if control.asksKeeper(reconnecting) { Section { keeper } }
                 if case .checked(let found) = check {
                     Section { signInSection(found) }
                     Section { manualSections(found) }
@@ -122,7 +122,7 @@ struct CoderConnect: View {
     }
 
     private var carrierName: String {
-        let id = keeperMachine
+        let id = control.keeper(reconnecting, chosen: carrier)
         return control.hosts.first { $0.id == id }?.name ?? reconnecting?.machineName ?? "this machine"
     }
 
@@ -394,13 +394,8 @@ struct CoderConnect: View {
         }
     }
 
-    private var noCarrier: Bool { keeperMachine == nil }
+    private var noCarrier: Bool { control.keeper(reconnecting, chosen: carrier) == nil }
 
-    /// On Reconnect, only when its carrier is offline (#10585): then it moves to the one chosen.
-    private var asksKeeper: Bool { ProviderCarrier.asksKeeper(reconnecting, choices: control.carriers) }
-
-    /// The machine it connects on: its carrier while that is online, else the one chosen.
-    private var keeperMachine: MachineRef? { ProviderCarrier.keeper(reconnecting, chosen: carrier, choices: control.carriers) }
 
     // MARK: Calls
 
@@ -423,7 +418,7 @@ struct CoderConnect: View {
         signIn = .ready
         working = Task {
             let request = DaemonAPI.ProviderDiscover(deployment: trimmed(deployment), create: create ? true : nil,
-                                                     machine: keeperMachine)
+                                                     machine: control.keeper(reconnecting, chosen: carrier))
             let answer = await control.coderDiscover(request)
             guard !Task.isCancelled else { return }
             switch answer {
@@ -439,7 +434,7 @@ struct CoderConnect: View {
         working = Task {
             let app = usesApp && !trimmed(clientID).isEmpty
             let request = DaemonAPI.ProviderOAuthStart(
-                preset: Words.preset, machine: keeperMachine, id: reconnecting?.id,
+                preset: Words.preset, machine: control.keeper(reconnecting, chosen: carrier), id: reconnecting?.id,
                 deployment: trimmed(deployment), clientId: app ? trimmed(clientID) : nil,
                 clientSecret: app && !trimmed(clientSecret).isEmpty ? trimmed(clientSecret) : nil, create: create ? true : nil)
             switch await control.oauthStart(request) {
@@ -500,7 +495,7 @@ struct CoderConnect: View {
         token = ""
         working = Task {
             let request = DaemonAPI.ProviderStage(deployment: trimmed(deployment), method: method, token: secret,
-                                                  create: create ? true : nil, machine: keeperMachine,
+                                                  create: create ? true : nil, machine: control.keeper(reconnecting, chosen: carrier),
                                                   id: reconnecting?.id)
             let answer = await control.coderConnect(request, name: reconnecting?.name ?? Words.providerName(trimmed(deployment)))
             guard !Task.isCancelled else { return }
