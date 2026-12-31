@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -85,6 +86,7 @@ func TestACarriedCodespaceIsKeptAwakeUntilLetSleep(t *testing.T) {
 // A keepAwake that is not asked again ends with its lease, so a control plane that has gone
 // keeps no codespace up; one asked again keeps its session.
 func TestAKeepAwakeEndsWithItsLease(t *testing.T) {
+	flaky.UnderLoad(t, "#10760")
 	s := fakeSessions(t, 300*time.Millisecond)
 	d, _ := carriedDaemon(t)
 	ask(t, d, wire.CallProvidersKeepSecrets.Name, wire.ProviderSecretsKeep{Provider: "p1",

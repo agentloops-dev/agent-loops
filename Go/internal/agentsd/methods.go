@@ -37,6 +37,7 @@ func (d *Daemon) register() {
 	d.registerPlatformRead()
 	d.RegisterPlatformReader(whatsappmcp.Provider, d.whatsAppLeaderRead)
 	d.RegisterPlatformReader(slackmcp.Provider, d.slackLeaderRead)
+	d.RegisterPlatformReader(githubConnector, d.githubLeaderRead)
 	d.registerSetupScripts()
 	d.registerUserSetup()
 	d.registerRootSetup()

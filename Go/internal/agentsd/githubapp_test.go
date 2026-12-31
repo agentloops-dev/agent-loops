@@ -41,8 +41,12 @@ func TestApprovedProjectGitHubConnectorChecksGrantsAtExecution(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(f.serve))
 	defer api.Close()
 
-	d, c := start(t, t.TempDir())
+	root := t.TempDir()
+	d, c := start(t, root)
 	defer d.Shutdown()
+	// This machine is h-1, the project's leader: its reads are answered here (#10632).
+	key, _ := joinHost(t, d, root)
+	d.platformReads.leader = func(context.Context, string) (string, int64, error) { return "h-1", 1, nil }
 	creds := &connections.File{Path: filepath.Join(t.TempDir(), connections.FileName)}
 	must(t, creds.Put(connections.Connection{Provider: connections.GitHubPlatform, Access: pemText, URL: "app-hook",
 		Workspace: "example", Resource: "3", User: "4", Login: "project-app"}))
@@ -51,6 +55,7 @@ func TestApprovedProjectGitHubConnectorChecksGrantsAtExecution(t *testing.T) {
 	d.SetControlCapabilities(func() []string { return []string{wire.CapProjectsConnectors1, wire.CapConnectorsGithubPlatform1} })
 	folder := store.FolderURL(gitFolder(t, "https://github.com/example/repo"))
 	c.call(t, 1, "folders/add", map[string]any{"folder": folder, "project": "p-github"})
+	lockJoined(t, d, key)
 	topic := wire.VerifiedEventTopicId("urn:agentloops:topic:org:repo")
 	entry := wire.ProjectConnector{Name: "github", Revision: 1, TopicId: &topic,
 		Definition: wire.ProjectConnectorDefinition{Kind: "github", Endpoint: "example/repo"}}
@@ -60,6 +65,9 @@ func TestApprovedProjectGitHubConnectorChecksGrantsAtExecution(t *testing.T) {
 		switch method {
 		case wire.CallProjectsConnectors.Name:
 			return mustRaw(wire.ProjectConnectors{Connectors: []wire.ProjectConnector{entry}}), nil
+		case wire.CallProjectsCheckAction.Name:
+			check := params.(*wire.ConnectorActionCheck)
+			return mustRaw(f.level(&check.Action, agent.ID)), nil
 		case wire.CallConnectorsGithubPlatformAccess.Name:
 			request := params.(wire.GitHubPlatformAccess)
 			route := wire.GitHubPlatformRoute{TopicId: string(topic), Target: new(wire.GitHubConnectorTarget(7, 6))}

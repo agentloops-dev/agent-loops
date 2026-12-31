@@ -84,6 +84,13 @@ func joinedMachine(t *testing.T) (*Daemon, []byte, func() []told) {
 	t.Helper()
 	root := t.TempDir()
 	d, _ := start(t, root)
+	key, said := joinHost(t, d, root)
+	return d, key, said
+}
+
+// joinHost makes d machine h-1 of the control plane, with its host key, and says what it tells it.
+func joinHost(t *testing.T, d *Daemon, root string) ([]byte, func() []told) {
+	t.Helper()
 	private, err := controllink.HostPrivateKey(d.HostKey)
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +108,7 @@ func joinedMachine(t *testing.T) (*Daemon, []byte, func() []told) {
 		said = append(said, told{method, b})
 		mu.Unlock()
 	})
-	return d, key, func() []told { mu.Lock(); defer mu.Unlock(); return slices.Clone(said) }
+	return key, func() []told { mu.Lock(); defer mu.Unlock(); return slices.Clone(said) }
 }
 
 type told struct {

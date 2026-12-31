@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -129,6 +130,12 @@ func (r *projectGitHubReader) read(ctx context.Context, operation, title string,
 	if err != nil {
 		return nil, err
 	}
+	if result, done, err := r.readOnLeader(ctx, operation, folder, &use, request); done {
+		return result, err
+	}
+	if r.target.installation == 0 {
+		return nil, errors.New("this machine has no GitHub App connection for this repository, so only the project leader can read it")
+	}
 	level, err := r.d.projectGitHubActionLevel(ctx, folder, r.target, &use)
 	if err != nil {
 		return nil, err
@@ -189,4 +196,38 @@ func (r *projectGitHubReader) checkRead(ctx context.Context, approved *wire.Conn
 func (r *projectGitHubReader) ask(ctx context.Context, title string, args any) bool {
 	title = fmt.Sprintf("%s in %s with GitHub installation %d", title, r.target.repo, r.target.installation)
 	return r.d.live(r.id).askConnectorCall(ctx, title, sdk.ToolKindRead, args)
+}
+
+// readOnLeader answers a read at the Allow level through the project's leader (#10632): on the
+// leader it reads with its own GitHub App connection, from any other machine it goes through
+// projects/leaderRead, and a leader without the connection says so. done is false for a read
+// that is not at the Allow level, which keeps its local path (an Ask waits for this machine's
+// person). No machine reads with another's credential.
+func (r *projectGitHubReader) readOnLeader(ctx context.Context, operation, folder string, use *wire.ConnectorActionUse, request any) (*mcp.CallToolResult, bool, error) {
+	local, _ := agentsettings.ToolLevel(r.d.settingsPair(folder), "github", wire.GitHubActionToolName(operation), false)
+	if local == wire.ConnectorToolLevelOff {
+		return nil, true, errors.New("the local connector policy refuses this GitHub action")
+	}
+	check := wire.ConnectorActionCheck{Project: r.target.project, Connector: r.use.name, Revision: r.use.revision,
+		Action: *use, Containers: []string{r.target.repo}}
+	level, err := r.d.projectActionLevel(ctx, &check)
+	if err != nil {
+		return nil, true, err
+	}
+	if level != wire.ConnectorToolLevelAllow || local != wire.ConnectorToolLevelAllow {
+		return nil, false, nil
+	}
+	scope := wire.ProjectDeliveryScope{OrganisationId: r.use.topic.Organisation(), ProjectId: r.target.project}
+	out, err := r.d.PlatformRead(ctx, scope, &check, mustRaw(request))
+	if err != nil {
+		return nil, true, fmt.Errorf("the project's GitHub could not be read: %w", err)
+	}
+	if out.Status != wire.UserConnectorStatusOk {
+		return nil, true, errors.New("the project's GitHub is unavailable on its leader: " + out.Message)
+	}
+	var data any
+	if err := json.Unmarshal(out.Result, &data); err != nil {
+		return nil, true, errors.New("the project leader's GitHub answer did not read")
+	}
+	return mcpevents.StructuredToolResult(map[string]any{"untrusted": true, "source": "github", "data": data}), true, nil
 }

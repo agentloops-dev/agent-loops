@@ -148,7 +148,7 @@ func (d *Daemon) leaderPlatformRead(ctx context.Context, call *wire.UserConnecto
 	}
 	work, cancel := context.WithTimeout(ctx, userCallTimeout)
 	defer cancel()
-	result, err := read(withPlatformScope(work, call.Scope.ProjectId, call.Connector), body.Tool, args.Arguments)
+	result, err := read(withPlatformCheck(withPlatformScope(work, call.Scope.ProjectId, call.Connector), &args.Check), body.Tool, args.Arguments)
 	if errors.Is(err, ErrNoPlatformCredential) {
 		return refuse(wire.UserConnectorRefusalReasonNoCredential, err.Error())
 	}
@@ -332,7 +332,7 @@ func (d *Daemon) platformReadHere(ctx context.Context, scope wire.ProjectDeliver
 	}
 	work, cancel := context.WithTimeout(ctx, userCallTimeout)
 	defer cancel()
-	result, err := read(withPlatformScope(work, scope.ProjectId, check.Connector), check.Action.Operation.Name, arguments)
+	result, err := read(withPlatformCheck(withPlatformScope(work, scope.ProjectId, check.Connector), check), check.Action.Operation.Name, arguments)
 	if err != nil {
 		return &PlatformReadOutcome{Status: wire.UserConnectorStatusUnavailable, Message: err.Error()}, nil //nolint:nilerr // a failed read is an answer: nothing changed
 	}

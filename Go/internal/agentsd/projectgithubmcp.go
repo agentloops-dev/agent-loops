@@ -45,7 +45,10 @@ func (d *Daemon) projectGitHubMCP(agent *wire.Agent) http.Handler {
 	for i := range tools.Connectors {
 		entry := &tools.Connectors[i]
 		if entry.Name == "github" && entry.Definition.Kind == "github" && entry.Definition.Endpoint == repo.path {
-			use = &projectMCPUse{project: project, name: entry.Name, digest: projectMCPDigest(project, entry)}
+			use = &projectMCPUse{project: project, name: entry.Name, kind: entry.Definition.Kind, digest: projectMCPDigest(project, entry), revision: entry.Revision}
+			if entry.TopicId != nil {
+				use.topic = *entry.TopicId
+			}
 			break
 		}
 	}
@@ -56,10 +59,16 @@ func (d *Daemon) projectGitHubMCP(agent *wire.Agent) http.Handler {
 	defer cancel()
 	target, err := d.projectGitHubToolTarget(ctx, folder)
 	if err != nil {
-		return nil
+		// No App connection here, or none that reaches the repository: reads still go to the
+		// project leader (#10632). Writes keep needing this machine's own connection.
+		target = projectGitHubToolTarget{project: project, repo: repo.path}
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "github", Version: "1"}, nil)
 	d.addProjectGitHubReads(server, agent.ID, target, use)
+	if target.installation == 0 {
+		return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
+			&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	}
 	level, _ := agentsettings.ToolLevel(d.settingsPair(folder), "github", projectGitHubCommentTool, true)
 	if level != wire.ConnectorToolLevelOff {
 		d.addProjectGitHubComment(server, agent.ID, target, use)
