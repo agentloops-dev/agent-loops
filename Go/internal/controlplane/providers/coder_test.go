@@ -166,3 +166,52 @@ func TestCarriedSendsAStagedCredentialApart(t *testing.T) {
 		t.Fatalf("%+v", sent)
 	}
 }
+
+// Reconnect with its carrier offline moves the provider to the online machine the person
+// chose, by a token or by Sign In, and keeps its ID and its linked machines (#10585).
+func TestACoderReconnectMovesToAnOnlineCarrier(t *testing.T) {
+	for _, way := range []string{"token", "oauth"} {
+		t.Run(way, func(t *testing.T) {
+			h := newHarness(t)
+			h.carry()
+			user := "u1"
+			var asked []wire.ProviderOAuthCarry
+			fakeCoderCarrier(t, h, &user, &asked)
+			staged := h.must(MethodProvidersStage, map[string]any{"preset": "coder-api", "deployment": "https://coder.example.com",
+				"method": "token", "token": "key-secret"}).(wire.ProviderStaged)
+			added := h.must(MethodProvidersAdd, map[string]any{"name": "Coder", "kind": "commands", "staged": staged.Staged}).(ProviderSummary)
+			id := string(added.ID)
+			h.link(id, other, "scratch-1")
+
+			h.router.setOnline(carrier, false)
+			h.router.setOnline(devbox, true)
+			if way == "token" {
+				again := h.must(MethodProvidersStage, map[string]any{"preset": "coder-api", "deployment": "https://coder.example.com",
+					"method": "token", "token": "rotated", "id": id, "machine": devbox}).(wire.ProviderStaged)
+				if string(again.Machine) != devbox {
+					t.Fatalf("staged on %s", again.Machine)
+				}
+				h.must(MethodProvidersUpdate, map[string]any{"id": id, "name": "Coder", "kind": "commands",
+					"machine": devbox, "staged": again.Staged})
+			} else {
+				started := h.must(MethodProvidersOAuthStart, map[string]any{"preset": "coder-api",
+					"deployment": "https://coder.example.com", "id": id, "machine": devbox}).(wire.ProviderOAuthStarted)
+				if string(started.Machine) != devbox {
+					t.Fatalf("started on %s", started.Machine)
+				}
+				h.must(MethodProvidersOAuthFinish, map[string]any{"state": started.State, "code": "the-code"})
+			}
+			s := summaryOf(t, h, id)
+			if s.Machine == nil || string(*s.Machine) != devbox || s.MachineOffline != nil || s.Coder == nil ||
+				s.Coder.UserId != "u1" {
+				t.Fatalf("%+v %+v", s, s.Coder)
+			}
+			if link := LinkOf(h.records.Host(other)); link == nil || link.Provider != id {
+				t.Fatalf("the linked machine lost its provider: %+v", link)
+			}
+			if len(h.providers.Summaries()) != 1 {
+				t.Fatalf("%d providers", len(h.providers.Summaries()))
+			}
+		})
+	}
+}

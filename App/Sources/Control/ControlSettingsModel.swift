@@ -85,6 +85,17 @@ final class ControlSettingsModel {
         ProviderCarrier.choices(hosts, person: status?.person?.id, own: thisMacHost?.id)
     }
 
+    /// A guided set-up asks which machine keeps the connection: on Add, and on Reconnect when
+    /// its carrier is offline (#10585).
+    func asksKeeper(_ reconnecting: DaemonAPI.ProviderSummary?) -> Bool {
+        ProviderCarrier.asksKeeper(reconnecting, choices: carriers)
+    }
+
+    /// The machine a guided set-up connects on: its carrier while online, else the one chosen.
+    func keeper(_ reconnecting: DaemonAPI.ProviderSummary?, chosen: MachineRef?) -> MachineRef? {
+        ProviderCarrier.keeper(reconnecting, chosen: chosen, choices: carriers)
+    }
+
     var onlineCount: Int { hosts.filter(\.answers).count }
 
     func start() async {

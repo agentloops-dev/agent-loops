@@ -81,7 +81,7 @@ struct CoderConnect: View {
             header
             Form {
                 Section { deploymentField }
-                if reconnecting == nil { Section { keeper } }
+                if control.asksKeeper(reconnecting) { Section { keeper } }
                 if case .checked(let found) = check {
                     Section { signInSection(found) }
                     Section { manualSections(found) }
@@ -122,7 +122,7 @@ struct CoderConnect: View {
     }
 
     private var carrierName: String {
-        let id = reconnecting?.machine ?? carrier
+        let id = control.keeper(reconnecting, chosen: carrier)
         return control.hosts.first { $0.id == id }?.name ?? reconnecting?.machineName ?? "this machine"
     }
 
@@ -261,8 +261,8 @@ struct CoderConnect: View {
             Spacer()
             Button(Words.signIn) { connect() }
                 .buttonStyle(.paperProminent)
-                .disabled(busy || carrier == nil && reconnecting == nil)
-                .help(carrier == nil && reconnecting == nil ? Words.signInOff : "")
+                .disabled(busy || noCarrier)
+                .help(noCarrier ? Words.signInOff : "")
             Spacer()
         }
     }
@@ -394,7 +394,8 @@ struct CoderConnect: View {
         }
     }
 
-    private var noCarrier: Bool { carrier == nil && reconnecting?.machine == nil }
+    private var noCarrier: Bool { control.keeper(reconnecting, chosen: carrier) == nil }
+
 
     // MARK: Calls
 
@@ -417,7 +418,7 @@ struct CoderConnect: View {
         signIn = .ready
         working = Task {
             let request = DaemonAPI.ProviderDiscover(deployment: trimmed(deployment), create: create ? true : nil,
-                                                     machine: reconnecting?.machine ?? carrier)
+                                                     machine: control.keeper(reconnecting, chosen: carrier))
             let answer = await control.coderDiscover(request)
             guard !Task.isCancelled else { return }
             switch answer {
@@ -433,7 +434,7 @@ struct CoderConnect: View {
         working = Task {
             let app = usesApp && !trimmed(clientID).isEmpty
             let request = DaemonAPI.ProviderOAuthStart(
-                preset: Words.preset, machine: reconnecting?.machine ?? carrier, id: reconnecting?.id,
+                preset: Words.preset, machine: control.keeper(reconnecting, chosen: carrier), id: reconnecting?.id,
                 deployment: trimmed(deployment), clientId: app ? trimmed(clientID) : nil,
                 clientSecret: app && !trimmed(clientSecret).isEmpty ? trimmed(clientSecret) : nil, create: create ? true : nil)
             switch await control.oauthStart(request) {
@@ -494,7 +495,7 @@ struct CoderConnect: View {
         token = ""
         working = Task {
             let request = DaemonAPI.ProviderStage(deployment: trimmed(deployment), method: method, token: secret,
-                                                  create: create ? true : nil, machine: reconnecting?.machine ?? carrier,
+                                                  create: create ? true : nil, machine: control.keeper(reconnecting, chosen: carrier),
                                                   id: reconnecting?.id)
             let answer = await control.coderConnect(request, name: reconnecting?.name ?? Words.providerName(trimmed(deployment)))
             guard !Task.isCancelled else { return }
