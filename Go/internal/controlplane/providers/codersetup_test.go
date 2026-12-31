@@ -479,3 +479,121 @@ func TestACarriedCoderProviderNeedsCoderOnlyWhenItsCarrierHasNone(t *testing.T) 
 		t.Fatalf("the carrier has coder now: needs %q", got)
 	}
 }
+
+// stepState is the state of step in setup, or "" when it has none.
+func stepState(setup *wire.MachineSetup, step wire.MachineSetupStepID) wire.MachineSetupState {
+	if setup == nil {
+		return ""
+	}
+	state := wire.MachineSetupState("")
+	for i := range setup.Steps {
+		if setup.Steps[i].ID == step {
+			state = setup.Steps[i].State
+		}
+	}
+	return state
+}
+
+// shownOp is the operation id as providers/options gives it.
+func (h *harness) shownOp(provider, id string) wire.CoderOperation {
+	h.t.Helper()
+	ops := h.must(MethodProvidersOptions, map[string]any{"id": provider}).(ProviderOptions).Coder.Operations
+	for i := range ops {
+		if ops[i].ID == id {
+			return ops[i]
+		}
+	}
+	h.t.Fatalf("no operation %s", id)
+	return wire.CoderOperation{}
+}
+
+// An existing workspace runs before its set-up begins (#10584): Coder's listing of it running
+// never says Join machine runs while Create machine does. The set-up says Join once Install
+// Agents began, in the order its steps are kept.
+func TestAnExistingRunningWorkspaceJoinsOnlyAfterItsInstall(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	h.providers.mu.Lock()
+	h.providers.listed[id] = &listed{current: true, workspaces: []MachineInfo{{ID: "w1", Name: "dev-box", State: "running"}}}
+	h.providers.mu.Unlock()
+	f.create = coderconnect.CreateResult{Outcome: coderconnect.Selected, Owner: "u1", Organization: "o1",
+		Workspace: &wire.CoderWorkspace{ID: "w1", Name: "dev-box", OwnerId: "u1", OrganizationId: "o1"}}
+	f.ready = coderconnect.SetupResult{Name: "dev-box", Agent: "main"}
+	f.install = coderInstalled()
+	f.holdReady = make(chan struct{})
+	_, err := h.coderCreate(id, "op-setup-10584a", map[string]any{"choice": "existing", "workspaceId": "w1"})
+	must(t, err)
+	h.waitSteps("h-made-1 create running")
+	// Many looks of the join wait at the listing.
+	time.Sleep(10 * h.providers.timing.LookEvery)
+	if _, began := h.lastStates("h-made-1")[wire.MachineSetupStepIDJoin]; began {
+		t.Fatalf("join began before create was done: %q", h.madeSteps())
+	}
+	close(f.holdReady)
+	got := h.waitSteps("h-made-1 create done", "h-made-1 install running", "h-made-1 join running")
+	install := slices.Index(got, "h-made-1 install running")
+	if join := slices.Index(got, "h-made-1 join running"); join < install {
+		t.Fatalf("join ran before the install: %q", got)
+	}
+	if d := h.detail("h-made-1", wire.MachineSetupStepIDJoin); d != "Waiting for dev-box to join" {
+		t.Fatalf("join: %q", d)
+	}
+}
+
+// A set-up whose install failed keeps its steps on the operation (#10584): providers/options
+// and providers/create give them with the failed step and its words, though the join wait that
+// showed them on the workspace's row ended. Re-run gives the new set-up's steps.
+func TestAFailedInstallKeepsItsStepsOnTheOperation(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	f.ready, f.install = coderReady(), coderInstalled()
+	f.watch = coderconnect.SetupResult{Ended: true, Exit: 1, Reason: "Hosts other than Macs run Linux."}
+	_, err := h.coderCreate(id, "op-setup-10584b", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 install failed", "h-made-1 join failed")
+	if n := h.joinWaits("h-made-1"); n != 0 {
+		t.Fatalf("join waits: %d", n)
+	}
+	op := h.shownOp(id, "op-setup-10584b")
+	if op.State != "created" || stepState(op.Setup, wire.MachineSetupStepIDInstall) != wire.MachineSetupStateFailed ||
+		stepState(op.Setup, wire.MachineSetupStepIDCreate) != wire.MachineSetupStateDone {
+		t.Fatalf("operation: %+v", op)
+	}
+	f.mu.Lock()
+	f.watch = coderconnect.SetupResult{}
+	f.mu.Unlock()
+	rerun, err := h.coderCreate(id, "op-setup-10584b", coderTemplate)
+	must(t, err)
+	if deref(rerun.Operation.SetupId) != "h-made-2" {
+		t.Fatalf("re-run: %+v", rerun.Operation)
+	}
+	h.waitSteps("h-made-2 install running")
+	if stepState(h.shownOp(id, "op-setup-10584b").Setup, wire.MachineSetupStepIDInstall) != wire.MachineSetupStateRunning {
+		t.Fatalf("re-run steps: %+v", h.shownOp(id, "op-setup-10584b").Setup)
+	}
+}
+
+// Stop and Keep keeps the steps on the operation (#10584, #9893): the cancel's answer and
+// providers/options give them, the steps that ran failed with the cancel's words.
+func TestACancelledSetUpKeepsItsSteps(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	f.ready, f.install = coderReady(), coderInstalled()
+	_, err := h.coderCreate(id, "op-setup-10584c", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 install running", "h-made-1 join running")
+	cancelled := h.must(MethodProvidersCancelCreate, map[string]any{"operation": "op-setup-10584c"}).(wire.CoderOperation)
+	if cancelled.State != "cancelled" || stepState(cancelled.Setup, wire.MachineSetupStepIDJoin) != wire.MachineSetupStateFailed {
+		t.Fatalf("cancel: %+v", cancelled)
+	}
+	op := h.shownOp(id, "op-setup-10584c")
+	if stepState(op.Setup, wire.MachineSetupStepIDCreate) != wire.MachineSetupStateDone ||
+		stepState(op.Setup, wire.MachineSetupStepIDInstall) != wire.MachineSetupStateFailed {
+		t.Fatalf("operation: %+v", op)
+	}
+}

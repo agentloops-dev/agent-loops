@@ -250,6 +250,10 @@ type joining struct {
 	// host is the id it joins as, whose set-up step 2 fails when it does not join (#5765).
 	host    string
 	tracked bool
+	// installFirst is a guided Coder set-up (#9831): its own run says Join machine runs, after
+	// Install Agents. An existing workspace is listed running before Create machine is done
+	// (#10584), so the listing never says it.
+	installFirst bool
 }
 
 // makingRow is a make its provider has not answered yet (#6073): its name, and the host id
@@ -456,7 +460,7 @@ func (p *Providers) Start() {
 			}
 			p.mu.Lock()
 			p.joining[wait.Name] = &joining{provider: wait.Provider, workspace: wait.Workspace, host: wait.Host,
-				deadline: wait.Deadline, tracked: wait.Tracked}
+				deadline: wait.Deadline, tracked: wait.Tracked, installFirst: wait.InstallFirst}
 			p.mu.Unlock()
 			go p.linkWhenJoined(wait.Name)
 		}
@@ -2418,7 +2422,8 @@ func (p *Providers) startJoinWait(name, madeHost, id, workspace string, deadline
 		_, tracked = p.hooks.PendingJoin(madeHost, "")
 	}
 	p.mu.Lock()
-	p.joining[name] = &joining{provider: id, workspace: workspace, host: madeHost, deadline: deadline, tracked: tracked}
+	p.joining[name] = &joining{provider: id, workspace: workspace, host: madeHost, deadline: deadline, tracked: tracked,
+		installFirst: installFirst}
 	p.mu.Unlock()
 	go p.linkWhenJoined(name)
 }
@@ -2582,7 +2587,7 @@ func (p *Providers) linkWhenJoined(name string) {
 		}
 		last = wanted
 		// Its provider lists it running (#6073): it boots and installs, then joins.
-		if !started && p.listedState(wanted.provider, wanted.workspace) == "running" {
+		if !started && !wanted.installFirst && p.listedState(wanted.provider, wanted.workspace) == "running" {
 			started = true
 			p.setupStep(wanted.host, wire.MachineSetupStepIDJoin, wire.MachineSetupStateRunning,
 				"Started "+name+"; installing Dragon Rider on it, then it joins", "")

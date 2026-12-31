@@ -408,8 +408,20 @@ func (p *Providers) shownCoderOps(person, provider string) []wire.CoderOperation
 	for i := len(ops) - 1; i >= 0 && len(out) < coderOpsOpenMost; i-- {
 		op := ops[i]
 		if string(op.Provider) == provider && (open(op.State) || time.Since(op.UpdatedAt.Time()) < coderOpsShownAfter) {
-			out = append(out, op.CoderOperation)
+			out = append(out, p.shownCoderOp(op))
 		}
+	}
+	return out
+}
+
+// shownCoderOp is the operation as a client sees it: with its set-up's steps while no machine
+// joined from it (#10584), so a set-up that failed or was cancelled keeps them, the failed one
+// with its words. The join wait that put them on the workspace's row ends at the failure.
+func (p *Providers) shownCoderOp(op *coderOp) wire.CoderOperation {
+	out := op.CoderOperation
+	out.Setup = nil
+	if host := deref(op.SetupId); host != "" && p.records.Host(host) == nil {
+		out.Setup = p.hooks.Setup(host)
 	}
 	return out
 }
@@ -545,7 +557,8 @@ func (p *Providers) coderCreate(request *ProviderCreate, person, who string) (an
 			op = began
 		}
 	}
-	created := ProviderCreated{Operation: &op.CoderOperation, Workspace: MachineInfo{ID: deref(op.WorkspaceId), Name: op.Name,
+	shown := p.shownCoderOp(op)
+	created := ProviderCreated{Operation: &shown, Workspace: MachineInfo{ID: deref(op.WorkspaceId), Name: op.Name,
 		State: "unknown", SetupId: op.SetupId}, Joining: op.SetupId != nil}
 	if err != nil {
 		return created, err
@@ -707,5 +720,5 @@ func (p *Providers) cancelCoder(request *wire.CoderCancel, person string) (wire.
 			op = looked
 		}
 	}
-	return op.CoderOperation, nil
+	return p.shownCoderOp(op), nil
 }

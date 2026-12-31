@@ -265,6 +265,46 @@ public enum CoderSetupWords {
         }
     }
 
+    /// The operation was cancelled or given up: nothing runs it again, so it has no Re-run.
+    public static func isCancelled(_ operation: DaemonAPI.CoderOperation) -> Bool {
+        operation.state == "cancelled" || operation.state == "abandoned"
+    }
+
+    /// The step that stopped a set-up Re-run can run again (#10584): none for a cancelled one,
+    /// whose failed step is the cancel's.
+    public static func failedStep(_ operation: DaemonAPI.CoderOperation, setup: DaemonAPI.MachineSetup?) -> DaemonAPI.MachineSetupStep? {
+        guard !isCancelled(operation), let setup else { return nil }
+        return MachineSetupWords.failedStep(setup)
+    }
+
+    /// What Set up says of the step that failed (#10584): its name and the control plane's words.
+    public static func failedLine(_ step: DaemonAPI.MachineSetupStep) -> String {
+        let name = MachineSetupWords.name(step)
+        guard let error = step.error?.trimmingCharacters(in: .whitespacesAndNewlines), !error.isEmpty else { return "\(name) failed." }
+        return "\(name) failed: \(error)"
+    }
+
+    /// A step as a stopped set-up shows it (#9893, #10584): no step runs there, so one that ran,
+    /// or failed when the cancel stopped it, shows as waiting with its words.
+    public static func shown(_ step: DaemonAPI.MachineSetupStep, stopped: Bool, cancelled: Bool) -> DaemonAPI.MachineSetupStep {
+        guard stopped, step.state == .running || cancelled && step.state == .failed else { return step }
+        var step = step
+        if step.state == .failed, let error = step.error { step.detail = error }
+        step.state = .waiting
+        step.error = nil
+        return step
+    }
+
+    /// New Machine… opens Set up again for this operation (#10584): its create is not known yet,
+    /// or its workspace is and no machine joined from its set-up, which runs or failed, in the
+    /// last six hours.
+    public static func reopens(_ operation: DaemonAPI.CoderOperation, now: Date = Date()) -> Bool {
+        guard operation.cancelRequested != true, now.timeIntervalSince(operation.updatedAt) < 6 * 3600 else { return false }
+        if isLooking(operation) { return true }
+        guard ["created", "adopted", "selected"].contains(operation.state), let setup = operation.setup else { return false }
+        return !MachineSetupWords.isReady(setup)
+    }
+
     /// The workspace was made by this set-up (not one the person had).
     public static func made(_ operation: DaemonAPI.CoderOperation) -> Bool { operation.choice == "template" }
 

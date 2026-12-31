@@ -36,6 +36,41 @@ struct CoderSetupWordsTests {
         #expect(try JSONDecoder().decode(DaemonAPI.ProviderRemoved.self, from: Data("{}".utf8)).notRevoked == nil)
     }
 
+    @Test("a failed set-up keeps its steps, names the failed step and reopens; a cancelled one shows none failed (#10584)")
+    func failedAndCancelledSetUp() throws {
+        typealias Step = DaemonAPI.MachineSetupStep
+        let failedSetup = DaemonAPI.MachineSetup(steps: [Step(id: "create", state: .done),
+                                                         Step(id: "install", state: .failed, error: "Install failed on dev-box: no host"),
+                                                         Step(id: "join", state: .failed)], startedAt: Date())
+        var op = DaemonAPI.CoderOperation(id: "op-1", provider: ProviderID(rawValue: "coder-1"), choice: "existing", name: "dev-box",
+                                          setupId: "h1", setup: failedSetup, state: "selected")
+        let failed = try #require(Words.failedStep(op, setup: op.setup))
+        #expect(failed.id == "install")
+        #expect(Words.failedLine(failed) == "Install Agents failed: Install failed on dev-box: no host")
+        #expect(Words.failedLine(Step(id: "join", state: .failed)) == "Join machine failed.")
+        #expect(Words.reopens(op))
+        #expect(!Words.reopens(op, now: Date().addingTimeInterval(7 * 3600)))
+        var ready = op
+        ready.setup = DaemonAPI.MachineSetup(steps: [Step(id: "create", state: .done)], startedAt: Date())
+        #expect(!Words.reopens(ready))
+        var joined = op
+        joined.setup = nil
+        #expect(!Words.reopens(joined))
+        // The steps come with the operation from the wire.
+        let encoded = try JSONEncoder().encode(op)
+        #expect(try JSONDecoder().decode(DaemonAPI.CoderOperation.self, from: encoded).setup?.steps.count == 3)
+
+        op.state = "cancelled"
+        #expect(Words.failedStep(op, setup: op.setup) == nil)
+        #expect(!Words.reopens(op))
+        let cancelled = Step(id: "join", state: .failed, error: "Set-up was cancelled. dev-box is kept in Coder.")
+        let shown = Words.shown(cancelled, stopped: true, cancelled: true)
+        #expect(shown.state == .waiting && shown.error == nil && shown.detail == "Set-up was cancelled. dev-box is kept in Coder.")
+        #expect(Words.shown(Step(id: "install", state: .running), stopped: true, cancelled: false).state == .waiting)
+        #expect(Words.shown(Step(id: "install", state: .failed), stopped: true, cancelled: false).state == .failed)
+        #expect(Words.shown(Step(id: "install", state: .running), stopped: false, cancelled: false).state == .running)
+    }
+
     @Test("each refusal says what happened and offers its one fix")
     func refusals() {
         let denied = Words.refusal(reason: "denied", words: "x", deployment: "https://coder.acme.dev")

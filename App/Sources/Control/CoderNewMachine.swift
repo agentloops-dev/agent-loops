@@ -356,12 +356,13 @@ struct CoderNewMachine: View {
 
     // MARK: W4 Set up, W5 Done
 
-    /// The machine set-up of the operation: on the provider's workspace while it joins, then on
-    /// the machine once it has.
+    /// The machine set-up of the operation: on the machine once it joined, else on the operation
+    /// (#10584: also once a step failed or it was cancelled), else on the provider's workspace.
     private func setup(_ op: DaemonAPI.CoderOperation) -> DaemonAPI.MachineSetup? {
         if let id = op.setupId, let host = control.hosts.first(where: { $0.id.rawValue == id }), let setup = host.setup {
             return setup
         }
+        if let setup = op.setup { return setup }
         guard let workspace = op.workspaceId else { return nil }
         return summary?.workspaces.first { $0.id == workspace }?.setup
     }
@@ -375,7 +376,7 @@ struct CoderNewMachine: View {
     private func setUpSheet(_ op: DaemonAPI.CoderOperation) -> some View {
         let steps = setup(op)
         let ready = steps.map(MachineSetupWords.isReady) ?? false
-        let failed = steps.flatMap(MachineSetupWords.failedStep)
+        let failed = Words.failedStep(op, setup: steps)
         let stopped = Words.stopped(op)
         PaperSheet(title: "New machine", note: .failure(ifAny: sendFailure), busy: sending) {
             header(ready ? 3 : 2)
@@ -383,7 +384,7 @@ struct CoderNewMachine: View {
                 SheetNote(tone: .success, text: Words.ready(op.name), reservesSpace: false)
                 Text(Words.readyLine).appText(.supporting).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else if let stopped {
-                if op.state == "cancelled" || op.state == "abandoned" {
+                if Words.isCancelled(op) {
                     Text(stopped).appText(.supporting).fixedSize(horizontal: false, vertical: true)
                 } else {
                     SheetNote(tone: .failure, text: stopped, reservesSpace: false)
@@ -395,13 +396,15 @@ struct CoderNewMachine: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if op.state == "unknown" { Text(Words.rerunOff(op.name)).appText(.fine).foregroundStyle(.secondary) }
+            } else if let failed {
+                SheetNote(tone: .failure, text: Words.failedLine(failed), reservesSpace: false)
             }
             if let steps, !ready {
                 Form {
                     Section("Set-up") {
                         ForEach(steps.steps) { step in
-                            // A stopped set-up runs no step: a step the workspace still says runs shows as waiting (#9893).
-                            let shown = stopped != nil && step.state == .running ? Self.halted(step) : step
+                            // A stopped set-up runs no step: one that ran, or that the cancel failed, shows as waiting (#9893).
+                            let shown = Words.shown(step, stopped: stopped != nil, cancelled: Words.isCancelled(op))
                             TimelineView(.periodic(from: .now, by: 1)) { context in SetupStepRow(step: shown, now: context.date) }
                         }
                     }
@@ -458,12 +461,6 @@ struct CoderNewMachine: View {
         }
     }
 
-    private static func halted(_ step: DaemonAPI.MachineSetupStep) -> DaemonAPI.MachineSetupStep {
-        var step = step
-        step.state = .waiting
-        return step
-    }
-
     // MARK: Calls
 
     private func copy(_ text: String) {
@@ -495,14 +492,10 @@ struct CoderNewMachine: View {
         if way == nil { way = Self.firstWay(workspaces, canMake: fresh.coder?.create.allowed ?? false) }
         if pick == nil, way == .workspace, let first = workspaces.first { pick = .workspace(first.id) }
         // A set-up of this provider that has not ended: Set up shows it again.
-        if case .choose = phase, let open = fresh.coder?.operations?.first(where: { Self.runs($0) }) {
+        if case .choose = phase, let open = fresh.coder?.operations?.first(where: { Words.reopens($0) }) {
             operation = open.id
             phase = .setUp(open)
         }
-    }
-
-    private static func runs(_ op: DaemonAPI.CoderOperation) -> Bool {
-        Words.isLooking(op) && op.cancelRequested != true && Date().timeIntervalSince(op.updatedAt) < 6 * 3600
     }
 
     private func more() async {
@@ -594,14 +587,14 @@ struct CoderNewMachine: View {
         phase = .choose
     }
 
-    /// While Set up shows: the machines and the providers every 3 s, and the operation while its
-    /// create's outcome is not known.
+    /// While Set up shows: the machines and the providers every 3 s, and the operation until its
+    /// machine joined (#10584): its steps come with it, also once one failed.
     private func follow() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(3))
             guard case .setUp(let op) = phase, !Task.isCancelled else { return }
             await control.refresh()
-            if Words.isLooking(op) || op.workspaceId == nil || op.setupId == nil,
+            if joined(op) == nil,
                case .success(let fresh) = await control.coderOptions(DaemonAPI.ProviderRequest(id: provider)),
                let now = fresh.coder?.operations?.first(where: { $0.id == op.id }), case .setUp = phase {
                 phase = .setUp(now)
