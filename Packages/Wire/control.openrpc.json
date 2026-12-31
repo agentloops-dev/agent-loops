@@ -6068,7 +6068,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
+          "$ref": "schema/machines.schema.json#/definitions/ProviderRemoved"
         }
       }
     },

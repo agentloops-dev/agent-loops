@@ -903,7 +903,14 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 	case MethodProvidersMakeDefault:
 		return p.answerProviderID(params, func(id string) error { return p.makeDefault(caller.Person, id) })
 	case MethodProvidersRemove:
-		return p.answerProviderID(params, p.remove)
+		var request providerRequest
+		if err := requireParams(params, &request, "ProviderRequest"); err != nil {
+			return nil, err
+		}
+		if deref(request.ID) == "" {
+			return nil, invalid("Which provider?")
+		}
+		return p.remove(string(*request.ID))
 	case MethodHostsLink:
 		return p.answerLink(params, caller)
 	case MethodHostsUnlink:
@@ -1321,7 +1328,8 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	if err != nil {
 		return ProviderSummary{}, err
 	}
-	if err := p.keepGiven(id, machine, given, staged); err != nil {
+	notRevoked, err := p.keepGiven(id, machine, given, staged)
+	if err != nil {
 		return ProviderSummary{}, err
 	}
 	condition := store.Absent
@@ -1332,8 +1340,8 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	if err != nil {
 		return ProviderSummary{}, err
 	}
-	if heldBefore != nil && deref(heldBefore.Machine) != "" && deref(heldBefore.Machine) != machine {
-		p.forget(heldBefore)
+	if moved := p.forgetMoved(heldBefore, machine); notRevoked == "" {
+		notRevoked = moved
 	}
 	connection, err := p.hooks.Connect(record, nil)
 	if err != nil {
@@ -1353,7 +1361,25 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	p.seePower(id, checked.Workspaces, now)
 	p.logSaved(&record, updating, len(checked.Workspaces))
 	p.changed()
-	return p.savedSummary(id)
+	summary, err := p.savedSummary(id)
+	if notRevoked != "" {
+		// #10586: the old Coder key stays live in Coder; the person revokes it there.
+		summary.NotRevoked = &notRevoked
+	}
+	return summary, err
+}
+
+// forgetMoved has the machine a provider moved from forget it. A Coder key there is revoked
+// or said (#10586): the words, else "".
+func (p *Providers) forgetMoved(before *ProviderRecord, machine string) string {
+	if before == nil || deref(before.Machine) == "" || deref(before.Machine) == machine {
+		return ""
+	}
+	if before.Coder != nil {
+		return p.forgetCoder(before)
+	}
+	p.forget(before)
+	return ""
 }
 
 // connectionOf sets record's OAuth or Coder connection and secret names: one an OAuth
@@ -1425,21 +1451,32 @@ func withStaged(given map[string]string, staged string) map[string]string {
 
 // keepGiven has the provider's machine keep the secrets it was given, and a staged Coder
 // credential (#9829), which is then spent here too.
-func (p *Providers) keepGiven(id, machine string, given map[string]string, staged string) error {
+func (p *Providers) keepGiven(id, machine string, given map[string]string, staged string) (notRevoked string, err error) {
 	if len(given) == 0 && staged == "" {
-		return nil
+		return "", nil
 	}
 	keep := wire.ProviderSecretsKeep{Provider: wire.ProviderID(id), Secrets: given}
 	if staged != "" {
 		keep.Staged = &staged
 	}
-	if _, err := Ask(p.router, machine, p.hostName(machine), wire.CallProvidersKeepSecrets.Name, keep, time.Minute); err != nil {
-		return invalid("%s", errorWords(err))
+	raw, err := Ask(p.router, machine, p.hostName(machine), wire.CallProvidersKeepSecrets.Name, keep, time.Minute)
+	if err != nil {
+		return "", invalid("%s", errorWords(err))
 	}
 	if staged != "" {
 		p.coderStages.drop(staged)
 	}
-	return nil
+	return notRevokedOf(raw), nil
+}
+
+// notRevokedOf is a carrier's ProviderRemoved.notRevoked (#10586): "" from a carrier
+// before it, which answers nothing.
+func notRevokedOf(raw json.RawMessage) string {
+	var answer wire.ProviderRemoved
+	if len(raw) == 0 || json.Unmarshal(raw, &answer) != nil {
+		return ""
+	}
+	return deref(answer.NotRevoked)
 }
 
 // savedSummary is the summary of the provider that was just kept.
@@ -1520,20 +1557,22 @@ func (p *Providers) logSaved(record *ProviderRecord, updating bool, workspaces i
 	p.log(fmt.Sprintf("provider: %s %s (%s%s), %d workspaces", verb, record.ID, record.Kind, extra, workspaces))
 }
 
-// remove is a provider going; its hosts stay, unlinked (US2 AS5).
-func (p *Providers) remove(id string) error {
+// remove is a provider going; its hosts stay, unlinked (US2 AS5). A guided Coder
+// provider's key or grant is revoked by its machine before the answer, which says when it
+// was not (#10586).
+func (p *Providers) remove(id string) (wire.ProviderRemoved, error) {
 	p.mu.Lock()
 	held, ok := p.providers[id]
 	p.mu.Unlock()
 	if !ok {
-		return invalid("There is no such provider.")
+		return wire.ProviderRemoved{}, invalid("There is no such provider.")
 	}
 	data, err := records.Encode(held.record.tombstone())
 	if err != nil {
-		return err
+		return wire.ProviderRemoved{}, err
 	}
 	if _, err := p.store.Put(context.Background(), ProviderKey(id), data, store.Matching(held.etag)); err != nil {
-		return err
+		return wire.ProviderRemoved{}, err
 	}
 	p.mu.Lock()
 	delete(p.providers, id)
@@ -1550,7 +1589,12 @@ func (p *Providers) remove(id string) error {
 	if connection != nil {
 		connection.End()
 	}
-	p.forget(&held.record)
+	var removed wire.ProviderRemoved
+	if held.record.Coder != nil {
+		removed.NotRevoked = optional(p.forgetCoder(&held.record))
+	} else {
+		p.forget(&held.record)
+	}
 	p.forgetFailed(id)
 	p.forgetPower(id)
 	hs := p.records.Hosts()
@@ -1565,7 +1609,7 @@ func (p *Providers) remove(id string) error {
 	}
 	p.log("provider: removed " + id)
 	p.changed()
-	return nil
+	return removed, nil
 }
 
 // Refresh is WorkspaceProviders.refresh: lists one provider, or every one ("" for every);

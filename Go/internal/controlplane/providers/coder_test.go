@@ -167,6 +167,58 @@ func TestCarriedSendsAStagedCredentialApart(t *testing.T) {
 	}
 }
 
+// A scoped Coder key cannot revoke itself (#10586): Reconnect's old key and Remove's key
+// stay live in Coder, and the answers say so in the carrier's words; with the carrier
+// offline, Remove says that the key was not revoked.
+func TestACoderKeyThatStaysLiveIsSaid(t *testing.T) {
+	h := newHarness(t)
+	h.carry()
+	user := "u1"
+	var asked []wire.ProviderOAuthCarry
+	fakeCoderCarrier(t, h, &user, &asked)
+	coderAnswer := h.router.asking
+	words := "Dragon Rider did not revoke its key on coder.example.com: a scoped key cannot delete itself on Coder."
+	h.router.asking = func(host, method string, params json.RawMessage) json.RawMessage {
+		if method == wire.CallProvidersForget.Name || method == wire.CallProvidersKeepSecrets.Name {
+			return rawOf(wire.ProviderCarried{Result: rawOf(wire.ProviderRemoved{NotRevoked: &words})})
+		}
+		return coderAnswer(host, method, params)
+	}
+	stage := func(id string) string {
+		request := map[string]any{"preset": "coder-api", "deployment": "https://coder.example.com", "method": "token", "token": "k"}
+		if id != "" {
+			request["id"] = id
+		}
+		return h.must(MethodProvidersStage, request).(wire.ProviderStaged).Staged
+	}
+	summary := h.must(MethodProvidersAdd, map[string]any{"name": "Coder", "kind": "commands", "staged": stage("")}).(ProviderSummary)
+	// Reconnect…: the old key's words are on the answer only.
+	updated := h.must(MethodProvidersUpdate, map[string]any{"id": string(summary.ID), "name": "Coder", "kind": "commands",
+		"staged": stage(string(summary.ID))}).(ProviderSummary)
+	if deref(updated.NotRevoked) != words {
+		t.Fatalf("Reconnect said %q", deref(updated.NotRevoked))
+	}
+	for _, s := range h.providers.Summaries() {
+		if s.NotRevoked != nil {
+			t.Fatalf("a listed summary says %q", *s.NotRevoked)
+		}
+	}
+	// Remove…: the carrier's words.
+	removed := h.must(MethodProvidersRemove, map[string]any{"id": string(summary.ID)}).(wire.ProviderRemoved)
+	if deref(removed.NotRevoked) != words {
+		t.Fatalf("Remove said %q", deref(removed.NotRevoked))
+	}
+	// Remove… with the carrier offline: not revoked, and said so.
+	summary = h.must(MethodProvidersAdd, map[string]any{"name": "Coder", "kind": "commands", "staged": stage("")}).(ProviderSummary)
+	h.router.setOnline(carrier, false)
+	removed = h.must(MethodProvidersRemove, map[string]any{"id": string(summary.ID)}).(wire.ProviderRemoved)
+	got := deref(removed.NotRevoked)
+	if !strings.Contains(got, "is offline") || !strings.Contains(got, "coder tokens remove dragon-rider") ||
+		!strings.Contains(got, "https://coder.example.com/settings/tokens") {
+		t.Fatalf("Remove offline said %q", got)
+	}
+}
+
 // Reconnect with its carrier offline moves the provider to the online machine the person
 // chose, by a token or by Sign In, and keeps its ID and its linked machines (#10585).
 func TestACoderReconnectMovesToAnOnlineCarrier(t *testing.T) {
@@ -191,8 +243,13 @@ func TestACoderReconnectMovesToAnOnlineCarrier(t *testing.T) {
 				if string(again.Machine) != devbox {
 					t.Fatalf("staged on %s", again.Machine)
 				}
-				h.must(MethodProvidersUpdate, map[string]any{"id": id, "name": "Coder", "kind": "commands",
-					"machine": devbox, "staged": again.Staged})
+				moved := h.must(MethodProvidersUpdate, map[string]any{"id": id, "name": "Coder", "kind": "commands",
+					"machine": devbox, "staged": again.Staged}).(ProviderSummary)
+				// #10586: the old key stays on the offline machine, live in Coder, and that is said.
+				if words := deref(moved.NotRevoked); !strings.Contains(words, "is offline") ||
+					!strings.Contains(words, "coder tokens remove dragon-rider") {
+					t.Fatalf("Reconnect said %q", words)
+				}
 			} else {
 				started := h.must(MethodProvidersOAuthStart, map[string]any{"preset": "coder-api",
 					"deployment": "https://coder.example.com", "id": id, "machine": devbox}).(wire.ProviderOAuthStarted)

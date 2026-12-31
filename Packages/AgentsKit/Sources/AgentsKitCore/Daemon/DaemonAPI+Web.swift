@@ -529,7 +529,7 @@ public extension DaemonAPI {
                 Row(Method.providersList, params: Empty.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.providersAdd, params: ProviderAdd.self, result: ProviderSummary.self, kind: .controlRequest),
                 Row(Method.providersUpdate, params: ProviderAdd.self, result: ProviderSummary.self, kind: .controlRequest),
-                Row(Method.providersRemove, params: ProviderRequest.self, result: Empty.self, kind: .controlRequest),
+                Row(Method.providersRemove, params: ProviderRequest.self, result: ProviderRemoved.self, kind: .controlRequest),
                 Row(Method.providersRefresh, params: ProviderRequest.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.hostsLink, params: MachineLink.self, result: ControlMachine.self, kind: .controlRequest),
                 Row(Method.hostsUnlink, params: MachineRequest.self, result: ControlMachine.self, kind: .controlRequest),

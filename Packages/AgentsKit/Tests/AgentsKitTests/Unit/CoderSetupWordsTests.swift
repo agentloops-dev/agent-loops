@@ -17,6 +17,25 @@ struct CoderSetupWordsTests {
         #expect(Words.host("http://127.0.0.1:3000") == "127.0.0.1:3000")
     }
 
+    @Test("Remove promises no revoke a scoped key cannot do, and the not-revoked words decode (#10586)")
+    func removeAndNotRevoked() throws {
+        var coder = Self.coder
+        let token = Words.removeNote(coder, machine: "Mac")
+        #expect(token.contains("cannot revoke itself") && token.contains("`coder tokens remove dragon-rider`"))
+        #expect(!token.contains("Dragon Rider revokes"))
+        coder.method = "oauth"
+        #expect(Words.removeNote(coder, machine: "Mac").hasPrefix("Dragon Rider revokes its sign-in on coder.acme.dev"))
+        coder.method = "session"
+        #expect(Words.removeNote(coder, machine: "Mac").contains("does not revoke it"))
+        let words = "Dragon Rider did not revoke its key on coder.acme.dev: a scoped key cannot delete itself on Coder. "
+            + "Revoke it with `coder tokens remove dragon-rider`, or delete it at https://coder.acme.dev/settings/tokens."
+        #expect(Words.revokeCommand(in: words) == "coder tokens remove dragon-rider")
+        #expect(Words.revokeCommand(in: "Revoke Dragon Rider on the OAuth2 apps page.") == nil)
+        let removed = try JSONDecoder().decode(DaemonAPI.ProviderRemoved.self, from: Data(#"{"notRevoked":"x"}"#.utf8))
+        #expect(removed.notRevoked == "x")
+        #expect(try JSONDecoder().decode(DaemonAPI.ProviderRemoved.self, from: Data("{}".utf8)).notRevoked == nil)
+    }
+
     @Test("each refusal says what happened and offers its one fix")
     func refusals() {
         let denied = Words.refusal(reason: "denied", words: "x", deployment: "https://coder.acme.dev")

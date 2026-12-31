@@ -336,9 +336,37 @@ public enum CoderSetupWords {
         }
     }
 
-    /// Remove's note for a guided Coder provider (Decided at gate 2).
+    /// Remove's note for a guided Coder provider (Decided at gate 2). A scoped key cannot
+    /// delete itself on Coder (#10586), so for a token it promises no revoke; a session is the
+    /// person's own sign-in and is never revoked.
     public static func removeNote(_ coder: DaemonAPI.ProviderCoder, machine: String?) -> String {
-        "Dragon Rider revokes its key on \(host(coder.deployment)) and forgets it on \(machine ?? "its machine"). The workspaces stay on Coder; Dragon Rider deletes no workspace. If Coder does not answer, revoke the key in Coder."
+        let machine = machine ?? "its machine"
+        let stay = "The workspaces stay on Coder; Dragon Rider deletes no workspace."
+        switch coder.method {
+        case "token":
+            return "Dragon Rider forgets its key on \(machine). A scoped key cannot revoke itself on Coder, so the key stays live until you revoke it: `coder tokens remove \(keyName)`. \(stay)"
+        case "session", "cli":
+            return "Dragon Rider forgets the session on \(machine). It is your own Coder sign-in, so Dragon Rider does not revoke it. \(stay)"
+        default:
+            return "Dragon Rider revokes its sign-in on \(host(coder.deployment)) and forgets it on \(machine). \(stay) If Coder does not answer, Dragon Rider says how to revoke it."
+        }
+    }
+
+    /// The name that Dragon Rider's scoped-token command gives the key (#10557).
+    public static let keyName = "dragon-rider"
+
+    /// The banner's line after Remove or Reconnect when a key or grant stays live (#10586);
+    /// its detail is the control plane's words.
+    public static let notRevokedLine = "The Coder key is still live"
+
+    /// The banner's button that copies the revoke command.
+    public static let copyRevokeCommand = "Copy Command"
+
+    /// The `coder tokens remove …` command in the control plane's words, between backticks;
+    /// nil when there is none (an OAuth grant).
+    public static func revokeCommand(in words: String) -> String? {
+        let parts = words.components(separatedBy: "`")
+        return stride(from: 1, to: parts.count, by: 2).map { parts[$0] }.first { $0.hasPrefix("coder tokens remove ") }
     }
 
     /// The provider's name: Coder and the deployment's host.

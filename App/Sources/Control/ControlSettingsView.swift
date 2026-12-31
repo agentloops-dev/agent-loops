@@ -32,6 +32,19 @@ struct ControlSettingsView: View {
                 case .providers: ControlProvidersPage(control: control)
                 case .clients: ControlClientsPage(control: control)
                 }
+                if let notRevoked = control.notRevoked {
+                    // #10586: a Coder key that Remove or Reconnect could not revoke.
+                    PaneBanner(tone: .attention, symbol: "key", CoderSetupWords.notRevokedLine, detail: notRevoked) {
+                        if let command = CoderSetupWords.revokeCommand(in: notRevoked) {
+                            Button(CoderSetupWords.copyRevokeCommand) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(command, forType: .string)
+                            }
+                            .buttonStyle(.paper)
+                        }
+                        Button("Done") { control.notRevoked = nil }.buttonStyle(.paper)
+                    }
+                }
                 if let problem = control.problem {
                     PaneBanner(tone: .failure, problem)
                 }

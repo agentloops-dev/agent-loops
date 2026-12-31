@@ -276,6 +276,9 @@ public extension DaemonAPI {
         /// How it is connected (#9932): a Google Compute Engine provider's method, account and
         /// state. Nil from an older control plane, and for a provider with no such record.
         public var credential: ProviderCredential?
+        /// Only on providers/update's answer (#10586): the old Coder key or grant was not
+        /// revoked in Coder, in words that name it and say how to revoke it.
+        public var notRevoked: String?
 
         public init(id: ProviderID, name: String, kind: String, secrets: [String: Bool] = [:],
                     capabilities: [String] = [], contract: Int = 1, preset: String? = nil,

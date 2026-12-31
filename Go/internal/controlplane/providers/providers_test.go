@@ -1081,7 +1081,7 @@ func TestAFailedMakeIsThereAfterARestart(t *testing.T) {
 		!rows[0].old(time.Now().Add(failedMakesKept)) {
 		t.Errorf("rows %+v", rows)
 	}
-	if err := again.remove(id); err != nil {
+	if _, err := again.remove(id); err != nil {
 		t.Fatal(err)
 	}
 	if object, _ := h.store.Get(context.Background(), failedMakesKey(id)); object != nil {
