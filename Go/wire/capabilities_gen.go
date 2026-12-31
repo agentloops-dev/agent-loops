@@ -166,6 +166,7 @@ const CapMachineImages1 = "machine-images/1"
 const CapMachineAccounts1 = "machine.accounts/1"
 const CapMachineAccounts2 = "machine.accounts/2"
 const CapMachineAgentSecrets1 = "machine.agent-secrets/1"
+const CapMachinePush1 = "machine.push/1"
 const CapMachineRootSetup1 = "machine.root-setup/1"
 const CapMachineSetupAttempt1 = "machine.setup-attempt/1"
 const CapMachineSetupScript1 = "machine.setup-script/1"
@@ -536,6 +537,7 @@ var HostCapabilities = pairs([][2]string{
 	{"mac/open", "mac/1"},
 	{"mac/reveal", "mac/1"},
 	{"mac/terminal", "mac/1"},
+	{"machine/pushReady", "machine.push/1"},
 	{"machine/usage", "machine.usage/1"},
 	{"marketplaces/add", "marketplaces/1"},
 	{"marketplaces/list", "marketplaces/1"},

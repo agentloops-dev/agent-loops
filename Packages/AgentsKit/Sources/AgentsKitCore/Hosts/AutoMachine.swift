@@ -23,7 +23,7 @@ public extension DaemonAPI {
 
     /// Why no machine fits.
     enum AutoMachineNone: String, Codable, Hashable, Sendable {
-        case noFolder, noOS, noRuntime, offline
+        case noFolder, noOS, noRuntime, offline, noPush
     }
 
     /// Why Auto chose the machine it chose.

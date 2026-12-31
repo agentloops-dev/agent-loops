@@ -167,6 +167,7 @@ public enum Capability {
     public static let machineAccounts1 = "machine.accounts/1"
     public static let machineAccounts2 = "machine.accounts/2"
     public static let machineAgentSecrets1 = "machine.agent-secrets/1"
+    public static let machinePush1 = "machine.push/1"
     public static let machineRootSetup1 = "machine.root-setup/1"
     public static let machineSetupAttempt1 = "machine.setup-attempt/1"
     public static let machineSetupScript1 = "machine.setup-script/1"
@@ -537,6 +538,7 @@ public enum Capability {
         "mac/open": "mac/1",
         "mac/reveal": "mac/1",
         "mac/terminal": "mac/1",
+        "machine/pushReady": "machine.push/1",
         "machine/usage": "machine.usage/1",
         "marketplaces/add": "marketplaces/1",
         "marketplaces/list": "marketplaces/1",

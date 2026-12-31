@@ -1640,13 +1640,14 @@ const AutoFieldPermission AutoField = "permission"
 const AutoFieldPermissionRequests AutoField = "permissionRequests"
 const AutoFieldSandbox AutoField = "sandbox"
 
-// Why no machine fits: none has the project, none with the project runs the os asked for (#8196; text names the ones that do), none has the runtime installed and signed in, or every machine with the project is offline.
+// Why no machine fits: none has the project, none with the project runs the os asked for (#8196; text names the ones that do), none has the runtime installed and signed in, every machine with the project is offline, or none that is left can push to the project's forge (#10662; text names each machine and what it lacks).
 type AutoMachineNone string
 
 const AutoMachineNoneNoFolder AutoMachineNone = "noFolder"
 const AutoMachineNoneNoOS AutoMachineNone = "noOS"
 const AutoMachineNoneNoRuntime AutoMachineNone = "noRuntime"
 const AutoMachineNoneOffline AutoMachineNone = "offline"
+const AutoMachineNoneNoPush AutoMachineNone = "noPush"
 
 // The answer of sessions/previewStart (#5374): the pick, or why none fits. The control plane makes the reason line; a client draws what it is given. The pick at start may differ if the state moved.
 type AutoMachinePick struct {
@@ -14338,6 +14339,22 @@ type PushEnvironment string
 
 const PushEnvironmentDevelopment PushEnvironment = "development"
 const PushEnvironmentProduction PushEnvironment = "production"
+
+// machine/pushReady's answer (#10662). Ready is false only when the folder's origin is an https address and this machine has no way to sign a push to it: no forge connection, no git credential helper for it, and gh is not signed in to it.
+type PushReady struct {
+	Ready bool `json:"ready"`
+
+	// The host of the folder's origin, such as github.com, when it has one.
+	ForgeHost *string `json:"forgeHost,omitzero"`
+
+	// When not ready: what is missing, one sentence, such as 'No credential for github.com: no GitHub connection, no git credential helper, and gh is not signed in.'
+	Missing *string `json:"missing,omitzero"`
+}
+
+// machine/pushReady (#10662): can this machine push the folder's branch to its forge?
+type PushReadyRequest struct {
+	Folder URL `json:"folder"`
+}
 
 // clients/setPushToken (#1460): a device's own APNs token, in hex, for the control plane to push its notices to. No token takes it away.
 type PushToken struct {
