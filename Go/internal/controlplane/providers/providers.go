@@ -1340,13 +1340,8 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	if err != nil {
 		return ProviderSummary{}, err
 	}
-	if heldBefore != nil && deref(heldBefore.Machine) != "" && deref(heldBefore.Machine) != machine {
-		if heldBefore.Coder != nil && notRevoked == "" {
-			// #10586: a Coder key on the machine it moved from is revoked there, or said.
-			notRevoked = p.forgetCoder(heldBefore)
-		} else {
-			p.forget(heldBefore)
-		}
+	if moved := p.forgetMoved(heldBefore, machine); notRevoked == "" {
+		notRevoked = moved
 	}
 	connection, err := p.hooks.Connect(record, nil)
 	if err != nil {
@@ -1372,6 +1367,19 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 		summary.NotRevoked = &notRevoked
 	}
 	return summary, err
+}
+
+// forgetMoved has the machine a provider moved from forget it. A Coder key there is revoked
+// or said (#10586): the words, else "".
+func (p *Providers) forgetMoved(before *ProviderRecord, machine string) string {
+	if before == nil || deref(before.Machine) == "" || deref(before.Machine) == machine {
+		return ""
+	}
+	if before.Coder != nil {
+		return p.forgetCoder(before)
+	}
+	p.forget(before)
+	return ""
 }
 
 // connectionOf sets record's OAuth or Coder connection and secret names: one an OAuth
