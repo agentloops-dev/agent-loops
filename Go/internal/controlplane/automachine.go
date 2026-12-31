@@ -109,15 +109,28 @@ type autoMachine struct {
 	HasFolder    bool
 	Online       bool
 	RuntimeReady bool
-	// Folder is its folder of the project, for machine/pushReady.
-	Folder wire.URL
-	// CannotPush is what it lacks to push to the project's forge (#10662), "" when it can
-	// or did not say.
-	CannotPush string
+	// Push is its folder of the project and whether it can push there (#10662); nil when
+	// it has no folder.
+	Push *autoPush
 	// Level and Load5 are the last push; Heard is when, zero for none.
 	Level wire.CapacityLevel
 	Load5 *float64
 	Heard time.Time
+}
+
+// autoPush is a machine's folder of the project, for machine/pushReady, and what it lacks to
+// push to the project's forge (#10662): "" when it can or did not say.
+type autoPush struct {
+	Folder wire.URL
+	Cannot string
+}
+
+// cannotPush is what m lacks to push, "" when it can or did not say.
+func (m *autoMachine) cannotPush() string {
+	if m.Push == nil {
+		return ""
+	}
+	return m.Push.Cannot
 }
 
 // known is whether the machine has a figure Auto trusts.
@@ -195,21 +208,10 @@ func autoPick(machines []autoMachine, lastUsed, runtime, os string, now time.Tim
 		return none(wire.AutoMachineNoneNoRuntime, "No machine with this project has "+runtime+" installed and signed in.", nil)
 	}
 	// A machine that cannot push to the project's forge cannot land a lane's work (#10662).
-	var pushes []autoMachine
-	var cannot []string
-	for _, m := range cands {
-		if m.CannotPush == "" {
-			pushes = append(pushes, m)
-		} else {
-			cannot = append(cannot, m.Name+": "+strings.TrimSuffix(m.CannotPush, "."))
-		}
+	cands, cannot := thosePushing(cands)
+	if len(cands) == 0 {
+		return none(wire.AutoMachineNoneNoPush, cannot, nil)
 	}
-	if len(pushes) == 0 {
-		slices.Sort(cannot)
-		return none(wire.AutoMachineNoneNoPush, "No machine with this project can push to its forge. "+strings.Join(cannot, "; ")+
-			". Sign in to the forge there (a connection, a git credential helper or gh auth login), or name another machine.", nil)
-	}
-	cands = pushes
 	best := slices.MinFunc(cands, func(a, b autoMachine) int { return compareAutoMachines(&a, &b, lastUsed, now) })
 	tier := best.tier(now)
 	out := wire.AutoMachinePick{Machine: new(wire.MachineRef), MachineName: &best.Name, Tier: &tier, Single: &single}
@@ -231,6 +233,26 @@ func autoPick(machines []autoMachine, lastUsed, runtime, os string, now time.Tim
 	text := "Auto chose " + best.Name + ": " + autoPickWhy(tier, reason, load)
 	out.Text = &text
 	return out
+}
+
+// thosePushing is the machines that can push, or none and the sentence that names what each
+// lacks (#10662).
+func thosePushing(cands []autoMachine) ([]autoMachine, string) {
+	var pushes []autoMachine
+	var cannot []string
+	for i := range cands {
+		if why := cands[i].cannotPush(); why != "" {
+			cannot = append(cannot, cands[i].Name+": "+strings.TrimSuffix(why, "."))
+		} else {
+			pushes = append(pushes, cands[i])
+		}
+	}
+	if len(pushes) > 0 {
+		return pushes, ""
+	}
+	slices.Sort(cannot)
+	return nil, "No machine with this project can push to its forge. " + strings.Join(cannot, "; ") +
+		". Sign in to the forge there (a connection, a git credential helper or gh auth login), or name another machine."
 }
 
 // osNames are the words a person reads for each os (#8194: macOS, Linux, Windows).
@@ -336,7 +358,7 @@ func (m *Methods) previewStart(ctx context.Context, request wire.AutoMachineRequ
 		am.OS, _ = h.OSArch()
 		for _, f := range joined[h.ID] {
 			if f.Project == request.Project {
-				am.HasFolder, am.Folder = true, f.Folder
+				am.HasFolder, am.Push = true, &autoPush{Folder: f.Folder}
 				break
 			}
 		}
@@ -378,8 +400,8 @@ func (s *Service) fillRuntimes(machines []autoMachine, runtime, os string) {
 		go func(m *autoMachine) {
 			defer wg.Done()
 			m.RuntimeReady = s.runtimeReadyOn(m.ID, runtime)
-			if m.RuntimeReady {
-				m.CannotPush = s.cannotPushOn(m.ID, m.Folder)
+			if m.RuntimeReady && m.Push != nil {
+				m.Push.Cannot = s.cannotPushOn(m.ID, m.Push.Folder)
 			}
 		}(&machines[i])
 	}
@@ -414,8 +436,8 @@ func (s *Service) runtimeReadyOn(host, runtime string) bool {
 // "" when it can. A machine that does not answer, or is older than the method, did not say:
 // "" too, so Auto picks as it did before.
 func (s *Service) cannotPushOn(host string, folder wire.URL) string {
-	if s.autoBook.pushReady != nil {
-		return s.autoBook.pushReady(host, folder)
+	if s.pushReady != nil {
+		return s.pushReady(host, folder)
 	}
 	if folder == "" {
 		return ""

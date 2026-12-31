@@ -237,9 +237,9 @@ func TestAutoPickSkipsMachinesThatCannotPush(t *testing.T) {
 	ok := wire.CapacityLevelOk
 	lacks := "No credential for github.com: no GitHub connection, no git credential helper, and gh is not signed in."
 	pool := mach("pool-1-3f9877", ok, 0.0, now)
-	pool.CannotPush = lacks
+	pool.Push = &autoPush{Cannot: lacks}
 	pool2 := mach("pool-2-aa", ok, 0.1, now)
-	pool2.CannotPush = lacks
+	pool2.Push = &autoPush{Cannot: lacks}
 	mac := mach("mini", ok, 1.5, now)
 
 	got := autoPick([]autoMachine{pool, mac}, "pool-1-3f9877", "claude", "", now)
@@ -277,16 +277,16 @@ func TestAutoFillAsksPushOnlyWithRuntime(t *testing.T) {
 		return ""
 	}
 	machines := []autoMachine{
-		{ID: "pool", Name: "pool", HasFolder: true, Online: true, Folder: "file:///home/me/p"},
-		{ID: "mini", Name: "mini", HasFolder: true, Online: true, Folder: "file:///Users/me/p"},
-		{ID: "bare", Name: "bare", HasFolder: true, Online: true, Folder: "file:///x"},
+		{ID: "pool", Name: "pool", HasFolder: true, Online: true, Push: &autoPush{Folder: "file:///home/me/p"}},
+		{ID: "mini", Name: "mini", HasFolder: true, Online: true, Push: &autoPush{Folder: "file:///Users/me/p"}},
+		{ID: "bare", Name: "bare", HasFolder: true, Online: true, Push: &autoPush{Folder: "file:///x"}},
 	}
 	s.fillRuntimes(machines, "claude", "")
 	if len(asked) != 2 || asked["pool"] != "file:///home/me/p" || asked["mini"] != "file:///Users/me/p" {
 		t.Fatalf("asked %v, want pool and mini with their folders", asked)
 	}
-	if machines[0].CannotPush == "" || machines[1].CannotPush != "" {
-		t.Fatalf("pool %q, mini %q", machines[0].CannotPush, machines[1].CannotPush)
+	if machines[0].cannotPush() == "" || machines[1].cannotPush() != "" {
+		t.Fatalf("pool %q, mini %q", machines[0].cannotPush(), machines[1].cannotPush())
 	}
 	got := autoPick(machines, "", "claude", "", time.Now())
 	if got.MachineName == nil || *got.MachineName != "mini" {

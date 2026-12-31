@@ -58,7 +58,7 @@ func TestPushReadyIn(t *testing.T) {
 	repo := func(origin string) string {
 		dir := t.TempDir()
 		run := func(args ...string) {
-			cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+			cmd := exec.CommandContext(context.Background(), "git", append([]string{"-C", dir}, args...)...) //nolint:gosec // G204: the test's own git arguments
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("git %v: %v %s", args, err, out)
 			}
