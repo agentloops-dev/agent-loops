@@ -13,14 +13,9 @@ import (
 // The forge contract (#6191) over the fake Forgejo: pull request 1 is the story's, pull
 // request 2 the one that closes.
 
-// forgejoMissing are the contract's events this server does not give, with their bugs.
-var forgejoMissing = map[string]string{ //nolint:gosec // G101: event names and bugs, not credentials
-	"checks.passed":                    "#6294: no event for a pull request whose checks passed",
-	"pr.reviewed":                      "#6294: no event for a review (an approval or a request for changes)",
-	"pr.commented":                     "#6294: no event for a comment on a pull request",
-	"pr.blocked/required_check_failed": "#6294: the open pull requests' read takes no combined status",
-	"pr.blocked/changes_requested":     "#6294: the open pull requests' read takes no REQUEST_CHANGES review",
-}
+// forgejoMissing are the contract's events this server does not give, with their bugs: none
+// since #6294.
+var forgejoMissing = map[string]string{}
 
 func TestForgeContract(t *testing.T) {
 	f := newFake(t)

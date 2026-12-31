@@ -70,22 +70,31 @@ type OpenPR struct {
 	HeadSHA   string
 	Trusted   bool
 	// SkipsBlocked is a draft, or one with a review requested from a person: never pr.blocked (#5321, #5803).
-	// ChangesRequested is a reviewer asking its author for changes, where the forge says it.
+	// ChangesRequested is a reviewer asking its author for changes, and ReviewURL that review;
+	// FailedChecks are the head's failed statuses, and ChecksRunning says one is still pending.
+	// BlockedPRs reads these four (#6294); OpenPRs leaves them empty.
 	SkipsBlocked     bool
 	ChangesRequested bool
+	ReviewURL        string
+	FailedChecks     []mcpevents.FailedCheck
+	ChecksRunning    bool
 }
 
 // blocking is why it cannot merge until its author acts (pr.blocked, #5321): a conflict not
 // yet worked out keeps the state it had.
 func (o *OpenPR) blocking() mcpevents.Blocking {
-	b := mcpevents.Blocking{HeadSHA: o.HeadSHA, ChangesRequested: o.ChangesRequested}
+	b := mcpevents.Blocking{HeadSHA: o.HeadSHA, ChangesRequested: o.ChangesRequested, FailedChecks: o.FailedChecks,
+		ChecksRunning: o.ChecksRunning}
 	if o.Conflicts == nil {
 		b.Unknown = true
 	} else {
 		b.Conflict = *o.Conflicts
 	}
 	if b.ChangesRequested {
-		b.ReviewURL = o.PR.URL
+		b.ReviewURL = o.ReviewURL
+		if b.ReviewURL == "" {
+			b.ReviewURL = o.PR.URL
+		}
 	}
 	return b
 }
@@ -110,7 +119,8 @@ type Check struct{ Name, URL string }
 
 // FailedChecks is a checks.failed event's data: an open pull request whose head commit's
 // combined status is failed, and its failed statuses. At is the newest of their times, so a
-// check run again that fails again is a new one.
+// check run again that fails again is a new one. For checks.passed (#6294) it is a head whose
+// combined status passed, Failed empty, and At the newest status's time.
 type FailedChecks struct {
 	PR      PR
 	HeadSHA string
@@ -155,6 +165,52 @@ func (i *Issue) json() map[string]any {
 	}
 	return map[string]any{"number": i.Number, "title": i.Title, "author": i.Author, "labels": labels, "url": i.URL,
 		"assignees": assignees}
+}
+
+// passedJSON is checks.passed's data, in the github server's shape: completedAt is the newest
+// status's time.
+func (d *FailedChecks) passedJSON() map[string]any {
+	return map[string]any{
+		"pr": d.PR.json(), "headSha": d.HeadSHA,
+		"run":         map[string]any{"id": d.RunID, "name": d.RunName, "url": d.RunURL},
+		"completedAt": d.At,
+	}
+}
+
+// Review is a review posted on an open pull request (pr.reviewed, #6294): approved,
+// changes_requested, or commented (with words).
+type Review struct {
+	ID      int
+	At      string
+	PR      PR
+	Author  string
+	State   string
+	Body    string
+	URL     string
+	Commit  string
+	Trusted bool
+}
+
+func (r *Review) data() map[string]any {
+	return map[string]any{"pr": r.PR.json(), "reviewedAt": r.At,
+		"review": map[string]any{"author": r.Author, "state": r.State, "body": r.Body, "url": r.URL, "commit": r.Commit}}
+}
+
+// PRComment is a comment on a pull request's conversation, not on a line of its diff
+// (pr.commented, #6294).
+type PRComment struct {
+	ID      int
+	At      string
+	PR      PR
+	Author  string
+	Body    string
+	URL     string
+	Trusted bool
+}
+
+func (c *PRComment) data() map[string]any {
+	return map[string]any{"pr": c.PR.json(), "commentedAt": c.At,
+		"comment": map[string]any{"author": c.Author, "url": c.URL, "body": c.Body}}
 }
 
 // IssueKind is what happened to an issue.
@@ -228,8 +284,17 @@ type Forgejo interface {
 	OpenPRs(ctx context.Context, repo string) ([]OpenPR, error)
 	// ClosedPRs are pull requests merged, and closed without merging, at or after since.
 	ClosedPRs(ctx context.Context, repo, since string) (merged []MergedPR, closed []ClosedPR, listed Listed, err error)
+	// BlockedPRs are OpenPRs with what pr.blocked reads besides a conflict: the head's failed
+	// statuses and a review that asks for changes, read only for one pr.blocked can raise.
+	BlockedPRs(ctx context.Context, repo string) ([]OpenPR, error)
 	// FailedChecks are the open pull requests whose head commit failed its checks, in any order.
 	FailedChecks(ctx context.Context, repo, since string) (failed []FailedChecks, listed Listed, err error)
+	// PassedChecks are the open pull requests whose head commit passed its checks, in any order.
+	PassedChecks(ctx context.Context, repo, since string) (passed []FailedChecks, listed Listed, err error)
+	// Reviews are the reviews posted on open pull requests at or after since.
+	Reviews(ctx context.Context, repo, since string) (reviews []Review, listed Listed, err error)
+	// PRComments are the comments on pull requests' conversations made at or after since.
+	PRComments(ctx context.Context, repo, since string) (comments []PRComment, listed Listed, err error)
 	// CompletedRuns are the Actions runs that finished at or after since, of workflow (its
 	// file), branch (or tag) and run (its number) when each is set (#4217).
 	CompletedRuns(ctx context.Context, repo, workflow, branch string, run int, since string) (runs []CompletedRun, listed Listed, err error)

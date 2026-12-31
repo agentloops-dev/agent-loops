@@ -17,21 +17,19 @@ import (
 
 func TestTheEventsAreTheGitLabServersNames(t *testing.T) {
 	// The gitlab server's, but for run.completed, which each forge has where its API does;
-	// run.completed is after checks.failed, as there (#4217). Forgejo does not give
-	// checks.passed, pr.reviewed and pr.commented yet (#6294).
-	notYet := map[string]bool{"checks.passed": true, "pr.reviewed": true, "pr.commented": true}
+	// run.completed is after checks.failed and checks.passed, as there (#4217, #6294).
 	without := func(names []string) []string {
 		var out []string
 		for _, n := range names {
-			if n != "run.completed" && !notYet[n] {
+			if n != "run.completed" {
 				out = append(out, n)
 			}
 		}
 		return out
 	}
 	same(t, without(EventNames()), without(gitlabmcp.EventNames()))
-	if names := EventNames(); len(without(names)) != len(names) && names[1] != "run.completed" {
-		t.Fatalf("run.completed is not after checks.failed: %v", names)
+	if names := EventNames(); names[2] != "run.completed" {
+		t.Fatalf("run.completed is not after checks.failed and checks.passed: %v", names)
 	}
 }
 
@@ -330,7 +328,8 @@ func TestBaseURL(t *testing.T) {
 // Every event about one pull request is named by pr, branch, fixes or mine, or takes any
 // (#3797); the issue events but issue.opened take a list of issues and any too.
 func TestEventsListSchemas(t *testing.T) {
-	named := map[string]bool{"checks.failed": true, "pr.merged": true, "pr.closed": true, "pr.conflicted": true, "pr.blocked": true, "review.comment": true}
+	named := map[string]bool{"checks.failed": true, "pr.merged": true, "pr.closed": true, "pr.conflicted": true, "pr.blocked": true, "review.comment": true,
+		"checks.passed": true, "pr.reviewed": true, "pr.commented": true}
 	for _, e := range eventsList()["events"].([]any) {
 		e := e.(map[string]any)
 		name := e["name"].(string)

@@ -92,6 +92,14 @@ var events = append([]event{
 			"run":        object(map[string]any{"id": integer, "name": str, "url": str}),
 			"failedJobs": map[string]any{"type": "array", "items": object(map[string]any{"name": str, "url": str})},
 		})},
+	{Name: "checks.passed", Title: "Checks passed",
+		Description: "An open pull request's head commit passed its checks: its combined commit status (Forgejo Actions, Woodpecker or any CI that sets one) is success or warning, with at least one status. One event per commit and finish, so a check run again that passes again is a new one. completedAt is the newest status's time; run is the Forgejo Actions run the first status links to (id 0 for another CI)." + ownPRs,
+		Input:       namedPRInput("Only checks of the pull request from this branch."),
+		Payload: object(map[string]any{
+			"pr": prSchema(nil), "headSha": str,
+			"run":         object(map[string]any{"id": integer, "name": str, "url": str}),
+			"completedAt": str,
+		})},
 	// A run no pull request owns, as main's or a tag's, as the github server's (#3810, #4217).
 	{Name: "run.completed", Title: "Actions run finished",
 		Description: "A Forgejo Actions run of the repository finished, whatever started it (a push, a tag, workflow_dispatch, a schedule) and whatever its result (success, failure, cancelled, skipped): one event per run and finish time, so a run again is a new one. For a run no pull request owns, such as a tag's release.yml or a dry run started by hand; a pull request's failed checks are checks.failed. run.id is its number (failed_log and retry_pipeline take it), run.workflow its file. Only runs started by a collaborator with write access, never a bot, and never a fork's pull request's, unless anyone is true.",
@@ -120,9 +128,19 @@ var events = append([]event{
 		Input:       namedPRInput("Only the pull request from this branch."),
 		Payload:     object(map[string]any{"pr": prSchema(nil), "conflictedAt": str})},
 	{Name: "pr.blocked", Title: "Pull request blocked",
-		Description: mcpevents.BlockedDescription("On Forgejo: only conflict, from mergeable as pr.conflicted reads it; Forgejo's listing says nothing of required checks, changes requested or auto-merge." + ownPRs),
+		Description: mcpevents.BlockedDescription("On Forgejo: conflict, from mergeable as pr.conflicted reads it; required_check_failed, from the head's combined commit status (every failed status counts as required); and changes_requested, from each reviewer's last review that approved or asked for changes, not dismissed. Forgejo says nothing of auto-merge or behind." + ownPRs),
 		Input:       namedPRInput("Only the pull request from this branch."),
 		Payload:     mcpevents.BlockedPayload(prSchema(nil))},
+	{Name: "pr.reviewed", Title: "Pull request reviewed",
+		Description: "A review was posted on an open pull request: Approve (state approved), Request changes (changes_requested), or a comment with words (commented). A pending, a dismissed and an empty review are left out. Its body is the first 4000 characters, and commit is the commit it reviewed. Only reviews by the repository's collaborators with write access or more, never a bot, unless anyone is true; and only on the repository's own branches, not a fork's.",
+		Input:       namedPRInput("Only the pull request from this branch."),
+		Payload: object(map[string]any{"pr": prSchema(nil),
+			"review": object(map[string]any{"author": str, "state": str, "body": str, "url": str, "commit": str}), "reviewedAt": str})},
+	{Name: "pr.commented", Title: "Pull request commented on",
+		Description: "A comment was left on a pull request's conversation (not a comment on a line of its diff, which review.comment covers). Its body is the first 4000 characters. A comment whose body starts with <!-- agent --> is left out: an agent's, not a person's. Only comments by the repository's collaborators with write access or more, never a bot, unless anyone is true; and only on the repository's own branches, not a fork's.",
+		Input:       namedPRInput("Only the pull request from this branch."),
+		Payload: object(map[string]any{"pr": prSchema(nil),
+			"comment": object(map[string]any{"author": str, "url": str, "body": str}), "commentedAt": str})},
 	// For the person, not the repository (#2034): what asks the token's owner for something.
 	{Name: "review.requested", Title: "Review requested from me",
 		Description: "The Forgejo account whose token this server has was asked to review an open pull request: once per request, so one taken off and put back is a new one. Anyone's pull request, a fork's too.",
@@ -341,7 +359,7 @@ func assignedStates(a *args, yours *Yours) []state {
 
 // blockedStates is pr.blocked's states; was is the ids the cursor had.
 func (s *Events) blockedStates(ctx context.Context, name string, a *args, yours *Yours, was []string) ([]state, error) {
-	prs, err := s.Forgejo.OpenPRs(ctx, a.repo)
+	prs, err := s.Forgejo.BlockedPRs(ctx, a.repo)
 	var out []state
 	for i := range prs {
 		m := &prs[i]
@@ -475,7 +493,13 @@ func candidates(ctx context.Context, f Forgejo, name string, a *args, yours *You
 	case "run.completed":
 		return runCandidates(ctx, f, a, since)
 	case "checks.failed":
-		return failedCheckCandidates(ctx, f, a, yours, since)
+		return checkCandidates(ctx, f, name, a, yours, since, f.FailedChecks, (*FailedChecks).json)
+	case "checks.passed":
+		return checkCandidates(ctx, f, name, a, yours, since, f.PassedChecks, (*FailedChecks).passedJSON)
+	case "pr.reviewed":
+		return reviewCandidates(ctx, f, a, yours, since)
+	case "pr.commented":
+		return prCommentCandidates(ctx, f, a, yours, since)
 	}
 	merged, closed, listed, err := f.ClosedPRs(ctx, a.repo, since)
 	if err != nil {
@@ -529,8 +553,7 @@ func reviewCommentCandidates(ctx context.Context, f Forgejo, a *args, yours *You
 	var list []candidate
 	for i := range comments {
 		c := &comments[i]
-		if at := mcpevents.Normalized(c.At); at != "" && a.wantsPR(c.PR.Number) && (a.branch == "" || c.PR.Branch == a.branch) &&
-			a.closesOne(&c.PR) && a.byMe(&c.PR, yours) && (a.anyone || c.Trusted) {
+		if at := mcpevents.Normalized(c.At); at != "" && wantedActivity(a, yours, &c.PR, c.Trusted) {
 			list = append(list, candidate{EventID: fmt.Sprintf("review.comment:%s:%d", a.repo, c.ID), Time: at,
 				Data:    func() (map[string]any, error) { return c.data(), nil },
 				Subject: prRef(a.repo, c.PR.Number), Key: strconv.Itoa(c.ID)})
@@ -557,23 +580,67 @@ func runCandidates(ctx context.Context, f Forgejo, a *args, since string) ([]can
 	return list, listed, nil
 }
 
-// failedCheckCandidates is checks.failed's candidates. The newest failed status's time is
-// in its id: run again and failed again, it is new.
-func failedCheckCandidates(ctx context.Context, f Forgejo, a *args, yours *Yours, since string) ([]candidate, Listed, error) {
-	failed, listed, err := f.FailedChecks(ctx, a.repo, since)
+// checkCandidates is checks.failed's or checks.passed's candidates. The newest status's time
+// is in its id: run again and failed (or passed) again, it is new.
+func checkCandidates(ctx context.Context, f Forgejo, name string, a *args, yours *Yours, since string,
+	read func(ctx context.Context, repo, since string) ([]FailedChecks, Listed, error), data func(*FailedChecks) map[string]any) ([]candidate, Listed, error) {
+	found, listed, err := read(ctx, a.repo, since)
 	if err != nil {
 		return nil, Listed{}, err
 	}
 	var list []candidate
-	for i := range failed {
-		d := &failed[i]
+	for i := range found {
+		d := &found[i]
 		if at := mcpevents.Normalized(d.At); at != "" && wantedPR(a, yours, &d.PR, d.Trusted) {
-			list = append(list, candidate{EventID: fmt.Sprintf("checks.failed:%s:%s:%s", a.repo, d.HeadSHA, at), Time: at,
-				Data:    func() (map[string]any, error) { return d.json(), nil },
+			list = append(list, candidate{EventID: fmt.Sprintf("%s:%s:%s:%s", name, a.repo, d.HeadSHA, at), Time: at,
+				Data:    func() (map[string]any, error) { return data(d), nil },
 				Subject: prRef(a.repo, d.PR.Number), Key: d.HeadSHA + ":" + at})
 		}
 	}
 	return list, listed, nil
+}
+
+// reviewCandidates is pr.reviewed's candidates. Trust is about who reviewed; mine only
+// narrows the pull request (#3797).
+func reviewCandidates(ctx context.Context, f Forgejo, a *args, yours *Yours, since string) ([]candidate, Listed, error) {
+	reviews, listed, err := f.Reviews(ctx, a.repo, since)
+	if err != nil {
+		return nil, Listed{}, err
+	}
+	var list []candidate
+	for i := range reviews {
+		r := &reviews[i]
+		if at := mcpevents.Normalized(r.At); at != "" && wantedActivity(a, yours, &r.PR, r.Trusted) {
+			list = append(list, candidate{EventID: fmt.Sprintf("pr.reviewed:%s:%d", a.repo, r.ID), Time: at,
+				Data:    func() (map[string]any, error) { return r.data(), nil },
+				Subject: prRef(a.repo, r.PR.Number), Key: strconv.Itoa(r.ID)})
+		}
+	}
+	return list, listed, nil
+}
+
+// prCommentCandidates is pr.commented's candidates, trusted as reviewCandidates.
+func prCommentCandidates(ctx context.Context, f Forgejo, a *args, yours *Yours, since string) ([]candidate, Listed, error) {
+	comments, listed, err := f.PRComments(ctx, a.repo, since)
+	if err != nil {
+		return nil, Listed{}, err
+	}
+	var list []candidate
+	for i := range comments {
+		c := &comments[i]
+		if at := mcpevents.Normalized(c.At); at != "" && wantedActivity(a, yours, &c.PR, c.Trusted) {
+			list = append(list, candidate{EventID: fmt.Sprintf("pr.commented:%s:%d", a.repo, c.ID), Time: at,
+				Data:    func() (map[string]any, error) { return c.data(), nil },
+				Subject: prRef(a.repo, c.PR.Number), Key: strconv.Itoa(c.ID)})
+		}
+	}
+	return list, listed, nil
+}
+
+// wantedActivity says whether someone's activity on pull request m is raised: m named as
+// wantedPR names it, mine narrowing it to the owner's own, and who did it trusted unless anyone.
+func wantedActivity(a *args, yours *Yours, m *PR, trusted bool) bool {
+	return a.wantsPR(m.Number) && (a.branch == "" || m.Branch == a.branch) && a.closesOne(m) && a.byMe(m, yours) && (a.anyone || trusted)
 }
 
 // mergedCandidates is pr.merged's candidates.
