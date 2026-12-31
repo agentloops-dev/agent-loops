@@ -131,6 +131,8 @@ public enum SecretsPage {
     public static let usedInLabel = "Used in"
     public static let notUsedBySession = "Not used by a session"
     public static let noUse = "Not used yet."
+    /// Ask before use on one of Yours when this app has no copy of its own to seal again (#10620).
+    public static let askNeedsValue = "This app has no copy of this secret to seal again, so type the value and Save to change Ask before use."
     public static let editNote = "Ask before use and the description are sealed with the value, so type the value again to change them."
     public static let none = "No secrets yet. Agents ask you for one when they need it, or add one here."
 

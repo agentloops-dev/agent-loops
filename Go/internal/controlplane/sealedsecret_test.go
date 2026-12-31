@@ -224,3 +224,63 @@ func TestTheAuditCheckFindsACardsPartsAndNotRandomDigits(t *testing.T) {
 		}
 	}
 }
+
+// #10620: the switch on Status ▸ Secrets turns Ask before use off without the value typed
+// again. The client asks for its own copy with purpose reseal, opens it, and sets it again
+// with the flag off; the audit says what changed, and the next version has no flag. A reseal
+// of a part is refused.
+func TestAReSealTurnsAskBeforeUseOffWithTheClientsOwnCopy(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	member, window := p.client("Alex's Mac")
+	user := p.s.localOwner()
+	var recipients wire.SealRecipients
+	must(t, json.Unmarshal(call(t, window, "", "user/secretRecipients", nil), &recipients))
+	const name, value = "AWS_ROOT_TOTP_SEED", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+	set := func(version int64, ask bool) {
+		s := wire.UserSecretSet{Name: name, Version: version, Values: map[string]wire.SealedEnvelope{}}
+		if ask {
+			s.NeedsApproval = new(true)
+		}
+		for _, r := range recipients.Recipients {
+			e, err := controllink.Seal(r.PublicKey, controllink.UserSecretPurpose, controllink.UserSecretADAsk(user, r.ID, name, version, ask), []byte(value))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.Values[r.ID] = e
+		}
+		call(t, window, "", "user/setSecret", s)
+	}
+	set(1, true)
+
+	var got wire.UserSealedSecret
+	must(t, json.Unmarshal(call(t, window, "", "user/sealedSecret",
+		wire.UserSealedSecretRequest{Name: name, Purpose: wire.UserSealedSecretPurposeReseal}), &got))
+	if !deref(got.NeedsApproval) || openSealed(t, user, member, &got) != value {
+		t.Fatalf("%+v", got)
+	}
+	set(2, false)
+
+	got = wire.UserSealedSecret{}
+	must(t, json.Unmarshal(call(t, window, "", "user/sealedSecret",
+		wire.UserSealedSecretRequest{Name: name, Purpose: wire.UserSealedSecretPurposeReveal}), &got))
+	if got.Version != 2 || deref(got.NeedsApproval) || openSealed(t, user, member, &got) != value {
+		t.Fatalf("after the reseal: %+v", got)
+	}
+
+	number := wire.UserSealedSecretPartNumber
+	if e := callError(t, window, "", "user/sealedSecret", wire.UserSealedSecretRequest{Name: name, Purpose: wire.UserSealedSecretPurposeReseal, Part: &number}); !strings.Contains(e, "-32602") {
+		t.Fatal(e)
+	}
+	entries, raw := sealedSecretEntries(t, window)
+	if len(entries) != 2 || entries[0].Action == entries[1].Action {
+		t.Fatalf("%+v", entries)
+	}
+	found := false
+	for _, e := range entries {
+		found = found || e.Action == "Changed Ask before use of secret "+name
+	}
+	if !found || strings.Contains(raw, value) {
+		t.Fatalf("%s", raw)
+	}
+}

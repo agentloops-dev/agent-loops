@@ -18667,11 +18667,12 @@ const UserSealedSecretPartCvc UserSealedSecretPart = "cvc"
 const UserSealedSecretPartName UserSealedSecretPart = "name"
 const UserSealedSecretPartZip UserSealedSecretPart = "zip"
 
-// Why a person's client asks for its copy of a secret (#5114): to show it, or to put it on the clipboard. Only for the audit entry's words.
+// Why a person's client asks for its copy of a secret (#5114): to show it, to put it on the clipboard, or to seal it again with Ask before use turned on or off (reseal, #10620), without the person typing the value again. Only for the audit entry's words.
 type UserSealedSecretPurpose string
 
 const UserSealedSecretPurposeReveal UserSealedSecretPurpose = "reveal"
 const UserSealedSecretPurposeCopy UserSealedSecretPurpose = "copy"
+const UserSealedSecretPurposeReseal UserSealedSecretPurpose = "reseal"
 
 // user/sealedSecret (#5112, #5114): a person's own client asks for its own sealed copy of one of the person's secrets, to reveal or copy it. The control plane writes the audit entry first, with the name and never the value.
 type UserSealedSecretRequest struct {

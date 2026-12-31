@@ -5162,9 +5162,10 @@
       "type": "string",
       "enum": [
         "reveal",
-        "copy"
+        "copy",
+        "reseal"
       ],
-      "description": "Why a person's client asks for its copy of a secret (#5114): to show it, or to put it on the clipboard. Only for the audit entry's words."
+      "description": "Why a person's client asks for its copy of a secret (#5114): to show it, to put it on the clipboard, or to seal it again with Ask before use turned on or off (reseal, #10620), without the person typing the value again. Only for the audit entry's words."
     },
     "UserSealedSecretRequest": {
       "type": "object",
