@@ -126,7 +126,7 @@ func (g *RealGitHub) PRReviews(ctx context.Context, repo, since string, pr int) 
 				r.Commit = v.Commit.Oid
 			}
 			if v.Author != nil {
-				r.Trusted = isTrusted(v.Association, v.Author.Login, v.Author.Typename)
+				r.Trusted = g.trusts(ctx, repo, v.Association, v.Author.Login, v.Author.Typename)
 			}
 			out = append(out, r)
 		}

@@ -100,6 +100,13 @@ func (d *Daemon) projectGitHubAuthorWrite(call *wire.ForgeProjectExecute) (any, 
 	return githubmcp.AuthorWriteAnswer{Write: write}, nil
 }
 
+// authorWrites is the machine's one cache of GitHub's write answers (#10756): an App's token
+// sees a private member as CONTRIBUTOR, so its reads ask, and a burst asks once per author.
+func (d *Daemon) authorWrites() *githubmcp.AuthorWriteCache {
+	d.authorWriteOnce.Do(func() { d.authorWrite = githubmcp.NewAuthorWriteCache() })
+	return d.authorWrite
+}
+
 func (d *Daemon) runProjectForge(ctx context.Context, folder string, target projectGitHubToolTarget, call *wire.ForgeProjectExecute,
 	checkTarget func(context.Context) error) (any, error) {
 	credential, err := d.projectGitHubCredential()
@@ -113,6 +120,7 @@ func (d *Daemon) runProjectForge(ctx context.Context, folder string, target proj
 	}
 	client := githubmcp.NewRealGitHub(bot.API, func() string { return token }, nil)
 	client.Client = bot.HTTP
+	client.TrustWriters(target.repo, target.repository, d.authorWrites())
 	forge := githubForge{d: d, scoped: client}
 	if err := checkTarget(ctx); err != nil {
 		return nil, err

@@ -225,7 +225,7 @@ func (g *RealGitHub) BlockedPRs(ctx context.Context, repo string) ([]BlockedPR, 
 	if answer.Data.Repository == nil {
 		return nil, &GitHubError{Kind: NotFound, Message: "not found on GitHub"}
 	}
-	return blockedPRs(answer.Data.Repository.PullRequests.Nodes), nil
+	return blockedPRs(answer.Data.Repository.PullRequests.Nodes, g.trustsIn(ctx, repo)), nil
 }
 
 // blockedRequest is one review a PR asks for and has not had since.
@@ -244,7 +244,7 @@ func (n *blockedNode) personAsked() bool {
 	})
 }
 
-func blockedPRs(nodes []blockedNode) []BlockedPR {
+func blockedPRs(nodes []blockedNode, trusts func(association, login, typ string) bool) []BlockedPR {
 	var out []BlockedPR //nolint:prealloc // Keep the result nil when there are no entries.
 	for i := range nodes {
 		n := &nodes[i]
@@ -253,7 +253,7 @@ func blockedPRs(nodes []blockedNode) []BlockedPR {
 			b.PR.Author = n.Author.Login
 		}
 		if n.Author != nil && !n.CrossRepo {
-			b.Trusted = isOwnAuthor(n.Association, n.Author.Login, n.Author.Typename)
+			b.Trusted = trusts(n.Association, n.Author.Login, n.Author.Typename)
 		}
 		b.Skip = mcpevents.SkipsBlocked(n.Draft, n.personAsked())
 		b.Blocking = n.blocking()

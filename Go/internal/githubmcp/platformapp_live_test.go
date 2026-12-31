@@ -264,8 +264,10 @@ func TestLiveGitHubPlatformApp(t *testing.T) {
 	}
 	t.Logf("author %s, association %s in the delivery", event.GetPullRequest().GetUser().GetLogin(), event.GetPullRequest().GetAuthorAssociation())
 
-	// The poll's occurrence of the same pull request, read with the token.
-	g := NewRealGitHub("", func() string { return a.token }, nil)
+	// The poll's occurrence of the same pull request, read with the installation token as
+	// the executor does (#10756): the App sees a private member as CONTRIBUTOR there too.
+	g := NewRealGitHub("", func() string { return access.Token }, nil)
+	g.TrustWriters(a.repo, event.GetRepo().GetID(), NewAuthorWriteCache())
 	open, err := g.OpenPRs(ctx, a.repo)
 	if err != nil {
 		t.Fatalf("the open pull requests: %v", err)

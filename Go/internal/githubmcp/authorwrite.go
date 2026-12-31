@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"strconv"
 	"strings"
@@ -142,4 +143,44 @@ func (c *AuthorWriteCache) keep(key string, write bool) {
 		}
 	}
 	c.kept[key] = authorWriteKept{write: write, at: now}
+}
+
+// appWriters is the repository an App installation token reads, for RealGitHub.trusts (#10756).
+type appWriters struct {
+	repo  string
+	id    int64
+	cache *AuthorWriteCache
+}
+
+// TrustWriters says g reads with an App installation token for repo (its ID is id). The App
+// sees a member whose organisation membership is private as CONTRIBUTOR or NONE, so for such
+// an author g asks GitHub whether they can write to repo, behind cache (#10756). Call it
+// before g is used.
+func (g *RealGitHub) TrustWriters(repo string, id int64, cache *AuthorWriteCache) {
+	g.writers = &appWriters{repo: repo, id: id, cache: cache}
+}
+
+// trusts is isTrusted, and with an installation token (TrustWriters) a person in repo whom
+// the association does not trust but who can write to it. Bots and strangers stay out; an
+// error from GitHub is no, and the log says why.
+func (g *RealGitHub) trusts(ctx context.Context, repo, association, login, typ string) bool {
+	if isTrusted(association, login, typ) {
+		return true
+	}
+	w := g.writers
+	bot := typ == "Bot" || strings.HasSuffix(login, "[bot]")
+	if w == nil || bot || login == "" || !strings.EqualFold(repo, w.repo) {
+		return false
+	}
+	write, err := w.cache.CanWrite(ctx, w.id, login, g.CanWrite)
+	if err != nil {
+		log.Printf("github: %s is not trusted in %s (association %s): the permission check failed: %v", login, repo, association, err)
+		return false
+	}
+	return write
+}
+
+// trustsIn is trusts for repo, for the GraphQL reads that work out trust from their nodes.
+func (g *RealGitHub) trustsIn(ctx context.Context, repo string) func(association, login, typ string) bool {
+	return func(association, login, typ string) bool { return g.trusts(ctx, repo, association, login, typ) }
 }

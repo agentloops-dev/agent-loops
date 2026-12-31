@@ -14,6 +14,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/browser"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/repoalias"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -34,6 +35,11 @@ type Daemon struct {
 	// (tellFolderChanged, #8956): a folder that moves to another project is told to every
 	// connection once, so the windows of the project it left hear it.
 	folderToldProject sync.Map
+
+	// authorWrite keeps GitHub's answers on whether an author can write to a repository, for the
+	// reads with the Project GitHub App's installation token (#10756); made at first use.
+	authorWriteOnce sync.Once
+	authorWrite     *githubmcp.AuthorWriteCache
 
 	// assessMu guards the files of the assessments (assessmentFiles).
 	assessMu sync.Mutex
