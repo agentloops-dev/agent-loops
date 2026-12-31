@@ -33,7 +33,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Launch the app with a clean environment](launch-the-app-with-a-clean-environment.md) — `open` from this session leaks CLAUDE_* into th…
 - [leftover-launchd-jobs-look-like-crashes](leftover-launchd-jobs-look-like-crashes.md) — An app that "keeps crashing" every ~60s with no crash report is usually a leftover launchctl-submitted helper 
 - [Local first, no cloud login](local-first-no-cloud-login.md) — every cloud service has a local version; backend store is plain files, no SQLite; client caches may use SQLite/IndexedDB (#6253)
-- [mac-swipe-walk-needs-hid-and-a-wide-window](mac-swipe-walk-needs-hid-and-a-wide-window.md) — Walking a trackpad swipe on a scratch window needs HID-tap scroll events with the window in front, and a windo
+- [mac-swipe-walk-needs-hid-and-a-wide-window](mac-swipe-walk-needs-hid-and-a-wide-window.md) — row swipes and the chat follow mode need HID with the window in front and wide; page Back/Forward and a chat pane swipe walk in process with walk.py button/swipe (#10546)
 - [Machines and groups](machines-and-groups.md) — Alex 2026-10-15: one user per machine, scopes control plane/user/project, approve-to-join; groups and bots removed (#10655)…
 - [message_session goes downward](message-session-goes-downward.md) — a session takes messages only from its starter; a lane reports by ending its turn, a lead messages only lanes it started
 - [model-menu-comes-from-the-acp-adapter](model-menu-comes-from-the-acp-adapter.md) — A missing or mislabelled model in the app's start form is almost always the globally installed ACP adapter lag

@@ -308,9 +308,6 @@ Added 2026-12-15 (`2026-12-15.md`).
 
 Added 2026-12-25 (#10527, the Mac batch of the housekeeping Swift audit):
 
-- `App/Sources/PageBackForward.swift` (`View.pageBackForward`, `PageBackForward`) and
-  `View.swipeBackForward` in `App/Sources/Chat/SwipeToShowPane.swift`: no caller since
-  #10240; a lost feature (mouse and swipe Back and Forward, #5784). Kept until #10546.
 - `App/Sources/WindowToast.swift`: no caller since #10240; #10523 restores it.
 - `AppModel.permissionsForSelection` and `elicitationForSelection` (#9915) were removed:
   the Needs you count reads `work.permissions` and `work.elicitations` itself

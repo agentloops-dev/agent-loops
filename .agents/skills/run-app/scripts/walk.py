@@ -26,6 +26,8 @@
     walk.py ROOT click TEXT [--count 2]          a click on TEXT's middle, for a tap gesture
     walk.py ROOT click --x X --y Y               a click at a point of the shot
     walk.py ROOT drag X Y TOX TOY                a drag with the button down, as a selection is made (#5155)
+    walk.py ROOT button back|forward X Y         the mouse's side button at a point of the shot (#10546)
+    walk.py ROOT swipe SIDEWAYS X Y              two fingers sideways at a point, SIDEWAYS points (+ is left to right, #10546)
     walk.py ROOT key return|escape|right|pageup|end|a… [--mods cmd,shift]   a key to the window
     walk.py ROOT info TEXT                       the match and what is above it: class, actions
     walk.py ROOT views [DEPTH] | layers [DEPTH] --view CLASS[#N]   when a shot or press goes wrong
@@ -214,6 +216,10 @@ def main(argv):
         args["key"] = positional[0]
     elif verb == "drag":
         args["x"], args["y"], args["toX"], args["toY"] = (float(v) for v in positional[:4])
+    elif verb == "button":
+        args["which"], args["x"], args["y"] = positional[0], float(positional[1]), float(positional[2])
+    elif verb == "swipe":
+        args["sideways"], args["x"], args["y"] = (float(v) for v in positional[:3])
     elif verb == "notify":
         args["method"] = positional[0]
         args["params"] = json.loads(positional[1]) if len(positional) > 1 else None
