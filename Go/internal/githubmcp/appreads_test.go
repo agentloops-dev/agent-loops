@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -36,7 +37,9 @@ const appAt = "2026-12-30T10:00:00Z"
 // appRoutes is one fake repository whose every item is by each of appPeople.
 func appRoutes() map[string]string {
 	routes := map[string]string{}
-	var pulls, issues, comments, events, nodes, rabbit []string
+	n := len(appPeople)
+	pulls, issues, events := make([]string, 0, n), make([]string, 0, n), make([]string, 0, n)
+	nodes, rabbit, comments := make([]string, 0, n), make([]string, 0, n), make([]string, 0, 2*n)
 	for i, p := range appPeople {
 		n := i + 1
 		u := fmt.Sprintf(`{"login": %q, "type": %q}`, p.login, p.typ)
@@ -138,6 +141,15 @@ func (f *appFakeGitHub) asked() map[string]int {
 	return out
 }
 
+// trustOf is each item's Trusted.
+func trustOf[T any](items []T, trusted func(T) bool) []bool {
+	out := make([]bool, 0, len(items))
+	for _, item := range items {
+		out = append(out, trusted(item))
+	}
+	return out
+}
+
 func TestAppTokenReadsTrustAPrivateMemberWhoCanWrite(t *testing.T) {
 	ctx := context.Background()
 	fake := newAppFakeGitHub(t, appRoutes())
@@ -156,85 +168,50 @@ func TestAppTokenReadsTrustAPrivateMemberWhoCanWrite(t *testing.T) {
 	}
 
 	open, err := g.OpenPRs(ctx, repo)
-	got := []bool{}
-	for _, p := range open {
-		got = append(got, p.Trusted)
-	}
+	got := trustOf(open, func(p OpenPR) bool { return p.Trusted })
 	check("OpenPRs", got, err)
 	if open[0].ProjectOccurrence == nil || open[2].ProjectOccurrence != nil {
 		t.Fatalf("the poll's pr.opened occurrence: the member's, not the stranger's: %+v", open)
 	}
 
 	merged, _, _, err := g.ClosedPRs(ctx, repo, since)
-	got = []bool{}
-	for _, p := range merged {
-		got = append(got, p.Trusted)
-	}
+	got = trustOf(merged, func(p MergedPR) bool { return p.Trusted })
 	check("ClosedPRs", got, err)
 
 	conflicts, err := g.ConflictPRs(ctx, repo)
-	got = []bool{}
-	for _, p := range conflicts {
-		got = append(got, p.Trusted)
-	}
+	got = trustOf(conflicts, func(p ConflictPR) bool { return p.Trusted })
 	check("ConflictPRs", got, err)
 
 	blocked, err := g.BlockedPRs(ctx, repo)
-	got = []bool{}
-	for _, p := range blocked {
-		got = append(got, p.Trusted)
-	}
+	got = trustOf(blocked, func(p BlockedPR) bool { return p.Trusted })
 	check("BlockedPRs", got, err)
 
 	reviewed, err := g.CodeRabbitPRs(ctx, repo)
-	got = []bool{}
-	for _, p := range reviewed {
-		got = append(got, p.Trusted)
-	}
+	got = trustOf(reviewed, func(p ReviewedPR) bool { return p.Trusted })
 	check("CodeRabbitPRs", got, err)
 
 	rabbit, _, err := g.CodeRabbitComments(ctx, repo, since)
-	got = []bool{}
-	for _, c := range rabbit {
-		got = append(got, c.Trusted)
-	}
+	got = trustOf(rabbit, func(c CodeRabbitComment) bool { return c.Trusted })
 	check("CodeRabbitComments (the pull request's author)", got, err)
 
 	reviews, err := g.PRReviews(ctx, repo, since, 0)
-	got = []bool{}
-	for _, r := range reviews {
-		got = append(got, r.Trusted)
-	}
+	got = trustOf(reviews, func(r PRReview) bool { return r.Trusted })
 	check("PRReviews", got, err)
 
 	opened, _, err := g.IssueActivity(ctx, repo, IssueOpened, since)
-	got = []bool{}
-	for _, a := range opened {
-		got = append(got, a.Trusted)
-	}
+	got = trustOf(opened, func(a IssueActivity) bool { return a.Trusted })
 	check("issue.opened", got, err)
 
 	commented, _, err := g.IssueActivity(ctx, repo, IssueCommented, since)
-	got = []bool{}
-	for _, a := range commented {
-		got = append(got, a.Trusted)
-	}
+	got = trustOf(commented, func(a IssueActivity) bool { return a.Trusted })
 	check("issue.commented", got, err)
 
 	closed, _, err := g.IssueActivity(ctx, repo, IssueClosed, since)
-	got = []bool{}
-	for _, a := range closed {
-		got = append(got, a.Trusted)
-	}
+	got = trustOf(closed, func(a IssueActivity) bool { return a.Trusted })
 	check("issue.closed by its author", got, err)
 
 	prComments, _, err := g.PRComments(ctx, repo, since, 0)
-	got = []bool{}
-	for _, c := range prComments {
-		if !c.Other {
-			got = append(got, c.Trusted)
-		}
-	}
+	got = trustOf(slices.DeleteFunc(prComments, func(c PRComment) bool { return c.Other }), func(c PRComment) bool { return c.Trusted })
 	check("PRComments", got, err)
 
 	// Eleven reads ask once for each author the association does not trust; never for a bot
