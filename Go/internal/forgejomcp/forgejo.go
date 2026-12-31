@@ -192,8 +192,7 @@ type Review struct {
 }
 
 func (r *Review) data() map[string]any {
-	return map[string]any{"pr": r.PR.json(), "reviewedAt": r.At,
-		"review": map[string]any{"author": r.Author, "state": r.State, "body": r.Body, "url": r.URL, "commit": r.Commit}}
+	return mcpevents.PRReviewedData(r.PR.json(), r.At, r.Author, r.State, r.Body, r.URL, r.Commit)
 }
 
 // PRComment is a comment on a pull request's conversation, not on a line of its diff
@@ -209,8 +208,7 @@ type PRComment struct {
 }
 
 func (c *PRComment) data() map[string]any {
-	return map[string]any{"pr": c.PR.json(), "commentedAt": c.At,
-		"comment": map[string]any{"author": c.Author, "url": c.URL, "body": c.Body}}
+	return mcpevents.PRCommentedData(c.PR.json(), c.At, c.Author, c.URL, c.Body)
 }
 
 // IssueKind is what happened to an issue.

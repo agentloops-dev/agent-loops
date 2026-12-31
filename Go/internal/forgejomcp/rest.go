@@ -1142,10 +1142,6 @@ func (f *RealForgejo) Reviews(ctx context.Context, repo, since string) ([]Review
 	return out, listed, nil
 }
 
-// agentMark starts a comment an agent posted as the person (#3860): pr.commented leaves it
-// out, as the github server does.
-const agentMark = "<!-- agent -->"
-
 // PRComments reads the repository's comments since (the listing issue.commented reads, shared
 // with it) for those on a pull request's conversation; each pull request is read once a poll,
 // shared by the comment's time.
@@ -1161,7 +1157,7 @@ func (f *RealForgejo) PRComments(ctx context.Context, repo, since string) ([]PRC
 	for i := range comments {
 		c := &comments[i]
 		listed = listed.Saw(c.CreatedAt)
-		if c.PullRequestURL == "" || mcpevents.Before(c.CreatedAt, since) || strings.HasPrefix(strings.TrimSpace(c.Body), agentMark) {
+		if c.PullRequestURL == "" || mcpevents.Before(c.CreatedAt, since) || mcpevents.ByAgent(c.Body) {
 			continue
 		}
 		number, err := strconv.Atoi(c.IssueURL[strings.LastIndex(c.IssueURL, "/")+1:])
