@@ -1274,7 +1274,7 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	if heldBefore != nil && request.Kind == heldBefore.Kind && request.Commands == nil {
 		request.Commands = jsonValue(heldBefore.Commands)
 	}
-	given, names, err := savedSecrets(&request, secretsBefore(heldBefore, connected), machine)
+	given, names, err := savedSecrets(&request, secretsBefore(heldBefore, connected, staged), machine)
 	if err != nil {
 		return ProviderSummary{}, err
 	}
@@ -1386,18 +1386,28 @@ func connectionOf(record *ProviderRecord, request *ProviderAdd, before *Provider
 	}
 }
 
-// secretsBefore is the provider as it was, for the secrets a save keeps: a guided AWS
-// connection (#9950) replaces the keys and the connection it had, which its machine keeps
-// already, also on a new carrier.
-func secretsBefore(before *ProviderRecord, connected *connectedSave) *ProviderRecord {
-	if before == nil || connected == nil || connected.aws == nil {
+// secretsBefore is the provider as it was, for the secrets a save keeps: a guided
+// connection gives its credential again, which its machine keeps already, also on a new
+// carrier (Reconnect with the old one offline, #10585). A guided AWS connection (#9950)
+// replaces the keys and the connection it had; an OAuth finish the names its machine said it
+// keeps; a staged Coder credential its token and connection.
+func secretsBefore(before *ProviderRecord, connected *connectedSave, staged string) *ProviderRecord {
+	if before == nil || connected == nil && staged == "" {
 		return before
 	}
+	var again []string
+	if connected != nil {
+		again = append(again, connected.names...)
+		if connected.aws != nil {
+			again = append(again, awsconnect.ConnectionSecret, awsconnect.KeySecret, awsconnect.SecretSecret,
+				awsconnect.SessionSecret)
+		}
+	}
+	if staged != "" {
+		again = append(again, coderconnect.TokenSecret, coderconnect.ConnectionSecret)
+	}
 	out := *before
-	out.SecretNames = slices.DeleteFunc(slices.Clone(before.SecretNames), func(n string) bool {
-		return n == awsconnect.ConnectionSecret || n == awsconnect.KeySecret || n == awsconnect.SecretSecret ||
-			n == awsconnect.SessionSecret
-	})
+	out.SecretNames = slices.DeleteFunc(slices.Clone(before.SecretNames), func(n string) bool { return slices.Contains(again, n) })
 	return &out
 }
 

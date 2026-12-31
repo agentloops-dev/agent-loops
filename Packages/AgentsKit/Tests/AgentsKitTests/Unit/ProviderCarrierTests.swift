@@ -75,4 +75,27 @@ struct ProviderCarrierTests {
         provider.machine = nil
         #expect(ProviderCarrier.cardLines(provider, noted: false).carrier == ProviderCarrier.notCarried)
     }
+
+    /// #10585: Reconnect with its carrier offline said choose a machine but showed none. It
+    /// asks which machine keeps the connection then, as Add does, and connects on the one chosen.
+    @Test func reconnectAsksForAKeeperOnlyWhenItsCarrierIsOffline() {
+        let online = [host("a", "attic"), host("b", "box")]
+        let provider = DaemonAPI.ProviderSummary(id: ProviderID(rawValue: "c"), name: "Coder", kind: "commands",
+                                                 preset: CoderSetupWords.preset, machine: MachineRef(rawValue: "b"),
+                                                 machineName: "box")
+        let chosen = MachineRef(rawValue: "a")
+        #expect(ProviderCarrier.asksKeeper(nil, choices: online))
+        #expect(ProviderCarrier.keeper(nil, chosen: chosen, choices: online) == chosen)
+        // Its carrier online: Reconnect stays on it and asks nothing.
+        #expect(!ProviderCarrier.asksKeeper(provider, choices: online))
+        #expect(ProviderCarrier.keeper(provider, chosen: chosen, choices: online) == MachineRef(rawValue: "b"))
+        // Offline: it asks, starts at an online one, and connects there.
+        let offline = [host("a", "attic")]
+        #expect(ProviderCarrier.asksKeeper(provider, choices: offline))
+        let start = ProviderCarrier.start(provider, choices: offline)
+        #expect(start == chosen)
+        #expect(ProviderCarrier.keeper(provider, chosen: start, choices: offline) == chosen)
+        // None online: nothing to connect on.
+        #expect(ProviderCarrier.keeper(provider, chosen: ProviderCarrier.start(provider, choices: []), choices: []) == nil)
+    }
 }

@@ -72,7 +72,7 @@ struct CodespacesConnect: View {
                         Text(Words.asksFor).appText(.supporting).foregroundStyle(.secondary)
                     }
                     Section {
-                        if reconnecting == nil {
+                        if asksKeeper {
                             CarrierKeeper(control: control, carrier: $carrier, title: Words.keeps, help: Words.keepsHelp,
                                           disabled: working) {
                                 VStack(alignment: .leading, spacing: 3) {
@@ -172,7 +172,13 @@ struct CodespacesConnect: View {
 
     // MARK: Calls
 
-    private var noCarrier: Bool { carrier == nil && reconnecting?.machine == nil }
+    private var noCarrier: Bool { keeperMachine == nil }
+
+    /// On Reconnect, only when its carrier is offline (#10585): then it moves to the one chosen.
+    private var asksKeeper: Bool { ProviderCarrier.asksKeeper(reconnecting, choices: control.carriers) }
+
+    /// The machine it connects on: its carrier while that is online, else the one chosen.
+    private var keeperMachine: MachineRef? { ProviderCarrier.keeper(reconnecting, chosen: carrier, choices: control.carriers) }
 
     private func stop() {
         signIn?.cancel()
@@ -197,7 +203,7 @@ struct CodespacesConnect: View {
         stop()
         failure = nil
         working = true
-        let request = DaemonAPI.ProviderOAuthStart(preset: Words.preset, machine: reconnecting?.machine ?? carrier,
+        let request = DaemonAPI.ProviderOAuthStart(preset: Words.preset, machine: keeperMachine,
                                                    id: reconnecting?.id, flow: Words.flow)
         signIn = Task {
             switch await control.oauthStart(request) {

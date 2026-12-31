@@ -70,7 +70,7 @@ struct GoogleConnect: View {
             header
             Form {
                 Section {
-                    if reconnecting == nil { keeper }
+                    if asksKeeper { keeper }
                     if reconnecting == nil { scopeFields }
                 }
                 Section { wayPicker }
@@ -239,7 +239,13 @@ struct GoogleConnect: View {
 
     // MARK: Calls
 
-    private var noCarrier: Bool { carrier == nil && reconnecting?.machine == nil }
+    private var noCarrier: Bool { keeperMachine == nil }
+
+    /// On Reconnect, only when its carrier is offline (#10585): then it moves to the one chosen.
+    private var asksKeeper: Bool { ProviderCarrier.asksKeeper(reconnecting, choices: control.carriers) }
+
+    /// The machine it connects on: its carrier while that is online, else the one chosen.
+    private var keeperMachine: MachineRef? { ProviderCarrier.keeper(reconnecting, chosen: carrier, choices: control.carriers) }
 
     private var ready: Bool {
         guard !working, !noCarrier else { return false }
@@ -268,7 +274,7 @@ struct GoogleConnect: View {
 
     /// The carrier says whether it is a Compute Engine VM with an identity (spec §2).
     private func discover() async {
-        guard let machine = reconnecting?.machine ?? carrier else { return }
+        guard let machine = keeperMachine else { return }
         discovering = true
         defer { discovering = false }
         switch await control.googleDiscover(machine) {
@@ -325,7 +331,7 @@ struct GoogleConnect: View {
         if let reconnecting {
             // Reconnect keeps the provider's own commands: only the way and its secret change.
             request = DaemonAPI.ProviderAdd(id: reconnecting.id, name: reconnecting.name, kind: .commands,
-                                            commands: nil, secrets: secrets)
+                                            commands: nil, machine: keeperMachine, secrets: secrets)
         } else {
             request = DaemonAPI.ProviderAdd(name: Words.providerName(project: id), kind: .commands,
                                             commands: Words.commands(project: id, zone: Words.zoneName(zone) ?? zone, way: way),
@@ -364,7 +370,7 @@ struct GoogleConnect: View {
         working = true
         let id = Words.projectID(project) ?? ""
         let request = DaemonAPI.ProviderOAuthStart(
-            preset: Words.preset, machine: reconnecting?.machine ?? carrier, id: reconnecting?.id,
+            preset: Words.preset, machine: keeperMachine, id: reconnecting?.id,
             commands: reconnecting == nil ? Words.commands(project: id, zone: Words.zoneName(zone) ?? zone, way: .oauth) : nil)
         signIn = Task {
             switch await control.oauthStart(request) {
