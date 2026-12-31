@@ -125,6 +125,9 @@ extension RemoteModel {
         HelperLimit.canStartNow(agent) && self.agent(agent.id, has: Capability.agentsStartNow1)
     }
 
+    /// What a command an agent ran has printed, as far as this phone heard it (#10544).
+    func terminalOutput(_ terminalID: String) -> String { work.terminalOutput[terminalID] ?? "" }
+
     func stop(_ agentID: UUID) async {
         await act(.stop, on: agentID, DaemonAPI.Method.agentsStop, DaemonAPI.AgentStopRequest(agentID: agentID))
     }

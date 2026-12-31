@@ -17651,6 +17651,20 @@ type TeamPerson struct {
 	You *bool `json:"you,omitzero"`
 }
 
+// agent/terminalOutput (#10544): what a terminal the host runs for an agent's runtime (ACP terminal/create) printed, sent only to the connections showing the agent. At most 64 KiB of chunk in one notification; when more came, the last part is kept and whole is true.
+type TerminalOutputNotification struct {
+	AgentID UUID `json:"agentID"`
+
+	// The terminal's ID, as the tool call's terminal content names it. Unique within its agent only.
+	TerminalID string `json:"terminalID"`
+
+	// What the terminal printed since the last notification, or with whole everything it still holds.
+	Chunk string `json:"chunk"`
+
+	// When true, chunk replaces what the client holds for the terminal instead of following it: some output was dropped, or a connection came to show the agent.
+	Whole *bool `json:"whole,omitzero"`
+}
+
 // clients/pairTerminal's answer: the code, once a person approved it; else the open request it waits on, and the words to say while it waits.
 type TerminalPairingReply struct {
 	// A one-use client code, as loops auth login takes it.

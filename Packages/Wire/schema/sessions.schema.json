@@ -1952,6 +1952,33 @@
       ],
       "additionalProperties": false
     },
+    "TerminalOutputNotification": {
+      "type": "object",
+      "description": "agent/terminalOutput (#10544): what a terminal the host runs for an agent's runtime (ACP terminal/create) printed, sent only to the connections showing the agent. At most 64 KiB of chunk in one notification; when more came, the last part is kept and whole is true.",
+      "properties": {
+        "agentID": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        },
+        "terminalID": {
+          "type": "string",
+          "description": "The terminal's ID, as the tool call's terminal content names it. Unique within its agent only."
+        },
+        "chunk": {
+          "type": "string",
+          "description": "What the terminal printed since the last notification, or with whole everything it still holds."
+        },
+        "whole": {
+          "type": "boolean",
+          "description": "When true, chunk replaces what the client holds for the terminal instead of following it: some output was dropped, or a connection came to show the agent."
+        }
+      },
+      "required": [
+        "agentID",
+        "terminalID",
+        "chunk"
+      ],
+      "additionalProperties": false
+    },
     "ToolCall": {
       "type": "object",
       "properties": {
