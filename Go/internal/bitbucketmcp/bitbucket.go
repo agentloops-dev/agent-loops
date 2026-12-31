@@ -186,8 +186,7 @@ type PRComment struct {
 }
 
 func (c *PRComment) data() map[string]any {
-	return map[string]any{"pr": c.PR.json(), "commentedAt": c.At,
-		"comment": map[string]any{"author": c.Author, "url": c.URL, "body": c.Body}}
+	return mcpevents.PRCommentedData(c.PR.json(), c.At, c.Author, c.URL, c.Body)
 }
 
 // Issue is an issue as the issue events name it. Bitbucket's issues have no labels: Labels

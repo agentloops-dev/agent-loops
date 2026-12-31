@@ -63,12 +63,15 @@ type fakeForgejo struct {
 	diffs  map[int]string
 	thread map[int][]obj
 	server *httptest.Server
+	// reads counts each GET by its path, without its query.
+	reads map[string]int
 }
 
 func newFake(t *testing.T) *fakeForgejo {
 	f := &fakeForgejo{t: t, timeline: map[int][]obj{}, reviews: map[int][]obj{}, lines: map[int][]obj{}, statuses: map[string]obj{},
 		jobs: map[int][]obj{}, logs: map[string]string{}, rerunning: map[int]bool{}, files: map[int][]obj{}, diffs: map[int]string{}, thread: map[int][]obj{},
-		perms: map[string]string{"alex": "admin", "dev": "write", "reader": "read"}, me: "alex", collaborators: map[string]bool{}}
+		perms: map[string]string{"alex": "admin", "dev": "write", "reader": "read"}, me: "alex", collaborators: map[string]bool{},
+		reads: map[string]int{}}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
 	return f
@@ -163,6 +166,9 @@ func (f *fakeForgejo) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := r.URL.Path
+	if r.Method == http.MethodGet {
+		f.reads[p]++
+	}
 	if r.Method == http.MethodPost {
 		f.servePost(w, r, p)
 		return

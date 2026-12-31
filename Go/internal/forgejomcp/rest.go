@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,6 +42,8 @@ type RealForgejo struct {
 	members map[string]member
 	// unmergeable is when each open pull request's head was first seen not mergeable.
 	unmergeable map[string]time.Time
+	// decisions is whether each open pull request's reviews ask for changes, by its update time.
+	decisions map[string]reviewDecision
 }
 
 type sharedBody struct {
@@ -84,7 +87,7 @@ const DefaultBase = "https://codeberg.org/"
 func NewRealForgejo(base string, token func() string, repo func(ctx context.Context) (string, error)) *RealForgejo {
 	return &RealForgejo{Base: BaseURL(base), Token: token, Repo: repo, Client: &http.Client{Timeout: 30 * time.Second},
 		recent: map[string]sharedBody{}, running: map[string]*fetch{}, sharing: sharedFor, members: map[string]member{},
-		unmergeable: map[string]time.Time{}}
+		unmergeable: map[string]time.Time{}, decisions: map[string]reviewDecision{}}
 }
 
 // BaseURL is base as Forgejo's root with a trailing slash: codeberg.org when empty, https://
@@ -628,6 +631,11 @@ func (f *RealForgejo) OpenPRs(ctx context.Context, repo string) ([]OpenPR, error
 	if err != nil {
 		return nil, err
 	}
+	return f.openPRs(ctx, repo, list)
+}
+
+// openPRs is list as OpenPRs gives it, one for each, in its order.
+func (f *RealForgejo) openPRs(ctx context.Context, repo string, list []pullJSON) ([]OpenPR, error) {
 	out := make([]OpenPR, 0, len(list))
 	for i := range list {
 		p := &list[i]
@@ -715,15 +723,31 @@ func (f *RealForgejo) status(ctx context.Context, repo, sha string) (combinedJSO
 	return c, err
 }
 
+// passedStatus says whether a combined status passed: success, or warning (passed, with a
+// warning), as Forgejo combines them.
+func passedStatus(state string) bool { return state == "success" || state == "warning" }
+
 // FailedChecks reads the combined status of the head of each of the maxChecked open pull
 // requests updated last: Forgejo has no list of failed checks for a repository.
 func (f *RealForgejo) FailedChecks(ctx context.Context, repo, since string) ([]FailedChecks, Listed, error) {
+	return f.headChecks(ctx, repo, since, failedStatus, failedStatus)
+}
+
+// PassedChecks reads the same combined statuses as FailedChecks (shared with it for sharedFor),
+// for the heads whose checks all passed (#6294). A head with no status yet has not passed.
+func (f *RealForgejo) PassedChecks(ctx context.Context, repo, since string) ([]FailedChecks, Listed, error) {
+	return f.headChecks(ctx, repo, since, passedStatus, func(string) bool { return false })
+}
+
+// headChecks is the open pull requests whose head's combined status is one that wants takes,
+// with the statuses that listed takes (the failed ones) and the newest time of all of them.
+func (f *RealForgejo) headChecks(ctx context.Context, repo, since string, wants, listed func(string) bool) ([]FailedChecks, Listed, error) {
 	pulls, err := f.openPulls(ctx, repo)
 	if err != nil {
 		return nil, Listed{}, err
 	}
 	var out []FailedChecks
-	var listed Listed
+	var seen Listed
 	for i := range pulls[:min(maxChecked, len(pulls))] {
 		p := &pulls[i]
 		if p.Head.SHA == "" {
@@ -733,26 +757,11 @@ func (f *RealForgejo) FailedChecks(ctx context.Context, repo, since string) ([]F
 		if err != nil {
 			return nil, Listed{}, err
 		}
-		if !failedStatus(c.State) {
+		if !wants(c.State) {
 			continue
 		}
-		d := FailedChecks{PR: p.pr(), HeadSHA: p.Head.SHA, Failed: []Check{}}
-		for _, s := range c.Statuses {
-			if !failedStatus(s.State) {
-				continue
-			}
-			if at := mcpevents.Normalized(s.UpdatedAt); at > d.At {
-				d.At = at
-			}
-			d.Failed = append(d.Failed, Check{Name: s.Context, URL: s.TargetURL})
-			if d.RunURL == "" {
-				d.RunName, d.RunURL = s.Context, s.TargetURL
-				if m := actionsRun.FindStringSubmatch(s.TargetURL); m != nil {
-					d.RunID, _ = strconv.Atoi(m[1])
-				}
-			}
-		}
-		listed = listed.Saw(d.At)
+		d := headCheck(p, &c, listed)
+		seen = seen.Saw(d.At)
 		if d.At == "" || mcpevents.Before(d.At, since) {
 			continue
 		}
@@ -761,7 +770,125 @@ func (f *RealForgejo) FailedChecks(ctx context.Context, repo, since string) ([]F
 		}
 		out = append(out, d)
 	}
-	return out, listed, nil
+	return out, seen, nil
+}
+
+// headCheck is a head's checks from its combined status: the statuses listed takes as Failed,
+// At the newest time of those (of every status when listed takes none), and the run the first
+// of them links to.
+func headCheck(p *pullJSON, c *combinedJSON, listed func(string) bool) FailedChecks {
+	d := FailedChecks{PR: p.pr(), HeadSHA: p.Head.SHA, Failed: []Check{}}
+	anyListed := false
+	for _, s := range c.Statuses {
+		anyListed = anyListed || listed(s.State)
+	}
+	for _, s := range c.Statuses {
+		if anyListed && !listed(s.State) {
+			continue
+		}
+		if at := mcpevents.Normalized(s.UpdatedAt); at > d.At {
+			d.At = at
+		}
+		if anyListed {
+			d.Failed = append(d.Failed, Check{Name: s.Context, URL: s.TargetURL})
+		}
+		if d.RunURL == "" {
+			d.RunName, d.RunURL = s.Context, s.TargetURL
+			if m := actionsRun.FindStringSubmatch(s.TargetURL); m != nil {
+				d.RunID, _ = strconv.Atoi(m[1])
+			}
+		}
+	}
+	return d
+}
+
+// BlockedPRs is OpenPRs with, for each of the maxChecked updated last that pr.blocked can raise
+// (#6294), its head's failed statuses and whether a review asks for changes. The status read is
+// the one checks.failed and checks.passed make, shared for sharedFor; the reviews are read again
+// only when the pull request was updated, as a review updates it.
+func (f *RealForgejo) BlockedPRs(ctx context.Context, repo string) ([]OpenPR, error) {
+	list, err := f.openPulls(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	out, err := f.openPRs(ctx, repo, list)
+	if err != nil {
+		return nil, err
+	}
+	checked := 0
+	for i := range out {
+		o, p := &out[i], &list[i]
+		if o.SkipsBlocked || p.Head.SHA == "" || checked == maxChecked {
+			continue
+		}
+		checked++
+		c, err := f.status(ctx, repo, p.Head.SHA)
+		if err != nil {
+			return nil, err
+		}
+		o.ChecksRunning = c.State == "pending"
+		for _, s := range c.Statuses {
+			if failedStatus(c.State) && failedStatus(s.State) {
+				o.FailedChecks = append(o.FailedChecks, mcpevents.FailedCheck{Name: s.Context, URL: s.TargetURL})
+			}
+		}
+		if o.ChangesRequested, o.ReviewURL, err = f.changesRequested(ctx, repo, p); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// reviewDecision is whether a pull request's reviews ask for changes, as of an update time.
+type reviewDecision struct {
+	asked bool
+	url   string
+}
+
+// changesRequested says whether a reviewer's last review that approved or asked for changes,
+// not dismissed, asks for changes, and that review's link. It is kept by the pull request's
+// update time, at most maxUnmergeable of them.
+func (f *RealForgejo) changesRequested(ctx context.Context, repo string, p *pullJSON) (bool, string, error) {
+	key := fmt.Sprintf("%s#%d@%s", repo, p.Number, mcpevents.Normalized(p.UpdatedAt))
+	f.mu.Lock()
+	kept, ok := f.decisions[key]
+	f.mu.Unlock()
+	if ok {
+		return kept.asked, kept.url, nil
+	}
+	reviews, err := f.reviewsOf(ctx, repo, p)
+	if err != nil {
+		return false, "", err
+	}
+	slices.SortStableFunc(reviews, func(a, b reviewJSON) int { return a.ID - b.ID })
+	last := map[string]*reviewJSON{}
+	for i := range reviews {
+		r := &reviews[i]
+		if r.User != nil && (r.State == "APPROVED" || r.State == "REQUEST_CHANGES") {
+			last[strings.ToLower(r.User.Login)] = r
+		}
+	}
+	var d reviewDecision
+	for i := range reviews {
+		r := &reviews[i]
+		if l := last[loginOf(r.User)]; l == r && r.State == "REQUEST_CHANGES" && !r.Dismissed {
+			d = reviewDecision{asked: true, url: r.HTMLURL}
+		}
+	}
+	f.mu.Lock()
+	if len(f.decisions) >= maxUnmergeable {
+		f.decisions = map[string]reviewDecision{}
+	}
+	f.decisions[key] = d
+	f.mu.Unlock()
+	return d.asked, d.url, nil
+}
+
+func loginOf(u *user) string {
+	if u == nil {
+		return ""
+	}
+	return strings.ToLower(u.Login)
 }
 
 // issuesSince are the repository's issues (not pull requests) updated at or after since, in
@@ -936,8 +1063,8 @@ func (f *RealForgejo) commentedIssue(ctx context.Context, repo string, number in
 // reviewComments are a pull request's line comments, in every review updated at or after
 // since; every review when since is "".
 func (f *RealForgejo) reviewComments(ctx context.Context, repo string, p *pullJSON, since string) ([]reviewCommentJSON, error) {
-	var reviews []reviewJSON
-	if err := f.getAsOf(ctx, fmt.Sprintf("%s/pulls/%d/reviews?limit=%d", repoPath(repo), p.Number, perPage), p.UpdatedAt, &reviews); err != nil {
+	reviews, err := f.reviewsOf(ctx, repo, p)
+	if err != nil {
 		return nil, err
 	}
 	var out []reviewCommentJSON
@@ -957,6 +1084,103 @@ func (f *RealForgejo) reviewComments(ctx context.Context, repo string, p *pullJS
 		out = append(out, comments...)
 	}
 	return out, nil
+}
+
+// reviewsOf is a pull request's reviews, shared by its update time: unchanged, its reviews are too.
+func (f *RealForgejo) reviewsOf(ctx context.Context, repo string, p *pullJSON) ([]reviewJSON, error) {
+	var reviews []reviewJSON
+	err := f.getAsOf(ctx, fmt.Sprintf("%s/pulls/%d/reviews?limit=%d", repoPath(repo), p.Number, perPage), p.UpdatedAt, &reviews)
+	return reviews, err
+}
+
+// Reviews reads the reviews of the open pull requests updated since (the listing
+// ReviewComments reads, shared with it): a review updates its pull request. A pending, a
+// dismissed and an empty comment review are left out.
+func (f *RealForgejo) Reviews(ctx context.Context, repo, since string) ([]Review, Listed, error) {
+	pulls, listed, err := newest(ctx, f, repoPath(repo)+"/pulls?state=all&sort=recentupdate", since,
+		func(p pullJSON) string { return p.UpdatedAt })
+	if err != nil {
+		return nil, Listed{}, err
+	}
+	var out []Review
+	for i := range pulls {
+		p := &pulls[i]
+		if p.State != "open" {
+			continue
+		}
+		reviews, err := f.reviewsOf(ctx, repo, p)
+		if err != nil {
+			return nil, Listed{}, err
+		}
+		for j := range reviews {
+			r := &reviews[j]
+			state, ok := reviewStates[r.State]
+			at := r.SubmittedAt
+			if at == "" {
+				at = r.UpdatedAt
+			}
+			if !ok || r.Dismissed || (state == "commented" && strings.TrimSpace(r.Body) == "") || at == "" || mcpevents.Before(at, since) {
+				continue
+			}
+			trusted := !p.fork()
+			if trusted {
+				if trusted, err = f.trusted(ctx, repo, r.User); err != nil {
+					return nil, Listed{}, err
+				}
+			}
+			link, author := r.HTMLURL, ""
+			if link == "" {
+				link = p.HTMLURL
+			}
+			if r.User != nil {
+				author = r.User.Login
+			}
+			out = append(out, Review{ID: r.ID, At: at, PR: p.pr(), Author: author, State: state, Body: clip(r.Body),
+				URL: link, Commit: r.CommitID, Trusted: trusted})
+		}
+	}
+	return out, listed, nil
+}
+
+// PRComments reads the repository's comments since (the listing issue.commented reads, shared
+// with it) for those on a pull request's conversation; each pull request is read once a poll,
+// shared by the comment's time.
+func (f *RealForgejo) PRComments(ctx context.Context, repo, since string) ([]PRComment, Listed, error) {
+	path := fmt.Sprintf("%s/issues/comments?since=%s", repoPath(repo), url.QueryEscape(since))
+	comments, truncated, err := all[commentJSON](ctx, f, path)
+	if err != nil {
+		return nil, Listed{}, err
+	}
+	listed := Listed{Truncated: truncated}
+	var out []PRComment
+	pulls := map[int]pullJSON{}
+	for i := range comments {
+		c := &comments[i]
+		listed = listed.Saw(c.CreatedAt)
+		if c.PullRequestURL == "" || mcpevents.Before(c.CreatedAt, since) || mcpevents.ByAgent(c.Body) {
+			continue
+		}
+		number, err := strconv.Atoi(c.IssueURL[strings.LastIndex(c.IssueURL, "/")+1:])
+		if err != nil {
+			continue
+		}
+		p, ok := pulls[number]
+		if !ok {
+			if err := f.getAsOf(ctx, fmt.Sprintf("%s/pulls/%d", repoPath(repo), number), c.CreatedAt, &p); err != nil {
+				return nil, Listed{}, err
+			}
+			pulls[number] = p
+		}
+		trusted := !p.fork()
+		if trusted {
+			if trusted, err = f.trusted(ctx, repo, &c.User); err != nil {
+				return nil, Listed{}, err
+			}
+		}
+		out = append(out, PRComment{ID: c.ID, At: c.CreatedAt, PR: p.pr(), Author: c.User.Login, Body: clip(c.Body),
+			URL: c.HTMLURL, Trusted: trusted})
+	}
+	return out, listed, nil
 }
 
 // ReviewComments reads the reviews of the pull requests updated since: Forgejo has no list of
