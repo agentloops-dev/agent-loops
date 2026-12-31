@@ -3353,6 +3353,9 @@ type CoderOperation struct {
 	// #9831: the machine set-up (machines/list's setupId) that sets up its workspace over coder ssh from the carrier: create, then Install Agents (its SSH check first), then join. Re-run on a failed set-up keeps the operation and the workspace and gives a new set-up ID.
 	SetupId *string `json:"setupId,omitzero"`
 
+	// #10584: the steps of setupId as the control plane keeps them, also after a step failed or the set-up was cancelled, while no machine joined from it. Never stored with the operation.
+	Setup *MachineSetup `json:"setup,omitzero"`
+
 	// reserved: kept, not sent to Coder. dispatched: the create is on its way. unknown: Coder's answer was lost; it is looked up by name until it is found, and never made again. created, adopted (a lookup found the workspace this operation made) or selected (an existing workspace): the workspace is known. failed: refused before Coder made anything. mismatch: a workspace with the name is not this operation's; a person resolves it. cancelled: stopped; any workspace is kept. abandoned: a person gave up an unknown outcome.
 	State string `json:"state"`
 

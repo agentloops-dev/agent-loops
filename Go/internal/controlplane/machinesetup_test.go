@@ -633,6 +633,26 @@ func TestMachineSetupJoinDeadlineSurvivesControlPlaneRestart(t *testing.T) {
 	})
 }
 
+// A guided Coder set-up's join wait keeps InstallFirst through a restart (#10584): the
+// listing of its workspace running never says Join machine runs ahead of Create machine.
+func TestACoderJoinWaitKeepsInstallFirst(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	const host = "coder-join-wait"
+	p.s.madeStep(host, rep(wire.MachineSetupStepIDCreate, wire.MachineSetupStateRunning))
+	p.s.keepJoinWait(providers.JoinWait{Host: host, Name: "dev-box", Provider: "coder-1",
+		Workspace: "w1", Deadline: time.Now().Add(time.Hour), InstallFirst: true})
+	var found *providers.JoinWait
+	for _, wait := range p.s.joinWaits() {
+		if wait.Host == host {
+			found = &wait
+		}
+	}
+	if found == nil || !found.InstallFirst {
+		t.Fatalf("wait: %+v", found)
+	}
+}
+
 func TestNewMachineRequiresPullableProjects(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())

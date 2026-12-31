@@ -339,6 +339,9 @@ public extension DaemonAPI {
         public var buildId: String?
         /// The machine set-up that takes its workspace the rest of the way (#9831).
         public var setupId: String?
+        /// The steps of setupId while no machine joined from it, also once one failed or the
+        /// set-up was cancelled (#10584).
+        public var setup: MachineSetup?
         /// reserved, dispatched, unknown, created, adopted, selected, failed, mismatch,
         /// cancelled or abandoned.
         public var state: String
@@ -350,7 +353,8 @@ public extension DaemonAPI {
         public var updatedAt: Date
         public init(id: String, provider: ProviderID, choice: String, name: String, organizationId: String? = nil,
                     ownerId: String? = nil, templateId: String? = nil, templateVersionId: String? = nil,
-                    workspaceId: String? = nil, buildId: String? = nil, setupId: String? = nil, state: String,
+                    workspaceId: String? = nil, buildId: String? = nil, setupId: String? = nil,
+                    setup: MachineSetup? = nil, state: String,
                     cancelRequested: Bool? = nil, reason: String? = nil, code: String? = nil,
                     startedAt: Date = Date(), updatedAt: Date = Date()) {
             self.id = id
@@ -364,6 +368,7 @@ public extension DaemonAPI {
             self.workspaceId = workspaceId
             self.buildId = buildId
             self.setupId = setupId
+            self.setup = setup
             self.state = state
             self.cancelRequested = cancelRequested
             self.reason = reason

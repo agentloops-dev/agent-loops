@@ -769,7 +769,8 @@ func (s *Service) joinWaits() []providers.JoinWait {
 				continue
 			}
 			waits = append(waits, providers.JoinWait{Host: host, Name: st.JoinName,
-				Provider: st.Provider, Workspace: st.Workspace, Deadline: deadline, Tracked: st.PendingJoin != nil})
+				Provider: st.Provider, Workspace: st.Workspace, Deadline: deadline, Tracked: st.PendingJoin != nil,
+				InstallFirst: st.InstallFirst})
 		} else if join != nil && join.State == wire.MachineSetupStateFailed {
 			waits = append(waits, providers.JoinWait{Host: host, Name: st.JoinName,
 				Provider: st.Provider, Workspace: st.Workspace, Failure: join.Error})
