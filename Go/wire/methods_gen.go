@@ -422,6 +422,7 @@ var NotifyAgentPermission = Notification[PermissionNotification]{"agent/permissi
 var NotifyAgentRemoved = Notification[AgentRemovedNotification]{"agent/removed"}
 var NotifyAgentResuming = Notification[ResumingNotification]{"agent/resuming"}
 var NotifyAgentShowFile = Notification[ShowFileNotification]{"agent/showFile"}
+var NotifyAgentTerminalOutput = Notification[TerminalOutputNotification]{"agent/terminalOutput"}
 var NotifyAgentSettingsChanged = Notification[AgentSettingsChanged]{"agentSettings/changed"}
 var NotifyAgentsDraftOptions = Notification[DraftOptionsNotification]{"agents/draftOptions"}
 var NotifyAttentionChanged = Notification[AttentionNotification]{"attention/changed"}

@@ -541,6 +541,9 @@ public enum DaemonAPI {
         public static let runtimeChanged = "runtime/changed"
         public static let runtimeAccountChanged = "runtime/account"
         public static let agentElicitation = "agent/elicitation"
+        /// What a terminal the host runs for an agent printed (#10544). Sent only to the
+        /// connections showing the agent. `TerminalOutputNotification`.
+        public static let agentTerminalOutput = "agent/terminalOutput"
         /// An agent has asked that a file be shown. Unlike a suggested prompt, which
         /// goes on the agent's record, this is an event: a window that is not there to
         /// hear it has missed nothing, because the moment it was about has passed.
@@ -2240,6 +2243,24 @@ public enum DaemonAPI {
             self.agentID = agentID
             self.requestID = requestID
             self.request = request
+        }
+    }
+
+    /// `agent/terminalOutput` (#10544): sent only to the connections showing the agent.
+    public struct TerminalOutputNotification: Codable, Sendable {
+        public var agentID: UUID
+        /// Unique within its agent only (the host's `term-1`, `term-2`…).
+        public var terminalID: String
+        public var chunk: String
+        /// `chunk` is everything the terminal still holds, not the next piece of it: the host
+        /// dropped some output, or the connection has just started showing the agent.
+        public var whole: Bool?
+
+        public init(agentID: UUID, terminalID: String, chunk: String, whole: Bool? = nil) {
+            self.agentID = agentID
+            self.terminalID = terminalID
+            self.chunk = chunk
+            self.whole = whole
         }
     }
 

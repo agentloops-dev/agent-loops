@@ -49,6 +49,9 @@ final class AppModel {
     }
     /// Whether the host has listed its accounts yet: until then no session is told its account is gone.
     private(set) var accountProfilesRead = false
+    /// What the terminals the host runs for an agent have printed so far (#10544). The
+    /// kit's, so a phone shows the same (033).
+    var terminalOutput: [String: String] { work.terminalOutput }
     var isConnected = false
     /// Whether the daemon's list of folders has arrived at least once. Until it has,
     /// an empty sidebar means "not yet", not "none".

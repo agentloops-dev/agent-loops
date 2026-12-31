@@ -47,6 +47,7 @@ public enum Capability {
     public static let chatContinueInNewSession1 = "chat.continue-in-new-session/1"
     public static let chatContinueOnAccount1 = "chat.continue-on-account/1"
     public static let chatContinueWhenBack1 = "chat.continue-when-back/1"
+    public static let chatTerminalOutput1 = "chat.terminal-output/1"
     public static let clientPermissions1 = "client-permissions/1"
     public static let clientTeam1 = "client.team/1"
     public static let clientWire1 = "client.wire/1"
@@ -726,6 +727,7 @@ public enum Capability {
         "agent/removed": "agent/1",
         "agent/resuming": "agent/1",
         "agent/showFile": "agent/1",
+        "agent/terminalOutput": "chat.terminal-output/1",
         "agentSettings/changed": "agent-settings/1",
         "agents/draftOptions": "agents/1",
         "attention/changed": "attention/1",

@@ -803,7 +803,61 @@ struct AgentsModelTests {
         TurnSummary(id: UUID(), start: start, end: start + 1, ask: nil)
     }
 
-    /// An entry for another chat is not read past its agentID (#203).
+    /// What a command prints is kept per terminal, by its tail (#10544).
+    @Test func aCommandsOutputIsKeptPerTerminalAndByItsTail() throws {
+        let model = AgentsModel()
+        let id = UUID()
+        model.watching = id
+        func say(_ terminal: String, _ chunk: String, whole: Bool? = nil) throws {
+            model.apply(DaemonAPI.Notification.agentTerminalOutput,
+                        try notification(DaemonAPI.TerminalOutputNotification(agentID: id, terminalID: terminal,
+                                                                             chunk: chunk, whole: whole)))
+        }
+        try say("t1", "one ")
+        try say("t2", "other")
+        try say("t1", "two")
+        #expect(model.terminalOutput["t1"] == "one two")
+        #expect(model.terminalOutput["t2"] == "other")
+
+        let long = String(repeating: "a", count: AgentsModel.terminalOutputLimit) + "END"
+        try say("t1", long)
+        #expect(model.terminalOutput["t1"]?.count == AgentsModel.terminalOutputLimit)
+        #expect(model.terminalOutput["t1"]?.hasSuffix("END") == true)
+
+        // What a host sends a chat coming into view is the terminal whole, in place of what was held.
+        try say("t1", "everything so far", whole: true)
+        #expect(model.terminalOutput["t1"] == "everything so far")
+    }
+
+    /// Output is kept for the chat on screen only (#203, #10544), bounded as a whole, the
+    /// least recently written terminal going first.
+    @Test func outputIsKeptForTheChatOnScreenAndBoundedOldestFirst() throws {
+        let model = AgentsModel()
+        let watched = UUID(), other = UUID()
+        model.watching = watched
+        func say(_ agent: UUID, _ terminal: String, _ chunk: String) throws {
+            model.apply(DaemonAPI.Notification.agentTerminalOutput,
+                        try notification(DaemonAPI.TerminalOutputNotification(agentID: agent, terminalID: terminal, chunk: chunk)))
+        }
+        try say(other, "theirs", "not on screen")
+        #expect(model.terminalOutput["theirs"] == nil)
+
+        // Each terminal is kept to its limit, so this many full ones fill the budget.
+        let full = String(repeating: "b", count: AgentsModel.terminalOutputLimit)
+        let fit = AgentsModel.terminalOutputBudget / AgentsModel.terminalOutputLimit
+        for index in 0 ..< fit { try say(watched, "t\(index)", full) }
+        #expect(model.terminalOutput.count == fit)
+        try say(watched, "last", full)
+        #expect(model.terminalOutput["t0"] == nil)
+        #expect(model.terminalOutput["t1"] != nil)
+        #expect(model.terminalOutput.values.reduce(0) { $0 + $1.utf8.count } <= AgentsModel.terminalOutputBudget)
+
+        // Another chat opened: the last one's output goes with it.
+        model.watching = other
+        #expect(model.terminalOutput.isEmpty)
+    }
+
+    /// An entry or terminal output for another chat is not read past its agentID (#203).
     @Test func anEntryForAnotherChatIsSkippedBeforeItIsDecoded() throws {
         let shown = UUID(), other = UUID()
         let entry = try notification(DaemonAPI.EntryNotification(
@@ -816,6 +870,13 @@ struct AgentsModelTests {
         }
         guard case .entry? = AgentsModel.read(DaemonAPI.Notification.agentEntry, entry, showing: other) else {
             Issue.record("the open chat's entry was skipped"); return
+        }
+        let output = try notification(DaemonAPI.TerminalOutputNotification(agentID: other, terminalID: "term-1", chunk: "hi"))
+        guard case .skipped? = AgentsModel.read(DaemonAPI.Notification.agentTerminalOutput, output, showing: shown) else {
+            Issue.record("terminal output for another chat was read"); return
+        }
+        guard case .terminalOutput? = AgentsModel.read(DaemonAPI.Notification.agentTerminalOutput, output, showing: other) else {
+            Issue.record("the open chat's terminal output was skipped"); return
         }
     }
 

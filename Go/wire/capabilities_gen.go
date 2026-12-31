@@ -46,6 +46,7 @@ const CapChatBranch1 = "chat.branch/1"
 const CapChatContinueInNewSession1 = "chat.continue-in-new-session/1"
 const CapChatContinueOnAccount1 = "chat.continue-on-account/1"
 const CapChatContinueWhenBack1 = "chat.continue-when-back/1"
+const CapChatTerminalOutput1 = "chat.terminal-output/1"
 const CapClientPermissions1 = "client-permissions/1"
 const CapClientTeam1 = "client.team/1"
 const CapClientWire1 = "client.wire/1"
@@ -725,6 +726,7 @@ var HostCapabilities = pairs([][2]string{
 	{"agent/removed", "agent/1"},
 	{"agent/resuming", "agent/1"},
 	{"agent/showFile", "agent/1"},
+	{"agent/terminalOutput", "chat.terminal-output/1"},
 	{"agentSettings/changed", "agent-settings/1"},
 	{"agents/draftOptions", "agents/1"},
 	{"attention/changed", "attention/1"},
@@ -785,6 +787,7 @@ var HostNotifications = set([]string{
 	"agent/removed",
 	"agent/resuming",
 	"agent/showFile",
+	"agent/terminalOutput",
 	"agentSettings/changed",
 	"agents/draftOptions",
 	"attention/changed",
