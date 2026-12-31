@@ -29,7 +29,17 @@ public final class LocalCopyKeeper {
 
     /// Every machine kept, drawn at once: each one whose host has not listed it yet.
     public func drawMachines() async {
-        let machines = await copy.machinesRead()
+        let machines = await Task.detached(priority: .userInitiated) { [copy] in copy.machinesRead() }.value
+        take(machines)
+    }
+
+    /// The same, read on this thread, for a client whose first frame should draw the list (#10121): the Remote at
+    /// launch, where waiting for the main actor to come back drew an empty list first and the rows a frame later.
+    public func drawMachinesNow() {
+        take(copy.machinesRead())
+    }
+
+    private func take(_ machines: [(machine: LocalCopy.Machine, at: Date)]) {
         guard let work else { return }
         for (machine, at) in machines where listed?.contains(machine.host) ?? true { work.takeCopy(machine, readAt: at) }
     }

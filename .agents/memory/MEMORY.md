@@ -118,3 +118,4 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Agents sign up, never ask for credentials](agents-sign-up-never-ask-for-credentials.md) — Alex 2026-12-23: own accounts via agentloops@fastmail.com; only SMS, passkey, root MFA go to Alex (#10356)
 - [Platform connector tests: two parts](platform-connector-tests-two-parts.md) — Alex 2026-12-25 (#10531): local first (scratch app + plane, tunnel, test App and repo), then production on control.agentloops.dev; results per part on the issue
 - [Stop a turn by its seq](stop-a-turn-by-its-seq.md) — #10712: cancelTurn(seq) checks and stops under one l.mu hold; a stale barge-in stopped the next (voice) turn
+- [Remote launch marks](remote-launch-marks.md) — Debug -walk Remote logs perf steps since launch; first-list = first idle run loop, gated by the connection (#10121)

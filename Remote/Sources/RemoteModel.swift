@@ -373,6 +373,7 @@ final class RemoteModel {
     /// The device's model, or with `scene` the model of an iPad scene that holds its own
     /// project (#9521), which starts at `scene.project`.
     init(link: any DaemonLink, scene: OwnScene? = nil) {
+        if scene == nil { LaunchMarks.mark("model") }
         baseLink = link
         ownsDevice = scene == nil
         notifier = DeviceNotifier(takesBanners: scene == nil)
@@ -395,11 +396,14 @@ final class RemoteModel {
             // The scene's own project, kept by the scene and not in the defaults.
             pickedProject = scene.project
         } else {
-            // At once, so the list and a chat restored at launch draw before the Mac answers.
+            // Before the first frame (#10121), so the list and a chat restored at launch draw before the Mac answers,
+            // and the first frame draws the rows rather than grey bars that a second frame replaces.
             // An unpaired device has none: a forget deletes it.
             let localCopy = LocalCopyKeeper(copy: .remote(), work: work)
             self.localCopy = localCopy
-            Task { await localCopy.drawMachines() }
+            LaunchMarks.mark("copy")
+            localCopy.drawMachinesNow()
+            LaunchMarks.mark("copy-drawn")
             Self.sweepShared()
         }
         #if DEBUG
@@ -424,6 +428,7 @@ final class RemoteModel {
             self?.phoneFolder = nil
             self?.open(agentID)
         }
+        if scene == nil { LaunchMarks.mark("model-made") }
         notifier.openNeed = { [weak self] token in self?.open(needToken: token) }
         notifier.answer = { [weak self] token, quick, typed in
             await self?.answerFromBanner(token, quick, typed: typed) ?? false
