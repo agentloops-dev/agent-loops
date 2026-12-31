@@ -875,11 +875,11 @@ func (d *Daemon) setNeedsApproval(r wire.SecretNeedsApprovalRequest) error {
 			}
 			return Invalid("%s is not set on this machine.", r.Name)
 		}
-		if err := d.sealSecretAgain(home, r.Name, v, "", true); err != nil {
+		if err := d.sealSecretAgain(home, r.Name, v, sealedSecretsHere(home)[r.Name].From, true); err != nil {
 			return Invalid("%s was not changed: %s", r.Name, err.Error())
 		}
 		log.Printf("sealed secrets: %s turned on Ask before use", r.Name)
-		d.mcpChanged()
+		d.flagChanged(home, r.Name)
 		return nil
 	}
 	if s, ok := sealedSecretsHere(home)[r.Name]; ok && s.NoAsk {
@@ -895,12 +895,24 @@ func (d *Daemon) setNeedsApproval(r wire.SecretNeedsApprovalRequest) error {
 		}
 		return nil
 	}
-	if err := d.sealSecretAgain(home, r.Name, v, "", false); err != nil {
+	if err := d.sealSecretAgain(home, r.Name, v, sealedSecretsHere(home)[r.Name].From, false); err != nil {
 		return Invalid("%s was not changed: %s", r.Name, err.Error())
 	}
 	log.Printf("sealed secrets: %s turned off Ask before use", r.Name)
-	d.mcpChanged()
+	d.flagChanged(home, r.Name)
 	return nil
+}
+
+// flagChanged follows a flag sealed again here. The record keeps where it came from
+// (#10620): before, it lost from "agent", so an agent's secret was not offered again, and
+// the person's adopted copy, with the flag it was saved with, later wrote over the change.
+// An agent's secret has no offer now, so it goes to the person's apps again with the new
+// flag, and that offer replaces the one before.
+func (d *Daemon) flagChanged(home, name string) {
+	d.mcpChanged()
+	if _, ok := d.waitingAgentSecret(home, name); ok {
+		d.goJob("offerWaitingAgentSecrets", func() { d.offerWaitingAgentSecrets() })
+	}
 }
 
 // isUserSecret is whether name is a secret of the person's (Status ▸ Secrets): its flag is its client's to seal.

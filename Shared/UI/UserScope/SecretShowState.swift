@@ -100,6 +100,16 @@ final class SecretShowState {
         }
     }
 
+    /// The value, from this client's own copy, to seal again with Ask before use moved (#10620):
+    /// the switch changes the flag without the value typed again. It never shows or copies it.
+    /// Nil when there is no copy here, no key, or a control plane before `reseal`: then the
+    /// person types the value in Edit, as before.
+    func valueToSealAgain(_ row: DaemonAPI.UserSecretRow, on control: DaemonClient?) async -> String? {
+        let value = await fetch(row, purpose: .reseal, part: nil, account: nil, on: control)
+        if value == nil { problems[row.name] = nil }
+        return value
+    }
+
     /// Drops the value shown: Hide, the 30 seconds, the pane closing, the window going to the back.
     func hide() {
         hideTask?.cancel()

@@ -133,3 +133,55 @@ func TestLocalSecretsRemoveTakesAnAgentsSaveOut(t *testing.T) {
 		t.Fatal("an agent's or a stranger's connection may remove this machine's secrets")
 	}
 }
+
+// #10620: an agent's save (ask_secret) with Ask before use, turned off on this machine, reads at
+// once: list_secrets and agents-secret no longer ask. The record stays the agent's, with no
+// offer, so it goes to the person's apps again with the flag off, and an old offer with the
+// flag on does not come back over the change.
+func TestTurningAskOffOnAnAgentsSaveKeepsItTheAgentsAndReads(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	personalHomeFor(t, home)
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	const name, value = "AWS_ROOT_TOTP_SEED", "scratch-10620-not-a-real-seed"
+	if err := d.saveAgentSecret("", name, value, true); err != nil {
+		t.Fatal(err)
+	}
+	d.noteOffer(name, "offer-with-ask-on")
+	if !d.secretIsSealed("", name) {
+		t.Fatal("an agent's save with Ask before use does not ask")
+	}
+
+	if err := d.setNeedsApproval(wire.SecretNeedsApprovalRequest{Name: name, NeedsApproval: false}); err != nil {
+		t.Fatal(err)
+	}
+	s := sealedSecretsHere(home)[name]
+	if !s.NoAsk || s.From != sealedFromAgent || s.Offer != "" {
+		t.Fatalf("after Ask before use off: %+v", s)
+	}
+	if _, ok := d.waitingAgentSecret(home, name); !ok {
+		t.Fatal("it is not offered again with the flag off")
+	}
+	if d.secretIsSealed("", name) {
+		t.Fatal("agents-secret still asks")
+	}
+	for _, l := range secretLines(t, d) {
+		if l.Name == name && l.NeedsApproval {
+			t.Fatal("list_secrets still says needsApproval")
+		}
+	}
+	got, err := d.terminalValue(home, name)
+	if err != nil || got.Value == nil || *got.Value != value {
+		t.Fatalf("the value does not read: %v", err)
+	}
+
+	// On again: still the agent's, and it asks.
+	if err := d.setNeedsApproval(wire.SecretNeedsApprovalRequest{Name: name, NeedsApproval: true}); err != nil {
+		t.Fatal(err)
+	}
+	if s := sealedSecretsHere(home)[name]; s.NoAsk || s.From != sealedFromAgent || !d.secretIsSealed("", name) {
+		t.Fatalf("after Ask before use on: %+v", s)
+	}
+}
