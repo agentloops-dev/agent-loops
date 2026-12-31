@@ -38,6 +38,9 @@ final class ControlSettingsModel {
     private(set) var poolPrices: [ProviderID: [String: Double]] = [:]
     /// Said when an action was refused, in the words the control plane used.
     var problem: String?
+    /// Said after Remove or Reconnect when a Coder key or grant stays live in Coder (#10586):
+    /// the control plane's words name it and say how to revoke it. The person closes it.
+    var notRevoked: String?
     private(set) var isReachable = false
     /// The person's machine groups (#7972), on this connection.
     let machineGroups: MachineGroupsModel
@@ -267,7 +270,10 @@ final class ControlSettingsModel {
         let before = Set(providers.map(\.id))
         let add = DaemonAPI.ProviderAdd(id: request.id, name: name, kind: .commands, machine: staged.machine, staged: staged.staged)
         do {
-            _ = try await client.call(request.id == nil ? DaemonAPI.Method.providersAdd : DaemonAPI.Method.providersUpdate, add)
+            let saved = try await client.call(request.id == nil ? DaemonAPI.Method.providersAdd : DaemonAPI.Method.providersUpdate,
+                                              add, returning: DaemonAPI.ProviderSummary.self)
+            // Reconnect…: the old key stays live in Coder when it could not revoke itself.
+            notRevoked = saved.notRevoked
         } catch {
             return .failure(Self.oauthRefusal(error))
         }
@@ -481,8 +487,20 @@ final class ControlSettingsModel {
         return answer
     }
 
+    /// providers/remove. A guided Coder provider's key or grant that stays live in Coder is
+    /// said after it (#10586).
     func removeProvider(_ id: ProviderID) async {
-        await perform(DaemonAPI.Method.providersRemove, DaemonAPI.ProviderRequest(id: id))
+        do {
+            let removed = try await client.call(DaemonAPI.Method.providersRemove, DaemonAPI.ProviderRequest(id: id),
+                                                returning: DaemonAPI.ProviderRemoved.self)
+            notRevoked = removed.notRevoked
+            problem = nil
+        } catch let error as JSONRPCError {
+            problem = HostProblem.controlRefusal(error)
+        } catch {
+            problem = "The control plane cannot be reached."
+        }
+        await refresh()
     }
 
     /// Links a host to a workspace. A host that joined with the command has no ssh host key

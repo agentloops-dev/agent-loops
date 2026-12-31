@@ -565,14 +565,17 @@ func (c *carriedProviders) end(provider string) {
 
 // keep is providers/keepSecrets. Never logged.
 func (c *carriedProviders) keep(request wire.ProviderSecretsKeep) wire.ProviderCarried {
+	// The old Coder key a new one replaces, when Coder did not revoke it (#10586).
+	notRevoked := ""
 	if staged := deref(request.Staged); staged != "" {
 		// A Coder credential providers/stage checked (#9829), kept before the secrets given.
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		_, err := c.coder.Keep(ctx, string(request.Provider), staged)
+		_, words, err := c.coder.Keep(ctx, string(request.Provider), staged)
 		cancel()
 		if err != nil {
 			return carriedFailure(err)
 		}
+		notRevoked = words
 		log.Printf("providers: kept a Coder credential for %s", request.Provider)
 	}
 	if err := c.store.Set(string(request.Provider), c.oauth.Pasted(request.Secrets)); err != nil {
@@ -583,7 +586,7 @@ func (c *carriedProviders) keep(request wire.ProviderSecretsKeep) wire.ProviderC
 	}
 	c.end(string(request.Provider))
 	log.Printf("providers: kept secrets for %s", request.Provider)
-	return wire.ProviderCarried{}
+	return carriedResult(wire.ProviderRemoved{NotRevoked: optionalString(notRevoked)}, nil)
 }
 
 // forget is providers/forget.
@@ -596,9 +599,11 @@ func (c *carriedProviders) forget(provider string) wire.ProviderCarried {
 	if err := c.oauth.Revoke(ctx, provider); err != nil {
 		log.Printf("providers: %s's connection was not revoked: %v", provider, err)
 	}
+	notRevoked := ""
 	if err := c.coder.Revoke(ctx, provider); err != nil {
-		// #9829: the person revokes it in Coder; the secrets here go all the same.
+		// #9829, #10586: said to the person, who revokes it in Coder; the secrets here go all the same.
 		log.Printf("providers: %s's Coder credential was not revoked in Coder: %v", provider, err)
+		notRevoked = err.Error()
 	}
 	cancel()
 	// A guided AWS session (#9950) goes from memory; one AWS gave lasts until it ends.
@@ -607,7 +612,7 @@ func (c *carriedProviders) forget(provider string) wire.ProviderCarried {
 		return carriedError("This machine could not delete the provider's secrets.")
 	}
 	log.Printf("providers: forgot %s", provider)
-	return wire.ProviderCarried{}
+	return carriedResult(wire.ProviderRemoved{NotRevoked: optionalString(notRevoked)}, nil)
 }
 
 // installProgress says a step of an install this machine runs to the control plane

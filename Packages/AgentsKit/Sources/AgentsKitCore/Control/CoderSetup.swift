@@ -172,6 +172,14 @@ public extension DaemonAPI {
         }
     }
 
+    /// `providers/remove`'s result (#10586): when the provider's Coder key or grant was not
+    /// revoked in Coder, words that name it and say how to revoke it. Nil when it was, or
+    /// there was none, and from an older control plane, which answers `{}`.
+    struct ProviderRemoved: Codable, Sendable, Hashable {
+        public var notRevoked: String?
+        public init(notRevoked: String? = nil) { self.notRevoked = notRevoked }
+    }
+
     /// A Coder workspace in New Machine's list (#9830).
     struct CoderWorkspace: Codable, Sendable, Hashable, Identifiable {
         public var id: String

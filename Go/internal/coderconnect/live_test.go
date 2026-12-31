@@ -86,12 +86,12 @@ func TestLiveCoder(t *testing.T) {
 	if _, cred, err := c.Stage(ctx, deployment, MethodSession, member, true); err != nil || !strings.HasSuffix(cred.Scopes[0], "all") {
 		t.Fatalf("a session: %v %+v", err, cred)
 	}
-	_, err = c.Keep(ctx, "p1", id)
+	_, _, err = c.Keep(ctx, "p1", id)
 	must(t, err)
 	rotated := token(OperateScopes...)
 	id, _, err = c.Stage(ctx, deployment, MethodToken, rotated, false)
 	must(t, err)
-	_, err = c.Keep(ctx, "p1", id)
+	_, _, err = c.Keep(ctx, "p1", id)
 	must(t, err)
 	// An operate token can't delete itself (no api_key scope): the revoke is said pending,
 	// with Coder's token page, and the key works until it expires or the person deletes it.

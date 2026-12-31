@@ -14163,6 +14163,11 @@ type ProviderOptions struct {
 	Aws *ProviderAWSOptions `json:"aws,omitzero"`
 }
 
+// providers/remove's result, and a carrier's result to providers/forget and providers/keepSecrets (#10586): notRevoked, when the provider's Coder key or grant was not revoked in Coder, in words for the person that name the key and say how to revoke it. Empty when it was revoked or there was nothing to revoke.
+type ProviderRemoved struct {
+	NotRevoked *string `json:"notRevoked,omitzero"`
+}
+
 // providers/remove, providers/refresh, providers/options (with no `id`, the default provider). #9830: for a guided Coder provider, providers/options reads one page of the person's workspaces (`cursor`), then the templates they may use in `organization` (`templateCursor`), and the parameters of `template`'s active version; providers/refresh reads the page at `cursor` again. #9951: for a guided AWS EC2 provider, providers/options gives `aws`, and providers/refresh reads its linked instances again by their IDs, 50 to a call.
 type ProviderRequest struct {
 	ID *ProviderID `json:"id,omitzero"`
@@ -14316,6 +14321,9 @@ type ProviderSummary struct {
 
 	// The ssh public key of the machine that carries it, as that machine said in its last hello (#8093): its machine groups' member installs sign in with it, so the pool template must let it in. Absent when that machine has no key, and from an older machine or control plane.
 	MachineSSHPublicKey *string `json:"machineSSHPublicKey,omitzero"`
+
+	// Only on providers/update's answer (#10586): the provider's old Coder key or grant was not revoked in Coder when the new credential was kept, in words for the person that name the key and say how to revoke it.
+	NotRevoked *string `json:"notRevoked,omitzero"`
 }
 
 // providers/deleteWorkspace (#4610): one of a provider's workspaces that no machine is linked to.

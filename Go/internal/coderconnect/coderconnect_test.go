@@ -320,11 +320,11 @@ func TestStageKeepRotateAndRevoke(t *testing.T) {
 	if values, ok := c.StagedValues(id); !ok || values[TokenSecret] != "k1-scoped" {
 		t.Fatalf("%v", values)
 	}
-	kept, err := c.Keep(ctx, "p1", id)
+	kept, _, err := c.Keep(ctx, "p1", id)
 	if err != nil || kept.Generation != 0 {
 		t.Fatalf("%v %+v", err, kept)
 	}
-	if _, err := c.Keep(ctx, "p1", id); code(err) != Expired {
+	if _, _, err := c.Keep(ctx, "p1", id); code(err) != Expired {
 		t.Fatalf("a staged ID is kept once: %v", err)
 	}
 	// A rotation: a new scoped key for the same account replaces it, then the old one goes.
@@ -333,7 +333,7 @@ func TestStageKeepRotateAndRevoke(t *testing.T) {
 	f.mu.Unlock()
 	id, _, err = c.Stage(ctx, f.url(), MethodToken, "k3-new", false)
 	must(t, err)
-	kept, err = c.Keep(ctx, "p1", id)
+	kept, _, err = c.Keep(ctx, "p1", id)
 	if err != nil || kept.Generation != 1 || store.Values("p1")[TokenSecret] != "k3-new" {
 		t.Fatalf("%v %+v", err, kept)
 	}
@@ -348,7 +348,7 @@ func TestStageKeepRotateAndRevoke(t *testing.T) {
 	// A session is the person's own sign-in: it is never revoked.
 	id, _, err = c.Stage(ctx, f.url(), MethodSession, "k2-session", false)
 	must(t, err)
-	_, err = c.Keep(ctx, "p2", id)
+	_, _, err = c.Keep(ctx, "p2", id)
 	must(t, err)
 	must(t, c.Revoke(ctx, "p2"))
 	if len(f.deleted) != 2 {
@@ -361,10 +361,71 @@ func TestStageKeepRotateAndRevoke(t *testing.T) {
 	f.mu.Unlock()
 	id, _, err = c.Stage(ctx, f.url(), MethodToken, "k4-again", false)
 	must(t, err)
-	_, err = c.Keep(ctx, "p3", id)
+	_, _, err = c.Keep(ctx, "p3", id)
 	must(t, err)
 	if err := c.Revoke(ctx, "p3"); err == nil || !strings.Contains(err.Error(), "/settings/tokens") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// TestAScopedKeyThatCannotRevokeItselfIsSaid is #10586: on Coder a scoped key gets 404 for
+// its own key, so Reconnect's old key and Remove's key stay live; both say so, name the key
+// and say how to revoke it.
+func TestAScopedKeyThatCannotRevokeItselfIsSaid(t *testing.T) {
+	f := newFakeCoder(t)
+	c := NewCarrier(&memStore{})
+	ctx := context.Background()
+	id, _, err := c.Stage(ctx, f.url(), MethodToken, "k1-scoped", false)
+	must(t, err)
+	_, notRevoked, err := c.Keep(ctx, "p1", id)
+	if err != nil || notRevoked != "" {
+		t.Fatalf("a first key replaces none: %q %v", notRevoked, err)
+	}
+	// Reconnect with a new scoped key: the old one stays live, and that is said.
+	f.mu.Lock()
+	f.keys["k3-new"] = true
+	f.mu.Unlock()
+	id, _, err = c.Stage(ctx, f.url(), MethodToken, "k3-new", false)
+	must(t, err)
+	_, notRevoked, err = c.Keep(ctx, "p1", id)
+	must(t, err)
+	for _, want := range []string{"did not revoke its key on " + strings.TrimPrefix(f.url(), "http://"),
+		"a scoped key cannot delete itself", "key ID k1", "`coder tokens remove dragon-rider`", f.url() + "/settings/tokens"} {
+		if !strings.Contains(notRevoked, want) {
+			t.Fatalf("Reconnect's words %q do not say %q", notRevoked, want)
+		}
+	}
+	if len(f.deleted) != 0 {
+		t.Fatalf("%v", f.deleted)
+	}
+	// Remove: the same for the key it has now.
+	err = c.Revoke(ctx, "p1")
+	if err == nil || !strings.Contains(err.Error(), "key ID k3") || !strings.Contains(err.Error(), "coder tokens remove dragon-rider") {
+		t.Fatalf("Remove's words: %v", err)
+	}
+	// Coder not reached: said as well.
+	f.server.Close()
+	if err := c.Revoke(ctx, "p1"); err == nil || !strings.Contains(err.Error(), "did not answer") {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestNotRevokedWords(t *testing.T) {
+	expires := time.Date(2027, 1, 6, 12, 0, 0, 0, time.UTC)
+	got := NotRevoked("https://coder.acme.dev", MethodToken, "", "Mac, which keeps the key, is offline", expires)
+	want := "Dragon Rider did not revoke its key on coder.acme.dev: Mac, which keeps the key, is offline. " +
+		"The key dragon-rider (the name Dragon Rider's command gives it) works until 6 Jan 2027. " +
+		"Revoke it with `coder tokens remove dragon-rider`, or delete it at https://coder.acme.dev/settings/tokens."
+	if got != want {
+		t.Fatalf("%q", got)
+	}
+	if got := NotRevoked("https://coder.acme.dev", MethodOAuth, "", "Coder answered 500", time.Time{}); !strings.Contains(got, "OAuth2 apps page") {
+		t.Fatalf("%q", got)
+	}
+	for _, method := range []string{MethodSession, MethodCLI} {
+		if got := NotRevoked("https://coder.acme.dev", method, "", "x", time.Time{}); got != "" {
+			t.Fatalf("%s is the person's own sign-in: %q", method, got)
+		}
 	}
 }
 
@@ -467,7 +528,7 @@ func TestAnExpiredTokenIsExpired(t *testing.T) {
 	c := NewCarrier(store)
 	id, _, err := c.Stage(context.Background(), f.url(), MethodToken, "k1-scoped", false)
 	must(t, err)
-	_, err = c.Keep(context.Background(), "p1", id)
+	_, _, err = c.Keep(context.Background(), "p1", id)
 	must(t, err)
 	c.Now = func() time.Time { return f.expires.Add(time.Hour) }
 	if _, err := c.Fresh(context.Background(), "p1"); code(err) != Expired {
