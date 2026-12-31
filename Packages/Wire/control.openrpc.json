@@ -92,6 +92,11 @@
       "description": "The control plane still reads user/setSettings as 0.19.0 sent it. user/5 (#5259): a client may send the part environment, which an older control plane does not know (user/4, user/sealedSecret, shipped in 0.19.0 without it). user/6 (#5573): it may also send the parts person, auto and retention, which an older control plane refuses; the Mac then sends them to each machine itself."
     },
     {
+      "name": "user/4",
+      "by": "control",
+      "description": "The control plane still answers user/sealedSecret with purpose reveal or copy (#5114). user/8 (#10620): it also takes purpose reseal, which an older control plane refuses; the Mac then opens Edit for the value, as before."
+    },
+    {
       "name": "user/6",
       "by": "control",
       "description": "The control plane accepts the legacy user/setSettings writes, including Auto settings without an expected revision."
@@ -6755,7 +6760,7 @@
     },
     {
       "name": "user/sealedSecret",
-      "x-capability": "user/4",
+      "x-capability": "user/8",
       "description": "A person's own client: its own sealed copy of one of the person's secrets, to reveal or copy (#5112, #5114), or to seal again with Ask before use turned on or off (reseal, #10620). Only the person's paired clients with a key reach it; a bot's is refused notPermitted. The audit entry (Revealed secret NAME, Copied the CVC of card NAME, … of account SERVICE (ADDRESS), Changed Ask before use of secret NAME) is written first, with the name and never the value, and nothing is given back when it is not written. noSuchSecret when there is no such secret; noClientCopy when the control plane keeps no copy for this client yet. No agent, machine or MCP tool gets it.",
       "tags": [
         {
