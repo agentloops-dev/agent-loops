@@ -979,6 +979,12 @@ func (d *Daemon) reportPresence(c *Client, r *wire.PresenceReport) {
 	if r.Active && r.Watching != nil && (was == nil || *was != *r.Watching) {
 		d.markRead(*r.Watching)
 	}
+	// A chat that comes into view gets what its terminals still hold (#10544).
+	for id := range shown {
+		if !before.shown[id] {
+			d.resendTerminals(id)
+		}
+	}
 	d.reconsider()
 }
 

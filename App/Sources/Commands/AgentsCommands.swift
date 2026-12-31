@@ -134,6 +134,12 @@ struct AgentsCommands: Commands {
         guard let project = window?.locked else { return nil }
         return model.projectGroup(project)?.main
     }
+    /// The folder on this Mac that Bring Back from a Machine… comes into: of the key folder's project.
+    private var bringBackTarget: DaemonAPI.FolderSummary? {
+        guard let keyFolder else { return nil }
+        let group = model.allProjectGroups.first { $0.folders.contains { $0.key == keyFolder.key } }
+        return model.bringBackTarget(group?.folders ?? [keyFolder])
+    }
 
     /// The sidebar's pages, in its order (#10019): ⌘1 to ⌘8, Needs you first (#10430).
     private var pages: [(title: String, item: SidebarItem)] {
@@ -205,6 +211,15 @@ struct AgentsCommands: Commands {
             .keyboardShortcut(",", modifiers: [.command, .option, .control])
             .disabled(keyFolder == nil)
             .needsProject(needsProject)
+            // The key window's project's branches back from a server into its folder on this
+            // Mac (#1473, #10545); only while a server can bring them back.
+            if !model.bringBackSources.isEmpty {
+                Button(MachinePickerAsk.bringBackMenu) {
+                    if let bringBackTarget { keyRequests.askBringBack(into: bringBackTarget, from: model.bringBackSources) }
+                }
+                .disabled(bringBackTarget == nil)
+                .needsProject(needsProject)
+            }
         }
 
         // A Markdown page's text (#1419), as Safari and Preview have it.

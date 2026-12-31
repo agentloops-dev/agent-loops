@@ -463,6 +463,12 @@ struct AllProjectsWindow: View {
                         Button(AllProjectsFilter.openProjectWindow(filterName)) {
                             openWindow(id: AllProjectsWindowScene.projectID, value: project)
                         }
+                        // The project's branches back from a server into its folder on this Mac (#1473, #10545).
+                        if let target = model.bringBackTarget(model.projectGroup(project)?.folders ?? []) {
+                            Button(MachinePickerAsk.bringBackMenu) {
+                                requests.askBringBack(into: target, from: model.bringBackSources)
+                            }
+                        }
                     }
                 } label: {
                     Text(filterName)
@@ -570,6 +576,10 @@ private struct MainWindowFolderSheets: ViewModifier {
             }
             // The project's settings or one folder's, over the window (066, #3280).
             .settingsSheets(state.requests)
+            // The machine picker of Add Folder On…, Clone Folder On… and Bring Back from a
+            // Machine… (#5621), and the Bring back sheet a pick opens (#1473, #10545).
+            .machinePickerSheet(state.requests)
+            .bringBackSheet(state.requests)
     }
 }
 
@@ -700,6 +710,15 @@ private struct AllProjectsSidebarList: View {
             }
             pageRow(MainWindowArtifactsPage.title, icon: "archivebox", tag: .allArtifacts, subEntries: [],
                     needsYou: artifactsCompeting)
+            }
+            // Branches on their way back from another machine, and what came (#4640, #10545):
+            // only while there is one, on every page, as the old sidebar had them.
+            ForEach(model.bringBacks) { bringBack in
+                BringingBackRow(bringBack: bringBack)
+                    .appText(.supporting)
+                    .padding(.horizontal, Paper.Space.s)
+                    .listRowInsets(EdgeInsets())
+                    .selectionDisabled()
             }
             if !model.firstListDrawn {
                 PaperRowSkeleton(share: 0.7)

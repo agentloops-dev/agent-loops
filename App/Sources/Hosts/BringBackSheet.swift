@@ -13,10 +13,38 @@ struct BringBackFromHostRequest: Identifiable, Hashable {
     var id: String { "\(host.rawValue) \(folder.path)" }
 }
 
+/// Bring Back from a Machine… (#1473, #10545): on the menu bar's File menu and on the project
+/// filter's menu. It brings a project's branches back into its folder on this Mac.
+enum BringBackMenu {
+    /// The folder of `folders` that a bring-back comes into: the first on this Mac that is
+    /// there. Nil when the project has none on this Mac.
+    static func target(_ folders: [DaemonAPI.FolderSummary],
+                       onThisMac: (MachineRef) -> Bool) -> DaemonAPI.FolderSummary? {
+        folders.first { onThisMac($0.host) && $0.exists }
+    }
+}
+
+extension WindowRequests {
+    /// The machine picker of Bring Back from a Machine…, with `sources`; a pick opens the
+    /// Bring back sheet for `folder` from that machine.
+    func askBringBack(into folder: DaemonAPI.FolderSummary, from sources: [MachineRef]) {
+        machinePicker = .bringBack(sources) { [weak self] machine in
+            self?.bringBackFromHost = BringBackFromHostRequest(folder: folder.folder.folder, from: folder.host, host: machine)
+        }
+    }
+}
+
 extension AppModel {
     /// The reachable servers from which this Mac can bring a folder back.
     var bringBackSources: [MachineRef] {
         hosts.servers.filter { $0 != .mac && !isOnThisMac($0) && !hostUnreachable($0) && !hosts.settingUp($0) }
+    }
+
+    /// The folder of `folders` that Bring Back from a Machine… comes into, or nil when the
+    /// project has no folder on this Mac or no machine can bring it back.
+    func bringBackTarget(_ folders: [DaemonAPI.FolderSummary]) -> DaemonAPI.FolderSummary? {
+        guard !bringBackSources.isEmpty else { return nil }
+        return BringBackMenu.target(folders) { $0 == .mac || isOnThisMac($0) }
     }
 
     /// What the host has at `destination`.

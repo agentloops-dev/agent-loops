@@ -167,6 +167,21 @@
       ]
     },
     {
+      "name": "agent/terminalOutput",
+      "x-capability": "chat.terminal-output/1",
+      "x-notification": true,
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/sessions.schema.json#/definitions/TerminalOutputNotification"
+          }
+        }
+      ]
+    },
+    {
       "name": "agents/answerSandbox",
       "x-capability": "agents/1",
       "tags": [

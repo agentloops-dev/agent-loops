@@ -9,8 +9,10 @@ description: Bring branches and uncommitted changes from a server into a Git rep
 Work done on the server does not come to this Mac until you push it, or bring it back.
 **Bring Back from a Machine…** brings the server's branches into the repository on this Mac.
 
-1. Right-click the folder, or the worktree under **Worktrees** on **Machines ▸ This
-   Mac**, choose **Bring Back from a Machine…**, then select the server.
+1. Choose the project in the project menu at the top left of the main window, then choose
+   **Bring Back from a Machine…** in that menu. Or open a session of the project and choose
+   **File ▸ Bring Back from a Machine…**. Then select the server. The item shows only when the
+   project has a folder on this Mac and a server is online.
 2. Check **Folder on ‹server›**. It starts at `~/‹name of the folder›`. Press Return after you change it.
 3. Choose the branches to bring back. The branch that is checked out on the server is chosen
    at first. A branch that this Mac does not have is made.
@@ -18,7 +20,8 @@ Work done on the server does not come to this Mac until you push it, or bring it
    **Include uncommitted changes from ‹server›**. It is off at first. The changes come back
    only to a folder that has the same branch checked out, and that folder must have no
    uncommitted changes.
-5. Click **Bring Back**. The sheet says which branches moved forward.
+5. Click **Bring Back**. A row under **Places** in the sidebar shows the progress. Then it
+   says which branches moved forward, or why it stopped, with **Try Again**. Click × to remove the row.
 
 Only the commits that this Mac does not have come back. A branch moves forward only, also
 in a worktree that has it checked out. A bring back never overwrites work done on this Mac.

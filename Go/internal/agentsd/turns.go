@@ -91,6 +91,9 @@ type live struct {
 	// evidence is what this turn's commands printed and what it replied, for a sandbox
 	// that could not start (sandboxfailure.go).
 	evidence turnEvidence
+	// terminals is what its runtime's terminals printed, on its way to the chats that show
+	// it (terminaloutput.go, #10544).
+	terminals terminalStream
 	// failure is the turn's typed failure and rateLimit the latest plan window the
 	// runtime reported (limits.go); lastSent the turn's prompt, sent again after a rate
 	// limit as resend, which is not recorded twice; rateLimitStreak and rateLimitAttempts

@@ -479,7 +479,6 @@ type client struct {
 	env       []string
 	mu        sync.Mutex
 	terminals map[string]*terminal
-	next      int
 	// allowedEdits is each file the person just allowed an edit to on the runtime's own
 	// card, and when (ACPSession.allowedEdits).
 	allowedEdits map[string]time.Time
@@ -1025,9 +1024,25 @@ func writeRequest(asked, path, content string) sdk.RequestPermissionRequest {
 
 // MARK: terminals the runtime asks for (terminal/*)
 
+// TerminalSink is a Sink that also hears what each terminal the runtime asked for prints
+// (#10544), for the chat's terminal row. It is called on the terminal's own goroutine, with
+// bytes it may keep, and must not block.
+type TerminalSink interface {
+	TerminalOutput(terminalID string, chunk []byte)
+}
+
 // terminalOutputMost is the most output a terminal keeps, whatever limit the runtime asks
 // for: as much as a terminal's scrollback holds.
 const terminalOutputMost = 4 << 20
+
+// terminalTag and terminalCount make each terminal's ID unique (#10544): the chat holds a
+// terminal's output by its ID, and a runtime session numbering its own from 1 put a later
+// turn's output under an earlier one's. The tag, from the time the host started, differs
+// from one start of the host to the next.
+var (
+	terminalTag   = fmt.Sprintf("%x", time.Now().UnixMilli()%(1<<32))
+	terminalCount atomic.Int64
+)
 
 type terminal struct {
 	cmd *exec.Cmd
@@ -1038,14 +1053,21 @@ type terminal struct {
 	limit  int
 	done   chan struct{}
 	status *sdk.TerminalExitStatus
+	// id and heard pass each write on to the sink (#10544); heard is nil when the sink does
+	// not listen.
+	id    string
+	heard func(id string, chunk []byte)
 }
 
 func (t *terminal) Write(b []byte) (int, error) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	t.out = append(t.out, b...)
 	if len(t.out) > t.limit {
 		t.out = t.out[len(t.out)-t.limit/2:]
+	}
+	t.mu.Unlock()
+	if t.heard != nil && len(b) > 0 {
+		t.heard(t.id, append([]byte(nil), b...))
 	}
 	return len(b), nil
 }
@@ -1080,7 +1102,11 @@ func (c *client) CreateTerminal(ctx context.Context, p sdk.CreateTerminalRequest
 		limit = min(*p.OutputByteLimit, terminalOutputMost)
 	}
 	line := strings.Join(append([]string{command}, args...), " ")
-	t := &terminal{cmd: cmd, line: line, limit: limit, done: make(chan struct{})}
+	id := fmt.Sprintf("term-%s-%d", terminalTag, terminalCount.Add(1))
+	t := &terminal{cmd: cmd, line: line, limit: limit, done: make(chan struct{}), id: id}
+	if heard, ok := c.sink.(TerminalSink); ok {
+		t.heard = heard.TerminalOutput
+	}
 	cmd.Stdout, cmd.Stderr = t, t
 	if err := cmd.Start(); err != nil {
 		return sdk.CreateTerminalResponse{}, err
@@ -1099,8 +1125,6 @@ func (c *client) CreateTerminal(ctx context.Context, p sdk.CreateTerminalRequest
 	})
 
 	c.mu.Lock()
-	c.next++
-	id := fmt.Sprintf("term-%d", c.next)
 	c.terminals[id] = t
 	c.mu.Unlock()
 	c.sink.Served("terminal", line)

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	sdk "github.com/coder/acp-go-sdk"
@@ -274,5 +275,38 @@ func TestTheMemoryFolderIsReadOnly(t *testing.T) {
 	}
 	if len(sink.asked) != 0 {
 		t.Fatalf("a refused write was asked about: %d", len(sink.asked))
+	}
+}
+
+// hearer is an asker that also hears each terminal's writes (TerminalSink, #10544).
+type hearer struct {
+	asker
+	mu    sync.Mutex
+	heard map[string]string
+}
+
+func (h *hearer) TerminalOutput(id string, chunk []byte) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.heard[id] += string(chunk)
+}
+
+// A sink that listens hears what a terminal prints, under the terminal's own ID (#10544).
+func TestATerminalsOutputReachesASinkThatListens(t *testing.T) {
+	dir, _ := folders(t)
+	sink := &hearer{heard: map[string]string{}}
+	c := &client{sink: sink, dir: dir, terminals: map[string]*terminal{}}
+	defer c.closeTerminals()
+	r, err := c.CreateTerminal(context.Background(), sdk.CreateTerminalRequest{Command: "/bin/sh", Args: []string{"-c", "printf one; printf two >&2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.WaitForTerminalExit(context.Background(), sdk.WaitForTerminalExitRequest{TerminalId: r.TerminalId}); err != nil {
+		t.Fatal(err)
+	}
+	sink.mu.Lock()
+	defer sink.mu.Unlock()
+	if got := sink.heard[r.TerminalId]; got != "onetwo" {
+		t.Fatalf("heard %q for %s, want onetwo (all: %v)", got, r.TerminalId, sink.heard)
 	}
 }
