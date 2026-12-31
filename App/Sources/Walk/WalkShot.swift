@@ -111,11 +111,37 @@ enum WalkShot {
             let y = root.isFlipped ? root.bounds.height - rect.maxY : rect.minY
             return CGRect(x: place.minX + rect.minX, y: place.minY + y, width: rect.width, height: rect.height)
         }
-        let again = { (view: NSView, within: CGRect) in
+        renderLayer(of: root, at: place, clip: place)
+        // A view raised above its siblings (`AboveAppKit`, #8748) composites over the content
+        // drawn again below, which would otherwise go over it: the chat's bubble over the
+        // inspector (#10745). So it, and what it shows through its own portals, come last.
+        let raised = root.subviews(of: RaisedHostingView.self).filter(isShown)
+        let below = root.subviews(of: NSView.self).filter { view in !raised.contains { view.isDescendant(of: $0) } }
+        drawAgain(below, root: root, canvas: canvas)
+        for each in raised {
+            // Turned over from what the rule says, as a row's cell is.
+            let shown = canvas(each.convert(each.bounds, to: root))
+            renderLayer(of: each, at: shown, clip: shown, flip: each.isFlipped == each.layer?.isGeometryFlipped)
+            drawAgain(each.subviews(of: NSView.self), root: root, canvas: canvas)
+        }
+        // Last, so no glass or scroll content drawn again goes over them.
+        for view in root.subviews(of: WKWebView.self) where isShown(view) {
+            guard let image = webShots[ObjectIdentifier(view)] else { continue }
+            let shown = view.enclosingScrollView.map { $0.contentView.convert($0.contentView.visibleRect, to: root) } ?? root.bounds
+            guard let context = NSGraphicsContext.current?.cgContext else { continue }
+            context.saveGState()
+            context.clip(to: canvas(shown))
+            image.draw(in: canvas(view.convert(view.bounds, to: root)))
+            context.restoreGState()
+        }
+    }
+
+    /// What a layer render of `root` cannot draw, drawn again over it, for each of `views`.
+    private static func drawAgain(_ views: [NSView], root: NSView, canvas: (CGRect) -> CGRect) {
+        func again(_ view: NSView, _ within: CGRect) {
             renderLayer(of: view, at: canvas(view.convert(view.bounds, to: root)), clip: canvas(within))
         }
-        renderLayer(of: root, at: place, clip: place)
-        for view in root.subviews(of: NSView.self) where isShown(view) {
+        for view in views where isShown(view) {
             let name = view.className
             if name.contains("GlassEffectView") {
                 // Glass shows its content through a portal, which a layer render leaves out:
@@ -134,16 +160,6 @@ enum WalkShot {
                 // layer render does not do.
                 draw(view, view.bounds, at: canvas(view.convert(view.bounds, to: root)))
             }
-        }
-        // Last, so no glass or scroll content drawn again goes over them.
-        for view in root.subviews(of: WKWebView.self) where isShown(view) {
-            guard let image = webShots[ObjectIdentifier(view)] else { continue }
-            let shown = view.enclosingScrollView.map { $0.contentView.convert($0.contentView.visibleRect, to: root) } ?? root.bounds
-            guard let context = NSGraphicsContext.current?.cgContext else { continue }
-            context.saveGState()
-            context.clip(to: canvas(shown))
-            image.draw(in: canvas(view.convert(view.bounds, to: root)))
-            context.restoreGState()
         }
     }
 
