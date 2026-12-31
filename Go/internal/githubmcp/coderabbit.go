@@ -151,9 +151,10 @@ func (g *RealGitHub) CodeRabbitPRs(ctx context.Context, repo string) ([]Reviewed
 		return nil, &GitHubError{Kind: NotFound, Message: "not found on GitHub"}
 	}
 	var out []ReviewedPR
+	trusts := g.trustsIn(ctx, repo)
 	for i := range answer.Data.Repository.PullRequests.Nodes {
 		n := &answer.Data.Repository.PullRequests.Nodes[i]
-		out = append(out, n.reviewed())
+		out = append(out, n.reviewed(trusts))
 	}
 	return out, nil
 }
@@ -199,13 +200,13 @@ type gqlReviewedPR struct {
 }
 
 // reviewed is n as a ReviewedPR: whether CodeRabbit reviewed its head, and how.
-func (n *gqlReviewedPR) reviewed() ReviewedPR {
+func (n *gqlReviewedPR) reviewed(trusts func(association, login, typ string) bool) ReviewedPR {
 	r := ReviewedPR{PR: PR{Number: n.Number, Title: n.Title, Branch: n.HeadRefName, URL: n.URL, Fixes: closingRefs(n.Body)}, HeadSHA: n.HeadRefOid}
 	if n.Author != nil {
 		r.PR.Author = n.Author.Login
 	}
 	if n.Author != nil && !n.CrossRepo {
-		r.Trusted = isOwnAuthor(n.Association, n.Author.Login, n.Author.Typename)
+		r.Trusted = trusts(n.Association, n.Author.Login, n.Author.Typename)
 	}
 	for _, v := range n.Reviews.Nodes {
 		if v.Author.isCodeRabbit() && isWholeReview(v.Body, v.State) && v.Commit != nil && v.Commit.Oid == n.HeadRefOid {
@@ -285,7 +286,7 @@ func (g *RealGitHub) CodeRabbitComments(ctx context.Context, repo, since string)
 			line = *c.Original
 		}
 		out = append(out, CodeRabbitComment{ID: c.ID, PR: p.pr(), Path: c.Path, Line: line, InReplyTo: c.InReplyTo,
-			Body: clip(c.Body), URL: c.HTMLURL, At: c.CreatedAt, Trusted: p.trusted(repo)})
+			Body: clip(c.Body), URL: c.HTMLURL, At: c.CreatedAt, Trusted: g.pullTrusted(ctx, &p, repo)})
 	}
 	return out, truncated, nil
 }

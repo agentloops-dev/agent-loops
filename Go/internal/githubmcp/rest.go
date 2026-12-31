@@ -57,6 +57,9 @@ type RealGitHub struct {
 	// branches is each PR's head branch, by repo and number: that never changes either (#3107).
 	// At most pullsCount.
 	branches map[string]string
+
+	// writers, when set, is the repository an App installation token reads (TrustWriters, #10756).
+	writers *appWriters
 }
 
 type etagged struct{ etag, body string }
@@ -432,11 +435,11 @@ func (p *pull) pr() PR {
 	return PR{Number: p.Number, Title: p.Title, Branch: p.Head.Ref, URL: p.HTMLURL, Fixes: closingRefs(p.Body), Author: p.User.Login}
 }
 
-// trusted says whether the PR is the repo's own: its branch in repo, not a fork, and its
+// pullTrusted says whether the PR is the repo's own: its branch in repo, not a fork, and its
 // author one of the repo's own people.
-func (p *pull) trusted(repo string) bool {
+func (g *RealGitHub) pullTrusted(ctx context.Context, p *pull, repo string) bool {
 	own := p.Head.Repo != nil && strings.EqualFold(p.Head.Repo.FullName, repo)
-	return own && isOwnAuthor(p.Association, p.User.Login, p.User.Type)
+	return own && g.trusts(ctx, repo, p.Association, p.User.Login, p.User.Type)
 }
 
 type label struct {
@@ -492,7 +495,10 @@ func (i *issueJSON) issue() Issue {
 	return Issue{Number: i.Number, Title: i.Title, Author: i.User.Login, Labels: labels, URL: i.HTMLURL, Assignees: assignees}
 }
 
-func (i *issueJSON) trusted() bool { return isOwnAuthor(i.Association, i.User.Login, i.User.Type) }
+// issueTrusted says whether the issue's author is one of repo's own people.
+func (g *RealGitHub) issueTrusted(ctx context.Context, i *issueJSON, repo string) bool {
+	return g.trusts(ctx, repo, i.Association, i.User.Login, i.User.Type)
+}
 
 func query(path string, page int) string {
 	sep := "?"
@@ -685,7 +691,7 @@ func (g *RealGitHub) RunDetails(ctx context.Context, repo string, run RunRef, wa
 	if pr.Number == 0 {
 		pr.Number = number
 	}
-	return &RunData{PR: pr, HeadSHA: run.HeadSHA, Run: run, FailedJobs: failed, Trusted: p.trusted(repo)}, nil
+	return &RunData{PR: pr, HeadSHA: run.HeadSHA, Run: run, FailedJobs: failed, Trusted: g.pullTrusted(ctx, &p, repo)}, nil
 }
 
 func (g *RealGitHub) ClosedPRs(ctx context.Context, repo, since string) ([]MergedPR, []ClosedPR, bool, error) {
@@ -705,10 +711,10 @@ func (g *RealGitHub) ClosedPRs(ctx context.Context, repo, since string) ([]Merge
 			switch {
 			case p.MergedAt != nil:
 				if !mcpevents.Before(*p.MergedAt, since) {
-					merged = append(merged, MergedPR{PR: p.pr(), MergedAt: *p.MergedAt, MergeSHA: p.MergeSHA, Trusted: p.trusted(repo)})
+					merged = append(merged, MergedPR{PR: p.pr(), MergedAt: *p.MergedAt, MergeSHA: p.MergeSHA, Trusted: g.pullTrusted(ctx, p, repo)})
 				}
 			case p.ClosedAt != nil && !mcpevents.Before(*p.ClosedAt, since):
-				closed = append(closed, ClosedPR{PR: p.pr(), ClosedAt: *p.ClosedAt, Trusted: p.trusted(repo)})
+				closed = append(closed, ClosedPR{PR: p.pr(), ClosedAt: *p.ClosedAt, Trusted: g.pullTrusted(ctx, p, repo)})
 			}
 		}
 		if len(list) < perPage {
@@ -728,7 +734,7 @@ func (g *RealGitHub) OpenPRs(ctx context.Context, repo string) ([]OpenPR, error)
 		}
 		for i := range list {
 			p := &list[i]
-			opened := OpenPR{PR: p.pr(), Author: p.User.Login, Draft: p.Draft, Trusted: p.trusted(repo)}
+			opened := OpenPR{PR: p.pr(), Author: p.User.Login, Draft: p.Draft, Trusted: g.pullTrusted(ctx, p, repo)}
 			if opened.Trusted && !opened.Draft && p.Base.Repo != nil && p.Head.Repo.ID == p.Base.Repo.ID {
 				at, _ := time.Parse(time.RFC3339Nano, p.CreatedAt)
 				if occurrence, ok := pullRequestOpened(p.Base.Repo.ID, p.ID, p.Number, at); ok {
@@ -807,7 +813,7 @@ func (g *RealGitHub) ConflictPRs(ctx context.Context, repo string) ([]ConflictPR
 		}
 		// A deleted account is no author: not trusted.
 		if n.Author != nil && !n.CrossRepo {
-			c.Trusted = isOwnAuthor(n.Association, n.Author.Login, n.Author.Typename)
+			c.Trusted = g.trusts(ctx, repo, n.Association, n.Author.Login, n.Author.Typename)
 		}
 		// UNKNOWN while GitHub works it out: neither yes nor no.
 		switch n.Mergeable {
@@ -977,7 +983,7 @@ func (g *RealGitHub) openedIssues(ctx context.Context, repo, since string) ([]Is
 		i := &items[index]
 		if !i.isPR() {
 			out = append(out, IssueActivity{ID: strconv.Itoa(i.Number), At: i.CreatedAt, Issue: i.issue(), Kind: IssueOpened,
-				Trusted: i.trusted()})
+				Trusted: g.issueTrusted(ctx, i, repo)})
 		}
 	}
 	return out, truncated, nil
@@ -1015,7 +1021,7 @@ func (g *RealGitHub) issueComments(ctx context.Context, repo, since string) ([]I
 		}
 		out = append(out, IssueActivity{ID: strconv.Itoa(c.ID), At: c.CreatedAt, Issue: i.issue(), Kind: IssueCommented,
 			CommentAuthor: c.User.Login, CommentURL: c.HTMLURL, CommentBody: clip(c.Body),
-			Trusted: isTrusted(c.Association, c.User.Login, c.User.Type)})
+			Trusted: g.trusts(ctx, repo, c.Association, c.User.Login, c.User.Type)})
 	}
 	return out, truncated, nil
 }
@@ -1069,15 +1075,17 @@ func (g *RealGitHub) issueEvents(ctx context.Context, repo string, kind IssueKin
 		if e.Event != wanted || e.Issue == nil || e.Issue.isPR() {
 			continue
 		}
-		out = append(out, issueEventActivity(e, kind))
+		// Only an author's own close asks whether the author is trusted.
+		authorTrusted := kind == IssueClosed && e.Actor.Login == e.Issue.User.Login && g.issueTrusted(ctx, e.Issue, repo)
+		out = append(out, issueEventActivity(e, kind, authorTrusted))
 	}
 	return out, truncated, nil
 }
 
 // issueEventActivity is an issue's labelled or closed event as its activity.
-func issueEventActivity(e *issueEvent, kind IssueKind) IssueActivity {
+func issueEventActivity(e *issueEvent, kind IssueKind, authorTrusted bool) IssueActivity {
 	a := IssueActivity{ID: strconv.Itoa(e.ID), At: e.CreatedAt, Issue: e.Issue.issue(), Kind: kind, By: e.Actor.Login,
-		Trusted: isTrustedActor(e.Actor.Login, e.Actor.Type, kind == IssueClosed, e.Issue.User.Login, e.Issue.trusted())}
+		Trusted: isTrustedActor(e.Actor.Login, e.Actor.Type, kind == IssueClosed, e.Issue.User.Login, authorTrusted)}
 	if kind == IssueLabelled {
 		a.Label = e.Label.Name
 		return a
@@ -1171,7 +1179,7 @@ func (g *RealGitHub) PRComments(ctx context.Context, repo, since string, pr int)
 			pulls[pullPath] = p
 		}
 		out = append(out, PRComment{ID: c.ID, PR: p.pr(), Author: c.User.Login, Body: clip(c.Body), URL: c.HTMLURL, At: c.CreatedAt,
-			Trusted: isTrusted(c.Association, c.User.Login, c.User.Type)})
+			Trusted: g.trusts(ctx, repo, c.Association, c.User.Login, c.User.Type)})
 	}
 	return out, truncated, nil
 }

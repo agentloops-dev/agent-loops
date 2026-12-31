@@ -1030,7 +1030,7 @@ func TestBlockedNodeReadsGitHubsState(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &nodes); err != nil {
 		t.Fatal(err)
 	}
-	prs := blockedPRs(nodes)
+	prs := blockedPRs(nodes, isOwnAuthor)
 	b := prs[0].Blocking
 	equal(t, b.Reasons(), []string{"conflict", "required_check_failed", "changes_requested", "automerge_disabled", "behind"}, "every reason")
 	equal(t, b.FailedChecks, []mcpevents.FailedCheck{{Name: "go", URL: "go-url"}, {Name: "legacy", URL: "legacy-url"}}, "only required checks")
