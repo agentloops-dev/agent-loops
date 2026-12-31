@@ -337,9 +337,10 @@
         "noFolder",
         "noOS",
         "noRuntime",
-        "offline"
+        "offline",
+        "noPush"
       ],
-      "description": "Why no machine fits: none has the project, none with the project runs the os asked for (#8196; text names the ones that do), none has the runtime installed and signed in, or every machine with the project is offline."
+      "description": "Why no machine fits: none has the project, none with the project runs the os asked for (#8196; text names the ones that do), none has the runtime installed and signed in, every machine with the project is offline, or none that is left can push to the project's forge (#10662; text names each machine and what it lacks)."
     },
     "AutoMachinePick": {
       "type": "object",
@@ -7715,6 +7716,40 @@
         "contract",
         "workspaces",
         "current"
+      ],
+      "additionalProperties": false
+    },
+    "PushReady": {
+      "type": "object",
+      "description": "machine/pushReady's answer (#10662). Ready is false only when the folder's origin is an https address and this machine has no way to sign a push to it: no forge connection, no git credential helper for it, and gh is not signed in to it.",
+      "properties": {
+        "ready": {
+          "type": "boolean"
+        },
+        "forgeHost": {
+          "type": "string",
+          "description": "The host of the folder's origin, such as github.com, when it has one."
+        },
+        "missing": {
+          "type": "string",
+          "description": "When not ready: what is missing, one sentence, such as 'No credential for github.com: no GitHub connection, no git credential helper, and gh is not signed in.'"
+        }
+      },
+      "required": [
+        "ready"
+      ],
+      "additionalProperties": false
+    },
+    "PushReadyRequest": {
+      "type": "object",
+      "description": "machine/pushReady (#10662): can this machine push the folder's branch to its forge?",
+      "properties": {
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        }
+      },
+      "required": [
+        "folder"
       ],
       "additionalProperties": false
     },

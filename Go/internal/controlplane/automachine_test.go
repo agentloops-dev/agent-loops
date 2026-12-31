@@ -228,3 +228,68 @@ func TestAutoRuntimesOnlyOfOS(t *testing.T) {
 		}
 	}
 }
+
+// TestAutoPickSkipsMachinesThatCannotPush (#10662): Auto does not pick a machine that says it
+// cannot push to the project's forge when another can, even a busier one; when none can, it
+// picks none and names each machine and what it lacks.
+func TestAutoPickSkipsMachinesThatCannotPush(t *testing.T) {
+	now := time.Now()
+	ok := wire.CapacityLevelOk
+	lacks := "No credential for github.com: no GitHub connection, no git credential helper, and gh is not signed in."
+	pool := mach("pool-1-3f9877", ok, 0.0, now)
+	pool.CannotPush = lacks
+	pool2 := mach("pool-2-aa", ok, 0.1, now)
+	pool2.CannotPush = lacks
+	mac := mach("mini", ok, 1.5, now)
+
+	got := autoPick([]autoMachine{pool, mac}, "pool-1-3f9877", "claude", "", now)
+	if got.MachineName == nil || *got.MachineName != "mini" {
+		t.Fatalf("picked %v, want mini: the pool machine cannot push", got.MachineName)
+	}
+
+	got = autoPick([]autoMachine{pool2, pool}, "", "claude", "", now)
+	if got.Machine != nil || got.None == nil || *got.None != wire.AutoMachineNoneNoPush {
+		t.Fatalf("got %+v, want none noPush", got)
+	}
+	want := "No machine with this project can push to its forge. " +
+		"pool-1-3f9877: No credential for github.com: no GitHub connection, no git credential helper, and gh is not signed in; " +
+		"pool-2-aa: No credential for github.com: no GitHub connection, no git credential helper, and gh is not signed in. " +
+		"Sign in to the forge there (a connection, a git credential helper or gh auth login), or name another machine."
+	if got.Text == nil || *got.Text != want {
+		t.Fatalf("text %q\nwant %q", deref(got.Text), want)
+	}
+}
+
+// TestAutoFillAsksPushOnlyWithRuntime (#10662): fillRuntimes asks a machine whether it can
+// push only when it has the runtime, with its folder of the project, and keeps the answer.
+func TestAutoFillAsksPushOnlyWithRuntime(t *testing.T) {
+	s := &Service{}
+	s.runtimeReady = func(host, _ string) bool { return host != "bare" }
+	var mu sync.Mutex
+	asked := map[string]wire.URL{}
+	s.pushReady = func(host string, folder wire.URL) string {
+		mu.Lock()
+		asked[host] = folder
+		mu.Unlock()
+		if host == "pool" {
+			return "No credential for github.com."
+		}
+		return ""
+	}
+	machines := []autoMachine{
+		{ID: "pool", Name: "pool", HasFolder: true, Online: true, Folder: "file:///home/me/p"},
+		{ID: "mini", Name: "mini", HasFolder: true, Online: true, Folder: "file:///Users/me/p"},
+		{ID: "bare", Name: "bare", HasFolder: true, Online: true, Folder: "file:///x"},
+	}
+	s.fillRuntimes(machines, "claude", "")
+	if len(asked) != 2 || asked["pool"] != "file:///home/me/p" || asked["mini"] != "file:///Users/me/p" {
+		t.Fatalf("asked %v, want pool and mini with their folders", asked)
+	}
+	if machines[0].CannotPush == "" || machines[1].CannotPush != "" {
+		t.Fatalf("pool %q, mini %q", machines[0].CannotPush, machines[1].CannotPush)
+	}
+	got := autoPick(machines, "", "claude", "", time.Now())
+	if got.MachineName == nil || *got.MachineName != "mini" {
+		t.Fatalf("picked %v, want mini", got.MachineName)
+	}
+}

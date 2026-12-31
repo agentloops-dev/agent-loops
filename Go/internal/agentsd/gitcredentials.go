@@ -67,6 +67,8 @@ type gitCredentialState struct {
 	pushBriefs map[wire.UUID]string
 	// credentialSelf is the agentsd that git and gh run; a test gives a stand-in.
 	credentialSelf string
+	// pushProbe is how machine/pushReady looks at this machine (#10662); nil is the real one.
+	pushProbe *pushProbe
 }
 
 type reachRead struct {
