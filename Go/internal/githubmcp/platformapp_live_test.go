@@ -249,11 +249,20 @@ func TestLiveGitHubPlatformApp(t *testing.T) {
 	if event.GetOrganization().GetID() != app.Owner.ID {
 		t.Fatalf("the delivery's organisation is %d, want %d", event.GetOrganization().GetID(), app.Owner.ID)
 	}
-	webhook, ok := ProjectPullRequestOpened(&event)
-	if !ok {
-		t.Fatalf("the delivery of #%d gave no pr.opened occurrence: author %s (%s)", number,
-			event.GetPullRequest().GetUser().GetLogin(), event.GetPullRequest().GetAuthorAssociation())
+	// The App sees a private member as CONTRIBUTOR (#10701): ask GitHub with an
+	// installation token, as the executor machine does.
+	var access struct {
+		Token string `json:"token"`
 	}
+	a.call(ctx, t, true, http.MethodPost, fmt.Sprintf("/app/installations/%d/access_tokens", installation.ID),
+		map[string]any{"repository_ids": []int64{event.GetRepo().GetID()}}, &access)
+	installed := NewRealGitHub("", func() string { return access.Token }, nil)
+	webhook, ok, err := ProjectPullRequestOpened(ctx, &event, installed.CanWrite)
+	if err != nil || !ok {
+		t.Fatalf("the delivery of #%d gave no pr.opened occurrence: author %s (%s): %v", number,
+			event.GetPullRequest().GetUser().GetLogin(), event.GetPullRequest().GetAuthorAssociation(), err)
+	}
+	t.Logf("author %s, association %s in the delivery", event.GetPullRequest().GetUser().GetLogin(), event.GetPullRequest().GetAuthorAssociation())
 
 	// The poll's occurrence of the same pull request, read with the token.
 	g := NewRealGitHub("", func() string { return a.token }, nil)
