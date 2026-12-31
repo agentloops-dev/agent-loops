@@ -62,8 +62,8 @@ func TestGitHubProjectPollAndWebhookAgreeOnOpenedOccurrence(t *testing.T) {
 	if err := json.Unmarshal([]byte(webhook), &delivery); err != nil {
 		t.Fatal(err)
 	}
-	want, ok := ProjectPullRequestOpened(&delivery)
-	if !ok || !reflect.DeepEqual(*got, want) || len(got.Data) != 3 {
+	want, ok, err := ProjectPullRequestOpened(t.Context(), &delivery, nil)
+	if err != nil || !ok || !reflect.DeepEqual(*got, want) || len(got.Data) != 3 {
 		t.Fatalf("poll: %+v, webhook: %+v", got, want)
 	}
 	params["cursor"] = next["cursor"]
