@@ -25,6 +25,20 @@ public enum ProviderCarrier {
         return choices.first?.id
     }
 
+    /// Whether a guided set-up asks which machine keeps the connection: always on Add, and on
+    /// Reconnect when the machine that carries it cannot now (offline, or none, #10585).
+    public static func asksKeeper(_ reconnecting: DaemonAPI.ProviderSummary?, choices: [DaemonAPI.ControlMachine]) -> Bool {
+        guard let current = reconnecting?.machine else { return true }
+        return !choices.contains { $0.id == current }
+    }
+
+    /// The machine a guided set-up connects on: the one that carries it while it can, else the
+    /// chosen one, which then carries it.
+    public static func keeper(_ reconnecting: DaemonAPI.ProviderSummary?, chosen: MachineRef?,
+                              choices: [DaemonAPI.ControlMachine]) -> MachineRef? {
+        asksKeeper(reconnecting, choices: choices) ? chosen : reconnecting?.machine
+    }
+
     /// Whether Edit… moves the provider to `chosen`: then its secrets must be given again.
     public static func moves(_ provider: DaemonAPI.ProviderSummary, to chosen: MachineRef?) -> Bool {
         guard let chosen else { return false }

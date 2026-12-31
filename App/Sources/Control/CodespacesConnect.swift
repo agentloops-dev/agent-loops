@@ -72,7 +72,7 @@ struct CodespacesConnect: View {
                         Text(Words.asksFor).appText(.supporting).foregroundStyle(.secondary)
                     }
                     Section {
-                        if reconnecting == nil {
+                        if control.asksKeeper(reconnecting) {
                             CarrierKeeper(control: control, carrier: $carrier, title: Words.keeps, help: Words.keepsHelp,
                                           disabled: working) {
                                 VStack(alignment: .leading, spacing: 3) {
@@ -172,7 +172,8 @@ struct CodespacesConnect: View {
 
     // MARK: Calls
 
-    private var noCarrier: Bool { carrier == nil && reconnecting?.machine == nil }
+    private var noCarrier: Bool { control.keeper(reconnecting, chosen: carrier) == nil }
+
 
     private func stop() {
         signIn?.cancel()
@@ -197,7 +198,7 @@ struct CodespacesConnect: View {
         stop()
         failure = nil
         working = true
-        let request = DaemonAPI.ProviderOAuthStart(preset: Words.preset, machine: reconnecting?.machine ?? carrier,
+        let request = DaemonAPI.ProviderOAuthStart(preset: Words.preset, machine: control.keeper(reconnecting, chosen: carrier),
                                                    id: reconnecting?.id, flow: Words.flow)
         signIn = Task {
             switch await control.oauthStart(request) {
