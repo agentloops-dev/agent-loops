@@ -49,7 +49,7 @@ type fakeForgeGitHub struct {
 	// there already that are private (#4921).
 	public  []string
 	private []string
-	// todos are what a list of the label alex-todo gives; bodies and states are ItemPage's
+	// todos are what a list of the label needs-human gives; bodies and states are ItemPage's
 	// body and state by number, when set (#3865).
 	todos  []githubmcp.Item
 	bodies map[int]string
@@ -108,7 +108,7 @@ func (f *fakeForgeGitHub) Search(_ context.Context, repos []string, sf githubmcp
 	if sf.Reviewer != "" {
 		return githubmcp.SearchPage{Items: f.reviews}, nil
 	}
-	if sf.Label == "alex-todo" {
+	if sf.Label == "needs-human" {
 		return githubmcp.SearchPage{Items: f.todos}, nil
 	}
 	if sf.Label == "needs-account" {

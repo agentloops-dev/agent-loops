@@ -17,7 +17,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Forge requests (#3865, spec 3862 §4): a GitHub issue labelled alex-todo, with its
+// Forge requests (#3865, spec 3862 §4): a GitHub issue labelled needs-human, with its
 // "## What Alex does" checklist, or an open, non-draft pull request with a review
 // requested from the person (#5803), with its screenshots, is a request like an agent's
 // question. A sweep every forgeRequestEvery lists the open items of each source (forge/issues
@@ -41,9 +41,10 @@ const reviewRequested = "review-requested"
 
 // forgeRequestLabels are the label and the requested review (spec 3862 §4: a fixed set, not a
 // setting). needs-account is not one (#10726): agents make every outside account themselves
-// (#5679, #10356), so it is agent work, not an ask of the person.
+// (#5679, #10356), so it is agent work, not an ask of the person. needs-human was alex-todo
+// before #10767; an open request of the old label is dropped as labelRetired.
 var forgeRequestLabels = []forgeRequestLabel{
-	{"alex-todo", false, wire.RequestKindStep},
+	{"needs-human", false, wire.RequestKindStep},
 	{reviewRequested, true, wire.RequestKindApprove},
 }
 

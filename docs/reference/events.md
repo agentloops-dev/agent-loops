@@ -301,7 +301,7 @@ a request with `wait_for_event` on `request.answered` and `request.dropped`, `wh
 ended and that waits only on requests (or on a wait for the person) holds no running place.
 
 A GitHub item that asks the person for something is a request too (#3865): an issue labelled
-`alex-todo` (a step), with its `## What Alex does` checklist,
+`needs-human` (a step; `alex-todo` before #10767), with its `## What Alex does` checklist,
 and an open, non-draft pull request with a review requested from the person (an approval,
 #5803), with its `## Screenshots`. The daemon sweeps every 5 minutes. Answered in the app, the
 answer goes to GitHub as the person: a ticked line ticks the issue's line; the last one
