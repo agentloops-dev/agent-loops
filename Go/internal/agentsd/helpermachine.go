@@ -68,11 +68,6 @@ func (d *Daemon) startOnMachine(me *wire.Agent, args map[string]json.RawMessage,
 	default:
 		r.Worktree = &wire.WorktreeChoice{Branch: &wire.WorktreeChoiceBranch{Value: w}}
 	}
-	// This folder's limits count it (#2927); with no queue there, a full one refuses.
-	here := folderPath(me)
-	if why := d.machineStartRefusal(here); why != "" {
-		return "", Invalid("Nothing was started on %s: %s", machine, why)
-	}
 	// With send (#2929), the branch this agent is on goes there first.
 	var sending *sendingBranch
 	if argBool(args, "send") {
@@ -94,20 +89,7 @@ func (d *Daemon) startOnMachine(me *wire.Agent, args map[string]json.RawMessage,
 	r.Cwd = store.PathURL(folder)
 	r.StartedFrom = &wire.StartedFrom{Agent: me.ID}
 	title := titleFrom(r.Prompt)
-	return d.startThere(me, here, machine, folder, title, r, sending, autoWhy)
-}
-
-// machineStartRefusal is why here has no place for a session on another machine, or "". It
-// is the count a start in this folder reads (#9852). Where project admission governs, the
-// project's ledger decides, as it does for Autopilot: the helper count is not kept there, and
-// it held sessions archived on a machine that did not answer. Elsewhere the helper count is
-// asked again first (countProject), so a session archived since the last count holds no place.
-func (d *Daemon) machineStartRefusal(here string) string {
-	if d.hasProjectAdmission(here) {
-		return d.admissionTotalRefusal(here)
-	}
-	d.countProject(here)
-	return d.helperLimitRefusal(here)
+	return d.startThere(me, folderPath(me), machine, folder, title, r, sending, autoWhy)
 }
 
 // checkStartOS validates the OS before either helper start path can start a session.
@@ -250,8 +232,8 @@ func (d *Daemon) startThere(me *wire.Agent, here, machine, folder, title string,
 	}
 	d.noteStartedThere(startedThere{Machine: machine, Session: id, Starter: me.ID, Folder: here, There: folder, Title: title, At: now()})
 	return sent + fmt.Sprintf("Started %s on %s, in %s (id %s). list_sessions, read_session, message_session, wait_for_event on agent.ended, stop_session and archive_session "+
-		"reach it by its id, and it counts in %s's limits until it is archived; the person sees it under %s. %s now has %s.",
-		quotedTitle(&title), machine, folder, id, scopeWords(here), machine, scopeTitle(here), d.helperPlaces(here)), nil
+		"reach it by its id; the person sees it under %s. %s now has %s.",
+		quotedTitle(&title), machine, folder, id, machine, scopeTitle(here), d.helperPlaces(here)), nil
 }
 
 // startedFromNote is what the chat of a session started from another machine says first.

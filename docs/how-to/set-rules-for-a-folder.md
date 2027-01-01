@@ -6,8 +6,8 @@ description: Give the agents in one folder their own commit trailers, connector 
 
 # Set rules for a folder
 
-A folder can have its own agent settings (#10659): `commitTrailers`, `connectorTools` and
-`helpers.mostNotArchived`. They apply to every agent that works in the folder. The folder's
+A folder can have its own agent settings (#10659): `commitTrailers` and `connectorTools`.
+They apply to every agent that works in the folder. The folder's
 value comes before yours, and yours comes before the default. The settings are kept in the
 file `.agents/folder.json` in the folder. Commit the file, and each person who opens the
 folder gets the same settings. See [Agent settings](../reference/policy.md) for each key.

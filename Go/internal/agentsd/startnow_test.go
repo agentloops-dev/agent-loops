@@ -7,9 +7,9 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Start now (#5156): the person starts a queued session past the machine's hold, never past
-// the total, and the rest of the queue keeps its order and waits.
-func TestStartNowGoesPastTheHoldButNotTheTotal(t *testing.T) {
+// Start now (#5156): the person starts a queued session past the machine's hold, and the rest
+// of the queue keeps its order and waits. An old total of 3 holds nothing back (#10769).
+func TestStartNowGoesPastTheHold(t *testing.T) {
 	t.Parallel()
 
 	fakeRuntimes(t)
@@ -48,17 +48,12 @@ func TestStartNowGoesPastTheHoldButNotTheTotal(t *testing.T) {
 	if a := d.Store.Agent(queued[0]); a.State != wire.AgentStateQueued {
 		t.Fatalf("the second left the queue too: %s", a.State)
 	}
-	// Three of three not archived, the lead too (#8784): the second may not go past the total.
-	e := c.callError(t, 11, "agents/startNow", map[string]any{"agentID": queued[0]})
-	if e == nil || e.Code != wire.FailureNotAllowed || !strings.Contains(e.Message, "3 of 3 sessions not archived") {
-		t.Fatalf("%+v", e)
-	}
-	if a := d.Store.Agent(queued[0]); a.State != wire.AgentStateQueued {
-		t.Fatalf("%s", a.State)
-	}
+	// Three not archived, the lead too: the second goes past the old total of 3.
+	c.call(t, 11, "agents/startNow", map[string]any{"agentID": queued[0]})
+	waitFor(t, "the second out of the queue", func() bool { return d.Store.Agent(queued[0]).State != wire.AgentStateQueued })
 }
 
-// An agent's connection cannot start one now: only a person's click goes past the limit.
+// An agent's connection cannot start one now: only a person's click goes past the hold.
 func TestAnAgentCannotStartNow(t *testing.T) {
 	t.Parallel()
 

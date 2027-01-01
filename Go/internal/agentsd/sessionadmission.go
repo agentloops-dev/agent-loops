@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"os"
 	"path/filepath"
 	"sync"
@@ -32,9 +31,6 @@ type sessionAdmission struct {
 	// limits is each active project ledger's limits, by scope, as it last said them (#8321).
 	limitsMu sync.Mutex
 	limits   map[string]sessionadmission.Limits
-	// rulesMu holds a folder settings write from its change of the project's limits to the
-	// file, so two saves at once leave the file and the project the same (#8321).
-	rulesMu sync.Mutex
 }
 
 type admissionScope struct {
@@ -197,9 +193,6 @@ func (d *Daemon) admissionFolderLimits(folder string) sessionadmission.Limits {
 		Working: sessionadmission.UnsetLimit,
 		Total:   sessionadmission.UnsetLimit,
 		Pending: sessionadmission.UnsetLimit,
-	}
-	if total, from := d.helperTotalAndSource(folder); from != agentsettings.FromDefault {
-		limits.Total = int(total)
 	}
 	return limits
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Your settings for agents and a folder's (#10659): commit trailers, the levels of connectors'
-/// tools, notice limits and the helpers' session total. Yours are in agent-settings.json on the
+/// tools and notice limits. The helpers' session total is read and ignored since #10769. Yours are in agent-settings.json on the
 /// machine; a folder's are in its `.agents/folder.json`. A folder's value comes before yours, and
 /// yours before the default. The types are hand-written against `Packages/Wire/schema`
 /// (`WireSchemaTests`); `agentsettings` in Go reads them.
@@ -48,7 +48,8 @@ public extension DaemonAPI {
         }
     }
 
-    /// The total limit for starts by agents and automation (#8543), yours or a folder's.
+    /// The old total limit for starts by agents and automation (#8543), yours or a folder's.
+    /// Read and ignored since #10769: nothing limits how many sessions are not archived.
     struct HelperSettings: Codable, Sendable, Hashable {
         public var mostNotArchived: Int?
 
@@ -132,10 +133,6 @@ public extension DaemonAPI {
         }
     }
 
-    /// `FolderSummary.helperTotalFrom` (#10659): where the folder's session total comes from.
-    enum HelperTotalFrom: String, Codable, Sendable, Hashable {
-        case folder, you, project, `default`
-    }
 }
 
 public extension DaemonAPI.Method {
@@ -158,11 +155,6 @@ public enum AgentSettingsWords {
     public static let symbol = "slider.horizontal.3"
     public static let intro = "Settings for the work of your agents. A folder's own value, in its .agents/folder.json, comes before yours."
 
-    public static let helpersTitle = "Sessions started by agents"
-    public static let helpersRow = "Most not archived"
-    public static let helpersFoot = "The total number of sessions that may be open before a start by an agent or automation is refused. 1 to 1000."
-    public static let defaultMostNotArchived = 5
-
     public static let noticesTitle = "Notices"
     public static let burstRow = "Notices in a burst"
     public static let waitRow = "Minutes to wait after a burst"
@@ -173,16 +165,6 @@ public enum AgentSettingsWords {
     public static let folderTitle = "This folder"
     public static let useYours = "Use yours"
     public static let notSaved = "Not saved:"
-
-    /// Where a folder's session total comes from, as a short line.
-    public static func from(_ from: DaemonAPI.HelperTotalFrom?) -> String {
-        switch from {
-        case .folder: "Set by this folder."
-        case .you: "Set by you."
-        case .project: "Set by the project."
-        case .default, nil: "Default limit."
-        }
-    }
 
     /// The value in force: the folder's, else yours, else the default.
     public static func value<T>(_ folder: DaemonAPI.AgentSettings?, _ yours: DaemonAPI.AgentSettings,

@@ -1691,16 +1691,6 @@
     "FolderSummary": {
       "type": "object",
       "properties": {
-        "helperTotalFrom": {
-          "type": "string",
-          "enum": [
-            "folder",
-            "you",
-            "project",
-            "default"
-          ],
-          "description": "Where effectiveHelperTotal comes from (#10659): the folder's .agents/folder.json, your settings, the project's admission, or the default."
-        },
         "name": {
           "type": "string"
         },
@@ -1771,13 +1761,9 @@
           "$ref": "machines.schema.json#/definitions/MachineRef",
           "description": "The machine the folder is on, as the control plane names it (#3276). Absent on a machine that has joined no control plane: the folder is on this one."
         },
-        "effectiveHelperTotal": {
-          "type": "integer",
-          "description": "The session total on the folder machine: the folder's, else yours, else the default. A shared project total takes precedence."
-        },
         "projectLimits": {
           "$ref": "#/definitions/ProjectAdmissionLimits",
-          "description": "The project's shared session limits once project admission is on (#8321). The total applies on every machine in the project. Changing helpers.mostNotArchived sets that total."
+          "description": "The project's shared session limits once project admission is on (#8321). Its total is not enforced since #10769."
         },
         "folder": {
           "$ref": "#/definitions/Folder"

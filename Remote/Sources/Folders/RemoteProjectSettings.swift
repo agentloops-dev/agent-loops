@@ -86,8 +86,8 @@ struct RemoteProjectSettings: View {
                 }
             }
             general(summary)
-            // A section per control, its note under it, as iOS Settings has them. The session
-            // limit is the policy's (Policy ▸ Work at once, #8907).
+            // A section per control, its note under it, as iOS Settings has them. Nothing limits
+            // how many sessions there are (#10769).
             Section {
                 HelperLimitSwitch(limits: limits, title: HelperLimitWords.allowanceSwitch, disabled: offline,
                                   isOn: { $0.continueWhenBack == true },

@@ -86,18 +86,14 @@ struct SessionWorkRefsTests {
         #expect(SessionWorkRefs.url(boards)?.absoluteString == "https://dev.azure.com/org/web%20app/_workitems/edit/12")
     }
 
-    @Test func capacitySaysUseWaitsAndLimits() {
-        #expect(ProjectCapacityWords.use(1, of: 1) == "1 of 1 in use")
+    @Test func capacitySaysCountsAndWaits() {
         #expect(SessionWorkRefs.waitWords("waiting for a working place") == "Waiting for a working place.")
         #expect(ProjectCapacityWords.row(machine: "Mac Studio", wait: "waiting for a total place")
                 == "Mac Studio · Waiting for a total place")
-        #expect(ProjectCapacityWords.refusal(total: 0) != nil)
-        #expect(ProjectCapacityWords.refusal(total: 2) == nil)
-        let over = DaemonAPI.ProjectAdmissionSummary(active: true, available: true,
-                                                     limits: .init(working: 3, total: 5, pending: 5),
-                                                     working: 2, total: 6, readAt: t0)
-        #expect(ProjectCapacityWords.over(over)?.hasPrefix("Total 6 of 5") == true)
-        #expect(ProjectCapacityWords.lastConfirmed(over) == "Last confirmed · Total 6 of 5")
+        let summary = DaemonAPI.ProjectAdmissionSummary(active: true, available: true,
+                                                        limits: .init(working: 3, total: 5, pending: 5),
+                                                        working: 2, total: 6, readAt: t0)
+        #expect(ProjectCapacityWords.counts(summary) == "2 working · 6 not archived")
     }
 
     /// The summary decodes what the daemon writes.

@@ -80,8 +80,8 @@ func TestAnAgentStartsASessionOnAnotherMachine(t *testing.T) {
 		with[k] = v
 	}
 	if text, isErr := m.tool(8, "start_session", with); isErr || text != "Started “Check the Windows bug” on pc, in /home/me/app (id 11111111-2222-3333-4444-555555555555). "+
-		"list_sessions, read_session, message_session, wait_for_event on agent.ended, stop_session and archive_session reach it by its id, "+
-		"and it counts in this folder's limits until it is archived; the person sees it under pc. This folder now has 2 running, 2 of 5 not archived." {
+		"list_sessions, read_session, message_session, wait_for_event on agent.ended, stop_session and archive_session reach it by its id; "+
+		"the person sees it under pc. This folder now has 2 running, 2 not archived." {
 		t.Fatal(text)
 	}
 	mu.Lock()

@@ -15,8 +15,8 @@ import (
 )
 
 // start_session and the helper queue (#362), as DaemonCore+Helpers and +HelperQueue answer
-// them on the Swift host: an agent starts a session in its own folder. At the folder's total
-// (helpers.mostNotArchived) the start is refused; nothing limits how many run (#8542). While
+// them on the Swift host: an agent starts a session in its own folder. Nothing limits how many
+// run (#8542) or how many are not archived (#10769). While
 // the machine or a workflow holds starts, or behind others already held, it queues, first
 // in first out, and starts by itself once the hold ends.
 
@@ -25,7 +25,6 @@ const defaultRuntimeID = "claude"
 type helperQueueState struct {
 	queueMu           sync.Mutex
 	startingFromQueue map[wire.UUID]string // queued agents being started now, with the limitScope that held each place
-	reservedHelpers   map[string]int       // by limitScope: direct starts decided and not yet on the record
 	projectCounts     projectCounts        // each project's helpers on the other machines (#3281)
 	thereMachines     thereMachines        // the machines of the sessions started elsewhere (#5976)
 }
@@ -200,64 +199,20 @@ func errMessage(err error) (int, string) {
 	return CodeInternal, err.Error()
 }
 
-// helperLimitRefusal is why the folder has no place for another helper now, or "": only
-// the total (helpers.mostNotArchived) refuses; nothing limits how many run (#8542).
-func (d *Daemon) helperLimitRefusal(folder string) string {
-	d.queueMu.Lock()
-	defer d.queueMu.Unlock()
-	return d.helperLimitRefusalLocked(folder, "")
-}
-
-// helperLimitRefusalLocked is helperLimitRefusal with queueMu held.
-func (d *Daemon) helperLimitRefusalLocked(folder string, except wire.UUID) string {
-	notArchived := d.helperTotalIn(folder)
-	reserved := d.reservedInLocked(limitScope(folder))
-	quotedList := func(as []wire.Agent) string {
-		if len(as) == 0 {
-			return ""
-		}
-		var names []string
-		for i := range as {
-			names = append(names, quotedTitle(as[i].Title))
-		}
-		return " — " + strings.Join(names, ", ")
-	}
-	starting := ""
-	if reserved > 0 {
-		starting = fmt.Sprintf(" (%d still starting)", reserved)
-	}
-	kept := d.helpersIn(folder)
-	if except != "" {
-		kept = slices.DeleteFunc(kept, func(a wire.Agent) bool { return a.ID == except })
-	}
-	if int64(len(kept)+reserved) < notArchived {
-		return ""
-	}
-	then := "Only the person can archive one to free that place."
-	if d.agentsMayArchive(folder) {
-		then = "Archive one of yours with archive_session once its work is merged or abandoned, or let the person approve archiving one, to free that place."
-	}
-	return fmt.Sprintf("%s already has %d of %d sessions not yet archived (helpers.mostNotArchived)%s%s%s. %s",
-		scopeWords(folder), len(kept)+reserved, notArchived, quotedList(kept), starting, d.countedHereWords(folder), then)
-}
-
 type helperStartHold struct {
 	reason string
 	until  string
 }
 
-// helperHold gives the folder limits and the active hold for a new helper.
-func (d *Daemon) helperHold(folder string, priority *wire.SessionPriority) (full string, hold helperStartHold) {
-	if !d.hasProjectAdmission(folder) {
-		full = d.helperLimitRefusal(folder)
-	}
+// helperHold gives the active hold for a new helper: a workflow's, or machine capacity's.
+func (d *Daemon) helperHold(folder string, priority *wire.SessionPriority) helperStartHold {
 	if why := d.broadcastStartHold(folder, priority != nil && *priority == wire.SessionPriorityHigh); why != "" {
-		return full, helperStartHold{reason: why, until: "the workflow releases its hold and " + scopeWords(folder) + " has a place free"}
+		return helperStartHold{reason: why, until: "the workflow releases its hold"}
 	}
 	if why := d.capacityHold(); why != "" {
-		return full, helperStartHold{reason: why, until: "the machine has room and " + scopeWords(folder) + " has a place free"}
+		return helperStartHold{reason: why, until: "the machine has room"}
 	}
-	return full, helperStartHold{}
+	return helperStartHold{}
 }
 
 // startSessionNow is the work of start_session: startSession (startflights.go) runs it
@@ -331,27 +286,11 @@ func (d *Daemon) startSessionNow(caller wire.UUID, args map[string]json.RawMessa
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
 	}
 	d.countProject(folder)
-	if full, hold := d.helperHold(folder, priority); !d.hasProjectAdmission(folder) {
-		// At the total an agent's start is refused, never queued (#8542).
-		if full != "" {
-			return "", &Error{Code: wire.FailureNotAllowed, Message: "Nothing was started: " + full}
-		}
+	if hold := d.helperHold(folder, priority); !d.hasProjectAdmission(folder) {
 		if hold.reason != "" || len(d.helperQueue(folder)) > 0 {
 			return d.queueHelper(me, prompt, runtimeID, model, effort, mode, worktree, refs, priority, hold)
 		}
 	}
-	scope := limitScope(folder)
-	d.queueMu.Lock()
-	if d.reservedHelpers == nil {
-		d.reservedHelpers = map[string]int{}
-	}
-	d.reservedHelpers[scope]++
-	d.queueMu.Unlock()
-	defer func() {
-		d.queueMu.Lock()
-		d.reservedHelpers[scope]--
-		d.queueMu.Unlock()
-	}()
 	r := withPriority(withEffort(helperRequest(runtimeID, folder, prompt, model, mode, worktree), effortID, effort), priority)
 	r.WorksOn = refs
 	id, err := d.startFor(r, startedBy{agent: &caller, owner: wire.SessionLabelOwnerAgent})
@@ -546,7 +485,7 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 	if busy != "" {
 		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+": "+busy+". It starts by itself when "+hold.until+"."))
 	} else {
-		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+". It starts by itself when "+scopeWords(folder)+" has a place free."))
+		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+". It starts by itself after the sessions queued before it."))
 	}
 	position := waiting + 1
 	list := d.helperQueue(folder)
@@ -631,23 +570,18 @@ func (d *Daemon) startQueuesAfterLook() {
 }
 
 // nextFromQueue is the next queued helper to start in folder, with its place held, or nil:
-// none while the machine is near or full (#4580), nor past the total. Nothing limits how
-// many run (#8542).
+// none while the machine is near or full (#4580). Nothing limits how many run (#8542) or
+// are not archived (#10769).
 func (d *Daemon) nextFromQueue(folder string) *wire.Agent {
 	if d.capacityHold() != "" {
 		return nil
 	}
-	notArchived := d.helperTotalIn(folder)
 	d.queueMu.Lock()
 	defer d.queueMu.Unlock()
 	scope := limitScope(folder)
-	reserved := d.reservedInLocked(scope)
 	for _, q := range d.helperQueue(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if _, starting := d.startingFromQueue[q.ID]; starting || d.broadcastStartHold(folderPath(&q), priorityRank(&q) == 0) != "" {
 			continue
-		}
-		if !d.hasProjectAdmission(folder) && int64(len(d.helpersIn(folder))+reserved) >= notArchived {
-			return nil
 		}
 		if d.startingFromQueue == nil {
 			d.startingFromQueue = map[wire.UUID]string{}
@@ -657,23 +591,6 @@ func (d *Daemon) nextFromQueue(folder string) *wire.Agent {
 		return &q
 	}
 	return nil
-}
-
-// reservedInLocked is how many places in scope are held for starts not yet on the record: the
-// direct starts, and the queued sessions being started that are still queued. One that has
-// left the queue counts in helpersIn already, so its place is not held twice (#5744): with
-// both, Start now saw "3 of 2" while the session before it was still starting.
-func (d *Daemon) reservedInLocked(scope string) int {
-	n := d.reservedHelpers[scope]
-	for id, s := range d.startingFromQueue {
-		if s != scope {
-			continue
-		}
-		if a := d.Store.Agent(id); a != nil && a.State == wire.AgentStateQueued {
-			n++
-		}
-	}
-	return n
 }
 
 // startQueued starts q in its own folder, which may be another folder here of folder's
@@ -888,11 +805,7 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		return "", &Error{Code: code, Message: "Nothing was started: " + msg}
 	}
 	d.countProject(folder)
-	if full, hold := d.helperHold(folder, priority); !d.hasProjectAdmission(folder) {
-		// At the total an agent's start is refused, never queued (#8542).
-		if full != "" {
-			return "", &Error{Code: wire.FailureNotAllowed, Message: "Nothing was started: " + full}
-		}
+	if hold := d.helperHold(folder, priority); !d.hasProjectAdmission(folder) {
 		if hold.reason != "" || len(d.helperQueue(folder)) > 0 {
 			w := permissionWord(*levels.Permission)
 			m := ""
@@ -969,21 +882,4 @@ func upperFirst(s string) string {
 		return s
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
-}
-
-// admissionTotalRefusal is why the project's ledger has no place, as Reserve refuses one at the
-// total (#8542); "" when it has one, or is not active yet (its Reserve decides then). A ledger
-// that cannot be read gives no place.
-func (d *Daemon) admissionTotalRefusal(folder string) string {
-	answer, ok, err := d.admissionSnapshot(folder)
-	switch {
-	case err != nil:
-		return "the project's places could not be read (" + sessionadmission.Why(err) + ")"
-	case !ok:
-		return ""
-	case answer.Total >= answer.Limits.Total:
-		return fmt.Sprintf("%s already has %d of %d sessions not yet archived (helpers.mostNotArchived)",
-			scopeWords(folder), answer.Total, answer.Limits.Total)
-	}
-	return ""
 }

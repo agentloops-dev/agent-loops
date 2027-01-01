@@ -167,36 +167,24 @@ public enum SessionWorkRefs {
 /// at Once, the same on each client.
 public enum ProjectCapacityWords {
     public static let title = "Session capacity"
-    public static let total = "Session limit"
-    public static let projectSource = "Set by the project."
-    public static let totalNote = "The total counts sessions until they are archived. At the limit, agents and automation cannot start a session. You can still start one."
+    public static let sessions = "Sessions"
+    public static let sessionsNote = "Nothing limits how many sessions there are. A start waits only while a machine has no capacity."
     public static let pendingStarts = "Pending starts"
     public static let pendingStartsNote = "These requests have no admitted session yet."
     public static let pendingTurns = "Pending turns"
-    public static let pendingTurnsNote = "These sessions already use a total place."
+    public static let pendingTurnsNote = "These sessions wait for an earlier turn or for capacity."
     public static let noQueue = "No pending starts or turns."
     public static let startNowNote = "Start now moves an eligible request ahead."
     public static let unavailable = "The project cannot confirm capacity. Start and resume wait."
-    public static let preparing = "Before project limits take effect, each machine of the project reports its sessions."
-    public static let notActive = "The project has no shared session limits yet. Applying them counts all sessions "
-        + "across the project's machines, of every role, from the tightest policy of its folders."
-    public static let saveLimits = "Save Limits"
-    public static let turnOn = "Apply Project Limits"
+    public static let preparing = "Before the project counts its sessions, each machine of the project reports them."
+    public static let notActive = "The project does not count its sessions across its machines yet. "
+        + "Counting them keeps the pending starts and turns of all its machines in one place."
+    public static let turnOn = "Count Across Machines"
     public static let cancelStart = "Cancel Start"
 
-    /// "3 of 3 in use".
-    public static func use(_ used: Int, of limit: Int) -> String { "\(used) of \(limit) in use" }
-
-    /// The last confirmed total.
-    public static func lastConfirmed(_ s: DaemonAPI.ProjectAdmissionSummary) -> String {
-        "Last confirmed · Total \(s.total) of \(s.limits.total)"
-    }
-
-    /// The line when use is over a limit that was lowered: what still runs and what waits.
-    public static func over(_ s: DaemonAPI.ProjectAdmissionSummary) -> String? {
-        guard s.total > s.limits.total else { return nil }
-        return "Total \(s.total) of \(s.limits.total) · Agents and automation can start sessions when the total falls below "
-            + "\(s.limits.total). Running sessions can finish."
+    /// "2 working · 6 not archived": the project's counts, not limits (#10769).
+    public static func counts(_ s: DaemonAPI.ProjectAdmissionSummary) -> String {
+        "\(s.working) working · \(s.total) not archived"
     }
 
     /// Why a pending start waits, with its machine: "Mac Studio · Waiting for a total place".
@@ -207,9 +195,4 @@ public enum ProjectCapacityWords {
 
     public static func startsHeading(_ n: Int) -> String { "\(pendingStarts) · \(n)" }
     public static func turnsHeading(_ n: Int) -> String { "\(pendingTurns) · \(n)" }
-
-    public static func refusal(total: Int) -> String? {
-        if total < 1 || total > 1000 { return "Enter a limit from 1 to 1,000." }
-        return nil
-    }
 }

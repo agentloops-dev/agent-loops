@@ -24,7 +24,7 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	mine, clone, other := projectFolder(t, "p-agents"), projectFolder(t, "p-agents"), projectFolder(t, "p-other")
-	// Every session counts in the total (#8784): leave room for the ones this test makes.
+	// An old total of 9 limits nothing (#10769).
 	nine := int64(9)
 	c.call(t, 1, "agentSettings/setYours", wire.SetAgentSettingsRequest{Settings: wire.AgentSettings{Helpers: &wire.HelperSettings{MostNotArchived: &nine}}})
 	me := seeded(t, d, mine, func(a *wire.Agent) {
@@ -44,10 +44,10 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	helper(other, "another project's", wire.AgentStateRunning)
 
 	// No control plane: this machine's folders of the project, and no words about it.
-	if p := d.helperPlaces(mine); p != "3 running, 3 of 9 not archived" {
+	if p := d.helperPlaces(mine); p != "3 running, 3 not archived" {
 		t.Fatal(p)
 	}
-	if p := d.helperPlaces(other); p != "1 running, 1 of 9 not archived" {
+	if p := d.helperPlaces(other); p != "1 running, 1 not archived" {
 		t.Fatal(p)
 	}
 
@@ -83,13 +83,13 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	})
 	d.countProject(mine)
 	d.countProject(clone) // the same project: the count is fresh, so not asked again
-	if p := d.helperPlaces(mine); p != "6 running, 6 of 9 not archived, 1 queued (laptop did not answer, so its helpers are not in it)" {
+	if p := d.helperPlaces(mine); p != "6 running, 6 not archived, 1 queued (laptop did not answer, so its helpers are not in it)" {
 		t.Fatal(p)
 	}
 	if asked != 1 {
 		t.Fatalf("asked %d times", asked)
 	}
-	if p := d.helperPlaces(other); p != "1 running, 1 of 9 not archived" {
+	if p := d.helperPlaces(other); p != "1 running, 1 not archived" {
 		t.Fatal(p)
 	}
 
@@ -99,16 +99,15 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	m := appClient(t, d, me.ID)
 	m.post("initialize", map[string]any{}, 1)
 	text, _ := m.tool(2, "start_session", map[string]any{"prompt": "wait for me"})
-	if !strings.HasPrefix(text, "Started “wait for me” (id ") || !strings.Contains(text, "This project now has 8 running, 8 of 9 not archived, 1 queued "+
+	if !strings.HasPrefix(text, "Started “wait for me” (id ") || !strings.Contains(text, "This project now has 8 running, 8 not archived, 1 queued "+
 		"(laptop did not answer, so its helpers are not in it).") {
 		t.Fatal(text)
 	}
 	helper(mine, "lane two", wire.AgentStateRunning)
-	// At the total the next is refused, never queued, and the refusal names the
-	// limit and the count.
-	text, isErr := m.tool(3, "start_session", map[string]any{"prompt": "Too many"})
-	if !isErr || !strings.Contains(text, "this project already has 9 of 9 sessions not yet archived (helpers.mostNotArchived)") ||
-		!strings.Contains(text, "“lane on the pc (on pc)”") {
+	// Past the old total of 9 the next starts too: nothing limits how many sessions are not
+	// archived (#10769).
+	text, isErr := m.tool(3, "start_session", map[string]any{"prompt": "wait for me"})
+	if isErr || !strings.HasPrefix(text, "Started “wait for me” (id ") {
 		t.Fatal(text)
 	}
 
@@ -120,7 +119,7 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	delete(d.projectCounts.last, "p-agents")
 	d.projectCounts.mu.Unlock()
 	d.countProject(mine)
-	if p := d.helperPlaces(mine); p != "6 running, 6 of 9 not archived (counted on this machine only: "+
+	if p := d.helperPlaces(mine); p != "7 running, 7 not archived (counted on this machine only: "+
 		"the control plane did not answer, so the project's other machines are not in it)" {
 		t.Fatal(p)
 	}
@@ -143,7 +142,7 @@ func TestHelperLimitsOfAFolderInNoProject(t *testing.T) {
 		return nil, errors.New("no")
 	})
 	d.countProject(dir)
-	if p := d.helperPlaces(dir); p != "0 running, 1 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "0 running, 1 not archived" {
 		t.Fatal(p)
 	}
 	if w := scopeTitle(dir); w != "This folder" {

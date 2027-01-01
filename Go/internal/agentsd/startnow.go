@@ -1,8 +1,6 @@
 package agentsd
 
 import (
-	"fmt"
-
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -41,23 +39,14 @@ func (d *Daemon) startNow(id wire.UUID) error {
 // holdStartNow is nextFromQueue for one session the person names: its place held, or why
 // not. Nil with no error when the queue is starting it already.
 func (d *Daemon) holdStartNow(a wire.Agent, folder string) (*wire.Agent, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
-	d.countProject(folder)
-	notArchived := d.helperTotalIn(folder)
 	d.queueMu.Lock()
 	defer d.queueMu.Unlock()
 	if _, starting := d.startingFromQueue[a.ID]; starting {
 		return nil, nil
 	}
 	scope := limitScope(folder)
-	reserved := d.reservedInLocked(scope)
 	if d.hasProjectAdmission(folder) && d.capacityHold() != "" {
 		return nil, &Error{Code: wire.FailureNotAllowed, Message: "Waiting for machine capacity."}
-	}
-	if have := len(d.helpersIn(folder)) + reserved; !d.hasProjectAdmission(folder) && int64(have) >= notArchived {
-		// Said after the client's "Could not start it now — ".
-		return nil, &Error{Code: wire.FailureNotAllowed, Message: fmt.Sprintf(
-			"%s has %d of %d sessions not archived, and Send now never starts a session past that. "+
-				"Archive a session, or raise the limit in Project Settings.", scopeTitle(folder), have, notArchived)}
 	}
 	if d.startingFromQueue == nil {
 		d.startingFromQueue = map[wire.UUID]string{}

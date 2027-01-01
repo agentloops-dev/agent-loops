@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -18,7 +17,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
-	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -298,21 +296,10 @@ func configWriteError(err error) error {
 	return &Error{Code: CodeInternal, Message: ".agents/folder.json could not be written: " + err.Error()}
 }
 
-// helperLimitsProblem checks the total. Older clients can still send running and queued.
-func helperLimitsProblem(l wire.HelperLimits) string {
-	if l.NotArchived != nil && (*l.NotArchived < 1 || *l.NotArchived > sessionadmission.MaxSessions) {
-		return fmt.Sprintf("Helpers not yet archived must be between 1 and %d.", sessionadmission.MaxSessions)
-	}
-	return ""
-}
-
 func (d *Daemon) setHelperLimits(r *wire.SetHelperLimitsRequest) (wire.FolderSummary, error) {
 	folder := store.FolderPath(r.Folder)
 	if _, ok := d.summaryFor(folder); !ok {
 		return wire.FolderSummary{}, noSuchFolder(folder + " is not a folder.")
-	}
-	if why := helperLimitsProblem(r.Limits); why != "" {
-		return wire.FolderSummary{}, Invalid("%s", why)
 	}
 	if !isDir(folder) {
 		return wire.FolderSummary{}, noSuchFolder(folder + " is not there, so its settings cannot be written.")
@@ -320,10 +307,8 @@ func (d *Daemon) setHelperLimits(r *wire.SetHelperLimitsRequest) (wire.FolderSum
 	if !d.settled(folder, ".agents/folder.json") {
 		return wire.FolderSummary{}, guardedRefusal(".agents/folder.json", "The helper limits were not changed: ")
 	}
-	// The total goes in helpers (agentsettings.go), the session options in helperLimits.
-	if err := d.setFolderHelperRules(folder, r.Limits.NotArchived); err != nil {
-		return wire.FolderSummary{}, err
-	}
+	// Older clients can still send running, notArchived and queued: nothing limits how many
+	// sessions run or are not archived (#8542, #10769), so they are dropped.
 	defer d.approveWrite(folder, ".agents/folder.json")
 	// HelperLimits.orNilIfDefault: the switch at its default is no choice at all.
 	l := r.Limits
@@ -354,24 +339,6 @@ func (d *Daemon) setHelperLimits(r *wire.SetHelperLimitsRequest) (wire.FolderSum
 		}
 	}
 	return d.sendFolder(folder)
-}
-
-// setFolderHelperRules writes the total, helpers.mostNotArchived, and keeps the folder's other
-// settings. A nil total uses yours, else the default.
-func (d *Daemon) setFolderHelperRules(folder string, notArchived *int64) error {
-	s := d.folderSettings(folder)
-	var was wire.HelperSettings
-	if s.Helpers != nil {
-		was = *s.Helpers
-	}
-	if sameInt(was.MostNotArchived, notArchived) {
-		return nil
-	}
-	s.Helpers = nil
-	if notArchived != nil {
-		s.Helpers = &wire.HelperSettings{MostNotArchived: notArchived}
-	}
-	return d.setFolderSettings(&wire.SetFolderAgentSettingsRequest{Folder: store.FolderURL(folder), Settings: s})
 }
 
 // diskSpaceProblem is DiskThresholds.problem: why the lines cannot be kept, or "".

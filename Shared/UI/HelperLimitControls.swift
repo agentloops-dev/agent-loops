@@ -8,17 +8,6 @@ enum HelperLimitWords {
     static let workAtOnce = "Work at Once"
     static let sessions = "Sessions"
 
-    static let helpers = "Session limit"
-    static func helpersNow(_ summary: DaemonAPI.FolderSummary) -> String {
-        summary.sessionLimit.map { "\($0) in total" } ?? "Total unavailable"
-    }
-
-    static func source(_ summary: DaemonAPI.FolderSummary) -> String {
-        if summary.projectLimits != nil { return ProjectCapacityWords.projectSource }
-        if let from = summary.helperTotalFrom { return AgentSettingsWords.from(from) }
-        return summary.folder.helperLimits?.notArchived == nil ? "Default limit." : "Set by this folder."
-    }
-
     static let allowance = "Allowance spent"
     static let allowanceSwitch = "Helpers continue when the allowance is back"
     static let allowanceNote = "A session started by a session waits for the allowance and carries on "

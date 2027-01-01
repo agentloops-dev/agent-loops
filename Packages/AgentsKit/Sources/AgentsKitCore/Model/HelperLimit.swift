@@ -1,27 +1,17 @@
 import Foundation
 
-/// How many agents started by other agents a folder may hold at once (028, #64).
+/// The sessions agents started in a folder (028, #64), and the queue their starts wait in.
 ///
-/// Two limits, both counted across every agent in the folder rather than per starter:
-/// how many may be **running**, and how many may exist **not yet archived**. A start
-/// that would break either is **queued** (#362): saved, nothing spawned, and started by
-/// the daemon, oldest first, once both have a place. A third limit says how many may
-/// wait in that queue; a start past it is refused. Queued helpers count only against
-/// the queue, and take their other places when they start.
+/// Nothing limits how many run (#8542) or how many are not archived (#10769). A start waits
+/// in the **queue** (#362) only while a workflow or the machine's capacity holds starts: saved,
+/// nothing spawned, and started by the daemon, oldest first, once the hold ends. The queue
+/// has a size, so stored starts stay bounded; a start past it is refused.
 ///
-/// The person sets both per folder, in Folder Settings ▸ General, and only the person:
-/// `folders/setHelperLimits` is not in the agent's allowlist, for the reason
-/// `WorkflowLimit` gives — a ceiling something can raise for itself is not a ceiling.
-/// They are kept in the folder's own `.agents/folder.json` (#126), so they travel with
-/// it. And the setting has a hard maximum, enforced whatever the file says, so neither a
-/// typo nor a hand edit can let a folder fill.
+/// The switches (agents may archive, continue when back, archive when merged, start on other
+/// machines) are set per folder by the person only: `folders/setHelperLimits` is not in the
+/// agent's allowlist. They are kept in the folder's own `.agents/folder.json` (#126), so they
+/// travel with it.
 public enum HelperLimit {
-    /// What a folder with no setting gets.
-    public static let defaultRunning = 3
-    public static let defaultNotArchived = 5
-    /// The most either can ever be set to, by anybody.
-    public static let maximumRunning = 10
-    public static let maximumNotArchived = 20
     /// How many may wait in a folder's queue (#362), by default and at most.
     public static let defaultQueued = 5
     public static let maximumQueued = 20
@@ -104,10 +94,9 @@ public enum HelperLimit {
     /// limit. Called Send now, as a queued prompt's is (Alex, PR #5172): in the row menus,
     /// and under the session's queued words in its chat.
     public static let startNowLabel = "Send Now"
-    public static let startNowHelp = "Start this session now, ahead of the queue and past the running limit"
+    public static let startNowHelp = "Start this session now, ahead of the queue"
 
     /// Whether Start now is offered: a session an agent started that waits in the queue.
-    /// The host still refuses it when the folder's total is full, and says why.
     public static func canStartNow(_ agent: Agent) -> Bool {
         agent.state == .queued && agent.startedByAgent != nil
     }
@@ -129,9 +118,8 @@ public enum HelperLimit {
 /// One folder's helper limits, as the person set them (#64, #362), and whether agents
 /// may archive the helpers they started (#120). Kept in `.agents/folder.json` (#126).
 ///
-/// Each is nil until the person sets it, which is the default; `effective` is what is
-/// enforced, clamped to the hard maximums whatever the file says, so a hand-edited
-/// `.agents/folder.json` cannot raise a ceiling either.
+/// Each is nil until the person sets it, which is the default. `running` and `notArchived`
+/// are read from older files and never enforced (#8542, #10769).
 public struct HelperLimits: Codable, Hashable, Sendable {
     public var running: Int?
     public var notArchived: Int?
@@ -172,15 +160,6 @@ public struct HelperLimits: Codable, Hashable, Sendable {
     /// the default.
     public var archivesWhenMerged: Bool { archiveWhenMerged ?? HelperLimit.defaultArchiveWhenMerged }
 
-    /// What is enforced: each limit, or its default, between 1 and its maximum.
-    /// Running is never more than not archived, since every running helper is one not
-    /// archived.
-    public var effective: (running: Int, notArchived: Int) {
-        let places = Self.clamp(notArchived ?? HelperLimit.defaultNotArchived, to: HelperLimit.maximumNotArchived)
-        let running = Self.clamp(running ?? HelperLimit.defaultRunning, to: HelperLimit.maximumRunning)
-        return (min(running, places), places)
-    }
-
     /// How many may wait in the queue: the person's number, or the default, between 1
     /// and its maximum whatever the file says.
     public var effectiveQueued: Int {
@@ -189,25 +168,6 @@ public struct HelperLimits: Codable, Hashable, Sendable {
 
     private static func clamp(_ value: Int, to maximum: Int) -> Int {
         Swift.max(1, Swift.min(value, maximum))
-    }
-
-    /// Why a setting cannot be kept, in the person's words; nil when it can.
-    public var problem: String? {
-        if let running, !(1...HelperLimit.maximumRunning).contains(running) {
-            return "Running helpers must be between 1 and \(HelperLimit.maximumRunning)."
-        }
-        if let notArchived, !(1...HelperLimit.maximumNotArchived).contains(notArchived) {
-            return "Helpers not yet archived must be between 1 and \(HelperLimit.maximumNotArchived)."
-        }
-        if let queued, !(1...HelperLimit.maximumQueued).contains(queued) {
-            return "Queued helpers must be between 1 and \(HelperLimit.maximumQueued)."
-        }
-        let (running, places) = (running ?? HelperLimit.defaultRunning,
-                                 notArchived ?? HelperLimit.defaultNotArchived)
-        if running > places {
-            return "Running helpers (\(running)) cannot be more than helpers not yet archived (\(places))."
-        }
-        return nil
     }
 
     /// Nil when all are the defaults, so a folder that never changed them keeps no

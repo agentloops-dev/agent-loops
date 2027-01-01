@@ -1988,11 +1988,11 @@
     },
     "HelperSettings": {
       "type": "object",
-      "description": "The total limit for starts by agents and automation (#8543), yours or a folder's.",
+      "description": "The old total limit for starts by agents and automation (#8543), yours or a folder's. Read and ignored since #10769: nothing limits how many sessions are not archived.",
       "properties": {
         "mostNotArchived": {
           "type": "integer",
-          "description": "The total number of sessions that may be open before a start by an agent or automation is refused. It accepts 1 to 1000."
+          "description": "Ignored since #10769. An older file may still have it."
         }
       },
       "additionalProperties": false

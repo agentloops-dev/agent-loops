@@ -44,9 +44,8 @@ func queueHelperStart(t *testing.T, d *Daemon, parent wire.UUID, prompt string) 
 	return helperID(text)
 }
 
-// A session that a person starts always starts, also at the project's total (#8341,
-// #8542). A helper's start at the total is refused, never queued, and the refusal names
-// the limit and the count. The person's places count.
+// A session that a person or an agent starts always starts, also past the old total
+// (#8341, #10769), and never waits or queues for it. Every start's places count.
 func TestAPersonsStartStartsAtCapacity(t *testing.T) {
 	fakeRuntimes(t)
 	fakeCapacity(t)
@@ -67,11 +66,11 @@ func TestAPersonsStartStartsAtCapacity(t *testing.T) {
 	m := appClient(t, d, first)
 	m.post("initialize", map[string]any{}, 1)
 	text, isErr, err := m.tryTool(3, "start_session", map[string]any{"prompt": "answer"})
-	if err != nil || !isErr || !strings.Contains(text, "has 1 sessions that are not archived, and its limit is 1 (helpers.mostNotArchived)") {
-		t.Fatalf("a helper's start at the total must be refused, with the limit and the count: %s, %v", text, err)
+	if err != nil || isErr || !strings.HasPrefix(text, "Started “answer”") {
+		t.Fatalf("a helper's start past the old total must start: %s, %v", text, err)
 	}
 	if len(d.admissionPendingStarts()) != 0 {
-		t.Fatal("a refused start must not wait")
+		t.Fatal("a start must not wait for the total")
 	}
 
 	person := startAgent(t, c, 4, dir, "wait for me")
@@ -86,11 +85,8 @@ func TestAPersonsStartStartsAtCapacity(t *testing.T) {
 	confirm, err := d.admissionCall(d.admissionScope(dir), sessionadmission.Request{Operation: sessionadmission.Snapshot})
 	d.admission.mu.Unlock()
 	must(t, err)
-	if confirm.Total != 2 || confirm.Working != 2 || len(confirm.Starts) != 0 || confirm.Claims[string(person)].Working == "" {
-		t.Fatalf("the person's places must count, past the limit: %#v", confirm)
-	}
-	if text, isErr, err := m.tryTool(5, "start_session", map[string]any{"prompt": "answer"}); err != nil || !isErr {
-		t.Fatalf("a helper's start must still be refused after the person's: %s, %v", text, err)
+	if confirm.Total != 3 || len(confirm.Starts) != 0 || confirm.Claims[string(person)].Working == "" {
+		t.Fatalf("every start's places must count, past the old total: %#v", confirm)
 	}
 }
 
@@ -129,8 +125,8 @@ func TestProjectAdmissionWakesPendingStartAndKeepsItsID(t *testing.T) {
 	confirm, err := d.admissionCall(d.admissionScope(dir), sessionadmission.Request{Operation: sessionadmission.Snapshot})
 	d.admission.mu.Unlock()
 	must(t, err)
-	if confirm.Total != 2 || confirm.Limits.Total != 2 {
-		t.Fatalf("the stopped session must keep its total place: %#v", confirm)
+	if confirm.Total != 2 {
+		t.Fatalf("the stopped session must still count: %#v", confirm)
 	}
 }
 
@@ -474,7 +470,7 @@ func TestListSessionsShowsProjectPlacesAndPendingStarts(t *testing.T) {
 	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = title("Lead") })
 	m := appClient(t, d, lead.ID)
 	m.post("initialize", map[string]any{}, 1)
-	if text := m.mustTool(t, 2, "list_sessions", map[string]any{"started_by": "me"}); !strings.Contains(text, "0 running, 1 of 5 not archived") {
+	if text := m.mustTool(t, 2, "list_sessions", map[string]any{"started_by": "me"}); !strings.Contains(text, "0 running, 1 not archived") {
 		t.Fatalf("with no admission the helper limits stay: %s", text)
 	}
 
@@ -492,16 +488,16 @@ func TestListSessionsShowsProjectPlacesAndPendingStarts(t *testing.T) {
 	holdMachine(t, d, set)
 	text := m.mustTool(t, 4, "start_session", map[string]any{"prompt": "answer the pending question"})
 	if !strings.HasPrefix(text, "Queued a start (id ") || !strings.Contains(text, "waiting for machine capacity") ||
-		!strings.Contains(text, "1 working, ") || !strings.Contains(text, " of 3 total") {
+		!strings.Contains(text, "1 working, 2 not archived") {
 		t.Fatal(text)
 	}
 	child := helperID(text)
 
 	text = m.mustTool(t, 5, "list_sessions", map[string]any{"started_by": "me"})
-	if strings.Contains(text, " running") || strings.Contains(text, "not archived") {
-		t.Fatalf("the helper limits must not show under project admission: %s", text)
+	if strings.Contains(text, " running") {
+		t.Fatalf("the folder's own count must not show under project admission: %s", text)
 	}
-	if !strings.Contains(text, "1 working") || !strings.Contains(text, " of 3 total") || !strings.Contains(text, "1 pending start") {
+	if !strings.Contains(text, "1 working, 2 not archived") || !strings.Contains(text, "1 pending start") {
 		t.Fatalf("the project's places are missing: %s", text)
 	}
 	if !strings.Contains(text, "- "+string(child)+": ") || !strings.Contains(text, "pending start, waiting for machine capacity") {

@@ -24,8 +24,9 @@ var (
 	// ErrWorking is an earlier turn of the session that still holds its working place.
 	// There is no limit on working sessions (#8542).
 	ErrWorking = errors.New("waiting for a working place")
-	// ErrTotal refuses a start by an agent or automation at the total limit (#8542). It
-	// never waits and never queues; LimitReached carries the limit and the count.
+	// ErrTotal is the refusal at the total limit that a control plane from before #10769
+	// sends (#8542). This ledger never sends it: nothing limits how many sessions are not
+	// archived. Hosts still read it from an older control plane.
 	ErrTotal       = errors.New("waiting for a total place")
 	ErrQueue       = errors.New("the pending start queue is full")
 	ErrUnavailable = errors.New("project capacity is unavailable")
@@ -37,6 +38,7 @@ var (
 
 type Limits struct {
 	Working int `json:"working"`
+	// Total is kept so records and hosts from before #10769 still read; nothing enforces it.
 	Total   int `json:"total"`
 	Pending int `json:"pending"`
 }
@@ -325,7 +327,7 @@ func (l Ledger) Reserve(ctx context.Context, host string, req *Reserve) (Claim, 
 		}
 		waiting = r.waitForPlaces(req, &claim)
 		if waiting != nil {
-			return r.keepOrRefuse(host, req, start, pending, waiting)
+			return r.keepPendingStart(host, req, start, pending, waiting)
 		}
 		result = claim
 		return r.setClaim(host, req, &result, current)
@@ -360,14 +362,13 @@ func (req *Reserve) checkPending(host string, start Start, pending bool, current
 }
 
 // waitForPlaces is why the places cannot be taken now. A person's start (Override) is
-// never refused. Any other start is refused at the total limit; nothing limits how many
-// sessions work at once (#8542).
+// never refused. Nothing limits how many sessions work at once (#8542) or how many are not
+// archived (#10769): a start waits only for an earlier turn, machine capacity or a workflow
+// hold.
 func (r *Record) waitForPlaces(req *Reserve, claim *Claim) error {
 	switch {
 	case req.Override:
 		return nil
-	case req.Total && len(r.Sessions) >= r.Limits.Total:
-		return ErrTotal
 	case req.Working && claim.Working != "":
 		return ErrWorking
 	case req.Queue && req.Hold == ErrMachine.Error():
@@ -377,19 +378,6 @@ func (r *Record) waitForPlaces(req *Reserve, claim *Claim) error {
 	default:
 		return nil
 	}
-}
-
-// keepOrRefuse keeps a start that waits for a hold, or refuses it at the total: a refusal,
-// not a wait (#8542), so a pending start from before is dropped.
-func (r *Record) keepOrRefuse(host string, req *Reserve, start Start, pending bool, wait error) (bool, error) {
-	if !errors.Is(wait, ErrTotal) {
-		return r.keepPendingStart(host, req, start, pending, wait)
-	}
-	if pending {
-		delete(r.Starts, req.Session)
-		return true, nil
-	}
-	return false, nil
 }
 
 func (r *Record) keepPendingStart(host string, req *Reserve, start Start, pending bool, wait error) (bool, error) {
