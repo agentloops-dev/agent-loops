@@ -70,7 +70,7 @@ func forgeRequestsDaemon(t *testing.T) (*Daemon, *conn, *fakeForgeGitHub) {
 	d, c, gh, _ := forgeDaemon(t)
 	gh.mu.Lock()
 	gh.todos = []githubmcp.Item{{Repo: "alexec/agents", Number: 5, State: "open", Title: "Make a GitLab account",
-		URL: "https://github.com/alexec/agents/issues/5", Labels: []string{"alex-todo"}, Assignees: []string{"alexec"}, UpdatedAt: "2026-11-01T10:00:00Z"}}
+		URL: "https://github.com/alexec/agents/issues/5", Labels: []string{"needs-human"}, Assignees: []string{"alexec"}, UpdatedAt: "2026-11-01T10:00:00Z"}}
 	gh.reviews = []githubmcp.Item{{Repo: "alexec/agents", Number: 12, PR: true, State: "open", Title: "A new button",
 		URL: "https://github.com/alexec/agents/pull/12", Author: "alexec-agents[bot]", UpdatedAt: "2026-11-01T10:00:00Z"},
 		{Repo: "alexec/agents", Number: 13, PR: true, State: "open", Title: "A draft", URL: "https://github.com/alexec/agents/pull/13", Draft: true}}
@@ -108,7 +108,7 @@ func TestForgeItemsBecomeRequestsAndTheChecklistGoesBack(t *testing.T) {
 		}
 	}
 	if todo.Kind != wire.RequestKindStep || todo.Source != wire.RequestSourceForge || todo.Title != "Make a GitLab account" ||
-		len(todo.Forge.Checklist) != 3 || todo.Forge.Number != 5 || todo.Forge.Label != "alex-todo" || todo.Folder == "" {
+		len(todo.Forge.Checklist) != 3 || todo.Forge.Number != 5 || todo.Forge.Label != "needs-human" || todo.Folder == "" {
 		t.Fatalf("todo: %+v %+v", todo, todo.Forge)
 	}
 	if review.Kind != wire.RequestKindApprove || !slices.Equal(review.Forge.Screenshots, []string{"https://x/mac.png"}) {
@@ -126,7 +126,7 @@ func TestForgeItemsBecomeRequestsAndTheChecklistGoesBack(t *testing.T) {
 		t.Fatalf("%+v", u.Request)
 	}
 	w := gh.writes()
-	if len(w) != 5 || !slices.Contains(w, "labels alexec/agents#5 + -alex-todo") || !slices.Contains(w, "unassign alexec/agents#5 [alexec]") ||
+	if len(w) != 5 || !slices.Contains(w, "labels alexec/agents#5 + -needs-human") || !slices.Contains(w, "unassign alexec/agents#5 [alexec]") ||
 		!slices.Contains(w, "comment alexec/agents#5 Done in Dragon Rider: every step is ticked.") {
 		t.Fatalf("%q", w)
 	}
@@ -269,7 +269,7 @@ func TestAnApprovalOfTheBotsPRIsARealReview(t *testing.T) {
 }
 
 // #10726: needs-account is agent work, not an ask of the person. An open request of that label,
-// from a daemon before, is dropped as labelRetired at the next sweep; alex-todo and the
+// from a daemon before, is dropped as labelRetired at the next sweep; needs-human and the
 // requested review stay.
 func TestTheSweepDropsANeedsAccountRequest(t *testing.T) {
 	t.Parallel()
@@ -289,7 +289,7 @@ func TestTheSweepDropsANeedsAccountRequest(t *testing.T) {
 	sweepAgain(d)
 	open := listedRequests(t, c, 1, "open")
 	if len(open) != 2 {
-		t.Fatalf("alex-todo and the review stay: %+v", open)
+		t.Fatalf("needs-human and the review stay: %+v", open)
 	}
 	for _, r := range open {
 		if r.Forge.Label == "needs-account" {

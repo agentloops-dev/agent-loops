@@ -14989,7 +14989,7 @@ type Request struct {
 	// The session that asked.
 	AskedBy *UUID `json:"askedBy,omitzero"`
 
-	// A forge item's (#3865): an issue labelled alex-todo, or a pull request with a review requested from the person (#5803).
+	// A forge item's (#3865): an issue labelled needs-human, or a pull request with a review requested from the person (#5803).
 	Forge *RequestForge `json:"forge,omitzero"`
 
 	// Every session that waits on it; the asker first. Kept as history once it ends.
@@ -15096,7 +15096,7 @@ type RequestForge struct {
 
 	URL string `json:"url"`
 
-	// alex-todo on an issue; review-requested on a pull request with a review requested from the person (#5803), which is no label. An open request of another label (needs-account before #10726) is dropped as labelRetired at the next sweep.
+	// needs-human on an issue; review-requested on a pull request with a review requested from the person (#5803), which is no label. An open request of another label (needs-account before #10726, alex-todo before #10767) is dropped as labelRetired at the next sweep.
 	Label string `json:"label"`
 
 	// An issue's lines under its first "## What <name> does" heading.

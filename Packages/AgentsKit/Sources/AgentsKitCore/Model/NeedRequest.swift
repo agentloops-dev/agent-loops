@@ -41,7 +41,7 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
     /// A summary for the row; never a secret's value.
     public var answer: String?
     public var droppedWhy: String?
-    /// A forge item's (#3865, #10725): an issue labelled alex-todo or needs-account, or a pull
+    /// A forge item's (#3865, #10725): an issue labelled needs-human or needs-account, or a pull
     /// request with a review requested from the person. The wire's `RequestForge`.
     public var forge: Forge?
 
@@ -64,7 +64,7 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
         public var item: String
         public var number: Int
         public var url: URL
-        /// alex-todo or needs-account on an issue; review-requested on a pull request.
+        /// needs-human or needs-account on an issue; review-requested on a pull request.
         public var label: String
         /// An issue's lines under its first "## What <name> does" heading.
         public var checklist: [ChecklistLine]

@@ -15,7 +15,7 @@ struct ForgeRequestTests {
      "title":"Turn on the bot","detail":{},"folder":"file:///tmp/work/api","waiters":[],
      "askedAt":820317600,
      "forge":{"provider":"github","repo":"acme/api","item":"issue","number":42,
-              "url":"https://github.com/acme/api/issues/42","label":"alex-todo",
+              "url":"https://github.com/acme/api/issues/42","label":"needs-human",
               "checklist":[{"text":"Install the app","done":true},{"text":"Approve it","done":false}],
               "seenAt":820317900}}
     """#

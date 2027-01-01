@@ -920,7 +920,7 @@ def site_signed_in(profile, site):
 
 
 def todo(line, key):
-    """One line on Alex's checklist on #1793 (`## What Alex does`, alex-todo, assigned
+    """One line on Alex's checklist on #1793 (`## What Alex does`, needs-human, assigned
     alexec), unless an open item there already holds `key`."""
     issue = json.loads(run("gh", "issue", "view", str(TODO_ISSUE), "--json", "body"))
     body = issue.get("body") or ""
@@ -932,7 +932,7 @@ def todo(line, key):
         body = f"{before}{head}\n\n- [ ] {line}\n{after.lstrip(chr(10))}"
     else:
         body = f"{head}\n\n- [ ] {line}\n\n{body}"
-    run("gh", "issue", "edit", str(TODO_ISSUE), "--body", body, "--add-assignee", "alexec", "--add-label", "alex-todo")
+    run("gh", "issue", "edit", str(TODO_ISSUE), "--body", body, "--add-assignee", "alexec", "--add-label", "needs-human")
     log(f"on Alex's list (#{TODO_ISSUE}): {line}")
 
 

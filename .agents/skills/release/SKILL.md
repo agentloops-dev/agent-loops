@@ -435,7 +435,7 @@ A tag that already exists for this version means another release ran: end with
    code as long as a real one (`TestSigningClaudeInWithACodeAsLongAsARealOne`); only a
    real code from Alex's Claude account proves the real Claude. Put it on Alex's list:
    reuse the open issue titled `Release check by Alex: Claude sign-in on a server` (add
-   `- [ ] v<version>` to its `## What Alex does`), or file it once (labels `alex-todo`,
+   `- [ ] v<version>` to its `## What Alex does`), or file it once (labels `needs-human`,
    `task`, `feature:autonomy`, `size:XS`, assigned `alexec`, no milestone) with the step:
    on a new server, in Runtimes, sign Claude in with the link and paste the code. Do not
    wait for it, and never ask a lane for it. No agent holds a Claude account or a Claude

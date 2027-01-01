@@ -80,7 +80,7 @@ struct MainWindowNeedsYouTests {
         let json = #"{"id":"6F1C2D3E-4A5B-4C6D-8E9F-0A1B2C3D4E5F","kind":"step","source":"forge","state":"open","title":"t","#
             + #""detail":{},"folder":"file:///tmp/f","waiters":[],"askedAt":784468800,"#
             + #""forge":{"provider":"github","repo":"o/r","item":"issue","number":1,"url":"https://github.com/o/r/issues/1","#
-            + #""label":"alex-todo","checklist":[],"seenAt":788000000}}"#
+            + #""label":"needs-human","checklist":[],"seenAt":788000000}}"#
         let request = try JSONValue.parse(Data(json.utf8)).decode(NeedRequest.self)
         #expect(request.forge?.seenAt == Date(timeIntervalSinceReferenceDate: 788_000_000))
     }
