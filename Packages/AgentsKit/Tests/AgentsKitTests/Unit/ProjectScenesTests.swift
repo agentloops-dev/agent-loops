@@ -111,11 +111,13 @@ struct ProjectScenesTests {
 
     // MARK: The project each scene sends
 
-    /// A host that keeps the `project` of each `agents/list` it is asked for.
+    /// A host that keeps the `project` of each call it is asked, by method.
     private final class Host: DaemonLink, @unchecked Sendable {
         private let lock = NSLock()
-        private var asked: [String?] = []
-        var projects: [String?] { lock.withLock { asked } }
+        private var asked: [(method: String, project: String?)] = []
+        /// What a project page's call named: `workflows/list`'s.
+        var projects: [String?] { projects(of: DaemonAPI.Method.workflowsList) }
+        func projects(of method: String) -> [String?] { lock.withLock { asked.filter { $0.method == method }.map(\.project) } }
 
         func transport() async throws -> any LineTransport {
             let (near, far) = PairedTransport.pair()
@@ -124,9 +126,9 @@ struct ProjectScenesTests {
                     guard let self,
                           let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
                           let id = object["id"] as? Int else { continue }
-                    if object["method"] as? String == DaemonAPI.Method.agentsList {
+                    if let method = object["method"] as? String {
                         let project = (object["params"] as? [String: Any])?["project"] as? String
-                        self.lock.withLock { self.asked.append(project) }
+                        self.lock.withLock { self.asked.append((method, project)) }
                     }
                     try? far.write(line: #"{"jsonrpc":"2.0","id":\#(id),"result":{}}"#)
                 }
@@ -150,8 +152,8 @@ struct ProjectScenesTests {
         let (first, firstHost) = try await scene(showing: .project("p-a"))
         let opened = Scenes.firstProject(opened: .project("p-b"), deviceShows: .project("p-a"))
         let (second, secondHost) = try await scene(showing: opened)
-        try await first.call(DaemonAPI.Method.agentsList)
-        try await second.call(DaemonAPI.Method.agentsList)
+        try await first.call(DaemonAPI.Method.workflowsList)
+        try await second.call(DaemonAPI.Method.workflowsList)
         #expect(firstHost.projects == ["p-a"])
         #expect(secondHost.projects == ["p-b"])
     }
@@ -160,17 +162,28 @@ struct ProjectScenesTests {
         let (first, firstHost) = try await scene(showing: .project("p-a"))
         let (second, secondHost) = try await scene(showing: .project("p-b"))
         await second.setProject(ProjectPick.wireProject(.project("p-c")))
-        try await first.call(DaemonAPI.Method.agentsList)
-        try await second.call(DaemonAPI.Method.agentsList)
+        try await first.call(DaemonAPI.Method.workflowsList)
+        try await second.call(DaemonAPI.Method.workflowsList)
         #expect(firstHost.projects == ["p-a"])
         #expect(secondHost.projects == ["p-c"])
         #expect(await first.project == "p-a")
     }
 
+    /// The one sidebar is every project's (#10770): its reads go with no project from a scene
+    /// that shows one, as a Mac window with no project open asks, and a page's read keeps it.
+    @Test(arguments: ProjectPick.everyProject.sorted())
+    func theSidebarsReadsNameNoProject(_ method: String) async throws {
+        let (client, host) = try await scene(showing: .project("p-a"))
+        try await client.call(method)
+        try await client.call(DaemonAPI.Method.workflowsList)
+        #expect(host.projects(of: method) == [nil])
+        #expect(host.projects == ["p-a"])
+    }
+
     @Test func aNewWindowFromTheDockSendsTheProjectTheDeviceShows() async throws {
         let opened = Scenes.firstProject(opened: nil, deviceShows: .project("p-a"))
         let (client, host) = try await scene(showing: opened)
-        try await client.call(DaemonAPI.Method.agentsList)
+        try await client.call(DaemonAPI.Method.workflowsList)
         #expect(host.projects == ["p-a"])
     }
 }

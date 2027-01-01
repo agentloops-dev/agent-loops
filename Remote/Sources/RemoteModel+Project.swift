@@ -2,32 +2,17 @@ import AgentsKitCore
 import Foundation
 
 /// One project at a time (#8961, epic #8952): the Remote shows the project its picker names,
-/// as a Mac window shows its own (#8728), and sends that project's ID on every project-scoped
-/// call and in `presence/report`. The web page does the same (`Web/src/model/projectPick.ts`).
+/// as a Mac window shows its own (#8728), and sends that project's ID on every project page's
+/// call. The one sidebar and `presence/report` are every project's (#10770).
 /// An iPad scene opened for a project has a model of its own (#9521, `RemoteScenes`), so the
 /// project on a call is the scene's, and a pick in one scene does not change another.
 extension RemoteModel {
     static let pickedProjectKey = "remote.pickedProject"
 
-    /// The sidebar's groups, one per project, in its order: the picker's choices. The Mac's
-    /// folders are every project's (#10700), not only the shown project's that the catch-up sent.
+    /// The sidebar's groups, one per project, in its order: the picker's choices. The catch-up
+    /// is every project's (#10770), so these are every project's folders.
     var projectGroups: [SidebarProjects.Group] {
-        SidebarProjects.groups(SidebarOrder.folders(ProjectPick.pickerFolders(folders, mac: macPickerFolders),
-                                                    servers: hostSections.map(\.id).filter { $0 != .mac }))
-    }
-
-    /// Read every Mac folder for the project menu (#10700), from a host that scopes its catch-up
-    /// by project. One that does not sent them all in the catch-up.
-    func refreshPickerFolders() async {
-        guard host(.mac, has: Capability.projectScope1) else {
-            macPickerFolders = nil
-            return
-        }
-        guard let listed = try? await client.call(DaemonAPI.Method.foldersList,
-                                                  DaemonAPI.FoldersListRequest(includeArchived: false),
-                                                  returning: [DaemonAPI.FolderSummary].self) else { return }
-        // Tagged as the Mac's, as `replaceFolders(_:from:)` tags what a host lists.
-        macPickerFolders = listed.map { var summary = $0; summary.host = .mac; return summary }
+        SidebarProjects.groups(SidebarOrder.folders(folders, servers: hostSections.map(\.id).filter { $0 != .mac }))
     }
 
     /// The project drawn, as the Mac's filter names it (#10223): the one picked while it has a folder,
@@ -96,9 +81,9 @@ extension RemoteModel {
                              })
     }
 
-    /// The shown project changed: each client sends its ID from now on, each host hears it in
-    /// `presence/report`, and a host that scopes by it (`project.scope/1`) lists again for it.
-    /// A host that does not sent every project's records already, and the sidebar shows one.
+    /// The shown project changed: each client sends its ID on a project page's calls from now on.
+    /// The sidebar's reads are every project's (`ProjectPick.everyProject`, #10770), and
+    /// `presence/report` hears every project, so nothing is read again.
     func projectChanged() async {
         syncLiveActivityProject()
         let project = ProjectPick.wireProject(shownProject)
@@ -107,25 +92,9 @@ extension RemoteModel {
         }
         if featuredProject == nil { publishProjectAttention() }
         guard project != sentProject else { return }
-        let before = sentProject
         sentProject = project
         await client.setProject(project, projectOf: projectOfCall)
         for other in otherHosts.values { await other.setProject(project, projectOf: projectOfCall) }
         await controlPlane?.setProject(project)
-        presence?.connected()
-        // The first project named after the first catch-up: what was read is every project's.
-        guard before != nil else { return }
-        if host(.mac, has: Capability.projectScope1) {
-            clearProjectAttention()
-            if let catchingUp { await catchingUp.value }
-            guard !Task.isCancelled else { return }
-            work.notePoint(nil, of: .mac)
-            await catchUp()
-        }
-        for (id, other) in otherHosts where reachableHosts.contains(id) && host(id, has: Capability.projectScope1) {
-            if let agents = try? await other.listAgents(DaemonAPI.ListRequest(includeArchived: false, lean: true)) {
-                work.replaceAgents(agents, from: id)
-            }
-        }
     }
 }

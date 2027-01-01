@@ -161,8 +161,12 @@ extension RemoteModel {
         do {
             // Only what changed since the point held (#4794): the last catch-up's, or the copy's
             // at launch. A host that cannot say what changed since then sends the first page.
+            // Every project's (#10770): the one sidebar shows them all, and each page keeps its
+            // own project's. No project, as a Mac window with no project open asks. One page at
+            // most, said, as a host sends every live session when no limit is (bounded data):
+            // `fillFolder` reads the rest of a folder's as its page opens.
             var asked = DaemonAPI.CatchUpRequest.firstPage
-            asked.project = ProjectPick.wireProject(shownProject)
+            asked.limit = DaemonAPI.ListRequest.defaultLimit
             asked.changedSince = work.listPoint(of: .mac)
             snapshot = try await client.catchUp(.init(agents: asked, parts: CatchUpPart.allCases.filter(parts.contains)))
             LaunchMarks.mark("snapshot")
@@ -171,10 +175,7 @@ extension RemoteModel {
             return nil
         }
         work.replaceFolders(snapshot.folders, from: .mac)
-        await refreshPickerFolders()
-        // Against every folder (#10700): the snapshot has only the shown project's, and the
-        // other projects' choices would go.
-        pruneFolderDefaults(of: .mac, listed: macPickerFolders ?? snapshot.folders)
+        pruneFolderDefaults(of: .mac, listed: snapshot.folders)
         startHostMoved()
         lookForShared()
         if let changes = snapshot.agentChanges, !changes.all {
