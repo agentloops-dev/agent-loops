@@ -84,7 +84,12 @@ starts lanes.
 7. Wait for the pull request to merge. Use one `wait_for_event` call with
    `events: ["pr.merged", "pr.closed", "pr.blocked", "pr.commented", "checks.passed"]`,
    `where: {"pr": <n>}` and `until_minutes: 60`, and end your turn. Any one of the
-   events starts you again. Then do what the event says:
+   events starts you again. Never poll `gh` in a shell loop (`while … gh issue view`,
+   `gh pr checks --watch`, `sleep` and check again) to wait for a PR, its checks or an
+   issue (#10720): each poll is tool time and each time-out a new model turn. Wait on
+   the event: `pr.merged`, `pr.closed` or `checks.passed` with `where: {"pr": [<n>, …]}`,
+   `issue.closed` with `where: {"issue": [<n>, …]}`, or `agent.ended` for the sessions
+   doing the work, all in one call. Then do what the event says:
    - `pr.merged`: go on to step 8.
    - `pr.closed` (closed without a merge): go to step 9.
    - `pr.commented`: a comment from Alex (`pr.commented` leaves out the agents' own). A
