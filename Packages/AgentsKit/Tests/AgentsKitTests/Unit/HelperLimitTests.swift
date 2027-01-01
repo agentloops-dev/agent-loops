@@ -24,10 +24,7 @@ struct HelperLimitTests {
         #expect(HelperLimit.placesInUse(in: root, agents: [inWorktree]) == 0)
     }
 
-    @Test func theDefaultsAreThreeRunningAndFiveNotArchived() {
-        let limits = HelperLimits().effective
-        #expect(limits.running == 3)
-        #expect(limits.notArchived == 5)
+    @Test func aFolderWithNoSettingKeepsNone() {
         #expect(HelperLimits().orNilIfDefault == nil)
     }
 
@@ -84,19 +81,6 @@ struct HelperLimitTests {
     }
 
     // MARK: The person's setting (#64)
-
-    @Test func theSettingIsKeptWithinItsHardMaximums() {
-        #expect(HelperLimits(running: 11).problem != nil)
-        #expect(HelperLimits(running: 0).problem != nil)
-        #expect(HelperLimits(notArchived: 21).problem != nil)
-        #expect(HelperLimits(running: 10, notArchived: 20).problem == nil)
-        #expect(HelperLimits(running: 6).problem
-                == "Running helpers (6) cannot be more than helpers not yet archived (5).")
-        // A hand-edited file is clamped, not obeyed.
-        let edited = HelperLimits(running: 99, notArchived: 99).effective
-        #expect(edited.running == HelperLimit.maximumRunning)
-        #expect(edited.notArchived == HelperLimit.maximumNotArchived)
-    }
 
     @Test func aFolderKeepsItsSettingAndOneWithoutReadsAsBefore() throws {
         let set = Folder(folder: folder, addedAt: Date(timeIntervalSince1970: 0),
@@ -186,9 +170,6 @@ struct HelperLimitTests {
 
     @Test func theQueueLimitIsKeptWithinItsHardMaximum() {
         #expect(HelperLimits().effectiveQueued == HelperLimit.defaultQueued)
-        #expect(HelperLimits(queued: 0).problem == "Queued helpers must be between 1 and 20.")
-        #expect(HelperLimits(queued: 21).problem != nil)
-        #expect(HelperLimits(queued: 20).problem == nil)
         #expect(HelperLimits(queued: 99).effectiveQueued == HelperLimit.maximumQueued)
         #expect(HelperLimits(queued: 2).orNilIfDefault == HelperLimits(queued: 2))
     }

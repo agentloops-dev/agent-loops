@@ -16,7 +16,7 @@ import (
 )
 
 // The settings for agents that stayed when policy went (#10659): commitTrailers,
-// connectorTools, noticeLimits and helpers.mostNotArchived. Yours are agent-settings.json in
+// connectorTools and noticeLimits (helpers.mostNotArchived is ignored, #10769). Yours are agent-settings.json in
 // the settings folder; a folder's are the same keys in its .agents/folder.json, which the
 // guard (guarded.go) holds back while a change from outside the app waits. A folder's value
 // comes before yours, and yours before the default (agentsettings.Pair). noticeLimits is
@@ -184,12 +184,6 @@ func (d *Daemon) setFolderSettings(r *wire.SetFolderAgentSettingsRequest) error 
 	if !d.settled(folder, ".agents/folder.json") {
 		return guardedRefusal(".agents/folder.json", folderAgentSettingsWords)
 	}
-	d.admission.rulesMu.Lock()
-	defer d.admission.rulesMu.Unlock()
-	was := d.folderSettings(folder)
-	if err := d.sendHelperRulesToProject(folder, was.Helpers, r.Settings.Helpers); err != nil {
-		return err
-	}
 	err := func() error {
 		defer d.approveWrite(folder, ".agents/folder.json")
 		values := map[string]any{}
@@ -198,9 +192,6 @@ func (d *Daemon) setFolderSettings(r *wire.SetFolderAgentSettingsRequest) error 
 		}
 		if len(r.Settings.ConnectorTools) > 0 {
 			values["connectorTools"] = r.Settings.ConnectorTools
-		}
-		if h := r.Settings.Helpers; h != nil && h.MostNotArchived != nil {
-			values["helpers"] = h
 		}
 		return setFolderConfigKeys(folder, folderSettingKeys, values)
 	}()

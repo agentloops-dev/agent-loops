@@ -179,7 +179,7 @@ func (d *Daemon) reserveStart(folder string, pending *pendingAdmissionStart, ret
 }
 
 // unreservedStart is what a pending start's refused reservation leaves: refused at the
-// total (#8542) or with no place in the queue, the intent goes, and a start that waited has
+// total by a control plane from before #10769 (#8542), or with no place in the queue, the intent goes, and a start that waited has
 // its row taken away (#9007); a wait keeps the intent and says why.
 func (d *Daemon) unreservedStart(path string, pending *pendingAdmissionStart, err error, retry bool) error {
 	switch {
@@ -235,8 +235,8 @@ func (p *pendingAdmissionStart) byPerson() bool {
 	return p.Starter == nil && p.Owner == wire.SessionLabelOwnerPerson
 }
 
-// dropRefusedStart takes away the row of a start that waited from before #8542 and is
-// refused now at the total limit, and ends the waits on it: it will never run.
+// dropRefusedStart takes away the row of a start that a control plane from before #10769
+// refused at the total limit, and ends the waits on it: it will never run.
 func (d *Daemon) dropRefusedStart(pending pendingAdmissionStart) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	d.pendingStartGone(pending.ID)
 	d.goAfterTurn("close waits", func() { d.closeWaits(pending.ID, wire.WaitEndingHow{Gone: &struct{}{}}) })
@@ -250,8 +250,8 @@ func (d *Daemon) pendingStartGone(id wire.UUID) {
 	Broadcast(d, wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: id})
 }
 
-// pendingStartWait is a start that waits and tries again. The total limit is a refusal,
-// not a wait (#8542).
+// pendingStartWait is a start that waits and tries again. An older control plane's total
+// limit is a refusal, not a wait (#8542).
 func pendingStartWait(err error) bool {
 	return errors.Is(err, sessionadmission.ErrWorking) ||
 		errors.Is(err, sessionadmission.ErrMachine) || errors.Is(err, sessionadmission.ErrWorkflow) ||

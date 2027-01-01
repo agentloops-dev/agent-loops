@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -17,21 +15,9 @@ import (
 // host: counted against the folder's helper limits, and stopped or archived only by the
 // agents above them.
 
-const defaultHelpersNotArchived = agentsettings.DefaultMostNotArchived
-
-// helperTotalIn is the folder's helpers.mostNotArchived, else yours, else the default.
-func (d *Daemon) helperTotalIn(folder string) int64 {
-	total, _ := d.helperTotalAndSource(folder)
-	return total
-}
-
-func (d *Daemon) helperTotalAndSource(folder string) (int64, agentsettings.From) {
-	return agentsettings.MostNotArchived(d.settingsPair(folder))
-}
-
-// helpersIn is the sessions that count in the total (helpers.mostNotArchived): every session
-// not archived and not queued, oldest first, who ever started it (#8541): a person, an agent,
-// Autopilot, a workflow, a lead too (#8784). Only starts by agents and automation obey the total.
+// helpersIn is the sessions not archived and not queued, oldest first, who ever started it
+// (#8541): a person, an agent, Autopilot, a workflow, a lead too (#8784). It is a count for
+// the places line; nothing limits it (#10769).
 // The ones its agents started on other machines count here too (#2927), and, for a folder in
 // a project, those in every folder of the project here and on the other machines (#3281),
 // as last counted (countProject).
@@ -149,16 +135,15 @@ func (d *Daemon) runningHelpers(folder string) []wire.Agent {
 	return out
 }
 
-// helperPlaces is "1 running, 2 of 5 not archived", and the queue once there is one;
-// for a project, and what its count could not reach. Only the total is a limit (#8542).
+// helperPlaces is "1 running, 2 not archived", and the queue once there is one; for a
+// project, and what its count could not reach. Neither is a limit (#8542, #10769).
 // Where project admission governs,
 // it is the project's working, total and pending starts instead (#8082).
 func (d *Daemon) helperPlaces(folder string) string {
 	if s, ok := d.projectPlaces(folder); ok {
 		return s
 	}
-	notArchived := d.helperTotalIn(folder)
-	s := fmt.Sprintf("%d running, %d of %d not archived", len(d.runningHelpers(folder)), len(d.helpersIn(folder)), notArchived)
+	s := fmt.Sprintf("%d running, %d not archived", len(d.runningHelpers(folder)), len(d.helpersIn(folder)))
 	if q := d.queuedCount(folder); q > 0 {
 		s += fmt.Sprintf(", %d queued", q)
 	}
@@ -288,7 +273,7 @@ func (d *Daemon) stopSession(caller wire.UUID, args map[string]json.RawMessage) 
 		return name + " had already stopped; nothing changed.", nil
 	}
 	d.checkQueueSoon(folder)
-	return "Stopped " + name + ", freeing its running place; it keeps its other place until it is archived. " + scopeTitle(folder) + " now has " +
+	return "Stopped " + name + ". " + scopeTitle(folder) + " now has " +
 		d.helperPlaces(folder) + ".", nil
 }
 
@@ -341,7 +326,7 @@ func (d *Daemon) requestArchiveHelper(caller, target wire.UUID, why *string) (st
 		if err := d.archiveBy(t.ID, wire.AgentArchivedReasonByAgent); err != nil {
 			return "", err
 		}
-		return "Archived " + name + ", freeing its place; the person can unarchive it. " + scopeTitle(folder) + " now has " + d.helperPlaces(folder) + ".", nil
+		return "Archived " + name + "; the person can unarchive it. " + scopeTitle(folder) + " now has " + d.helperPlaces(folder) + ".", nil
 	}
 	if r := t.ArchiveRequest; r != nil && r.Requested != nil {
 		return name + " already waits for the person to approve archiving it; nothing changed.", nil
@@ -352,33 +337,21 @@ func (d *Daemon) requestArchiveHelper(caller, target wire.UUID, why *string) (st
 	d.requestArchive(t.ID, why)
 	if working {
 		if may {
-			return name + " will be archived when its turn ends, if it ends done or with nothing to do; otherwise the person approves it. " +
-				"Its running place frees then.", nil
+			return name + " will be archived when its turn ends, if it ends done or with nothing to do; otherwise the person approves it.", nil
 		}
-		return name + " will wait for the person to approve archiving it when its turn ends, freeing its running place then.", nil
+		return name + " will wait for the person to approve archiving it when its turn ends.", nil
 	}
-	return name + " now waits for the person to approve archiving it, which frees its running place; it keeps its other place until it is archived. " +
+	return name + " now waits for the person to approve archiving it. " +
 		scopeTitle(folder) + " now has " + d.helperPlaces(folder) + ".", nil
 }
 
-// markHelperLimits shows the folder's own total, helpers.mostNotArchived in its
-// .agents/folder.json (#10659), not folder.json's old running/notArchived/queued, and the
-// total in force and where it comes from, as admission reads it.
+// markHelperLimits shows the folder's session switches, never folder.json's old
+// running/notArchived/queued: nothing limits how many sessions run or are not archived
+// (#8542, #10769).
 func (d *Daemon) markHelperLimits(s *wire.FolderSummary) {
-	folder := store.FolderPath(s.Folder.Folder)
-	var own wire.HelperSettings
-	if h := d.folderSettings(folder).Helpers; h != nil {
-		own = *h
-	}
-	if l := s.Folder.HelperLimits; l != nil || own != (wire.HelperSettings{}) {
-		limits := wire.HelperLimits{}
-		if l != nil {
-			limits = *l
-		}
-		limits.Running, limits.NotArchived, limits.Queued = nil, own.MostNotArchived, nil
+	if l := s.Folder.HelperLimits; l != nil {
+		limits := *l
+		limits.Running, limits.NotArchived, limits.Queued = nil, nil, nil
 		s.Folder.HelperLimits = &limits
 	}
-	total, from := d.helperTotalAndSource(folder)
-	f := string(from)
-	s.EffectiveHelperTotal, s.HelperTotalFrom = &total, &f
 }

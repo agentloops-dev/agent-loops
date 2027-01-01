@@ -62,19 +62,19 @@ func TestSessionsOnADownOrDeletedMachineHoldNoRunningPlace(t *testing.T) {
 	d.noteStartedThere(startedThere{Machine: "machine-35", Session: gone, Starter: a.ID, Folder: dir, There: "/workspaces/app", Title: "on a codespace", At: now()})
 
 	d.countProject(dir)
-	if p := d.helperPlaces(dir); p != "3 running, 3 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "3 running, 3 not archived" {
 		t.Fatal(p)
 	}
 
 	// pc goes offline: its session is not running, but still not archived.
 	set(wire.AgentMachinesHost{Name: "pc", State: "offline"}, wire.AgentMachinesHost{Name: "machine-35", State: "online"})
-	if p := d.helperPlaces(dir); p != "2 running, 3 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "2 running, 3 not archived" {
 		t.Fatal(p)
 	}
 
 	// machine-35 is deleted: its session has ended with it, and holds no place (#7142).
 	set(wire.AgentMachinesHost{Name: "pc", State: "offline"})
-	if p := d.helperPlaces(dir); p != "1 running, 2 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "1 running, 2 not archived" {
 		t.Fatal(p)
 	}
 	if text, _ := m.tool(2, "list_sessions", map[string]any{"started_by": "me"}); !strings.Contains(text, "“on a codespace” on machine-35, in /workspaces/app — gone") {
@@ -86,13 +86,13 @@ func TestSessionsOnADownOrDeletedMachineHoldNoRunningPlace(t *testing.T) {
 	if text, isErr := m.tool(4, "archive_session", map[string]any{"id": string(gone)}); isErr || !strings.HasPrefix(text, "Archived: machine-35 is not there any more") {
 		t.Fatal(text)
 	}
-	if p := d.helperPlaces(dir); p != "1 running, 2 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "1 running, 2 not archived" {
 		t.Fatal(p)
 	}
 
 	// pc comes back: its session runs again.
 	set(wire.AgentMachinesHost{Name: "pc", State: "online"})
-	if p := d.helperPlaces(dir); p != "2 running, 2 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "2 running, 2 not archived" {
 		t.Fatal(p)
 	}
 }
@@ -129,7 +129,7 @@ func TestASessionArchivedOnAnotherMachineLeavesThePlaces(t *testing.T) {
 
 	d.countProject(dir)
 	// The starter's own session counts too (#8784).
-	if p := d.helperPlaces(dir); p != "2 running, 2 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "2 running, 2 not archived" {
 		t.Fatalf("before: %s", p)
 	}
 
@@ -141,7 +141,7 @@ func TestASessionArchivedOnAnotherMachineLeavesThePlaces(t *testing.T) {
 	d.thereMachines.at = d.thereMachines.at.Add(-projectCountFresh) // the last check is old
 	d.thereMachines.mu.Unlock()
 	d.countProject(dir)
-	if p := d.helperPlaces(dir); p != "1 running, 1 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "1 running, 1 not archived" {
 		t.Fatal(p)
 	}
 }

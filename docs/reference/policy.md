@@ -32,9 +32,8 @@ value. `noticeLimits` is yours only: a folder cannot set it. On the first start 
 | `commitTrailers` | `{<trailer>: on \| off}` | Every trailer **On**, `Cost` **Off** | Which trailers an agent's commits and squash messages carry: `Managed-by`, `Runtime`, `Model`, `Cost`, `Tokens`, `Duration`, `Session`, `Fixes` (also `Refs`), `Epic`, `Requested-by`, `Approved-by`. `Co-authored-by` is not a key: it is the runtime's own line (#7174). A key a machine does not know is kept and has no effect. See [Commit trailers](#commit-trailers). |
 | `connectorTools` | `{<connector>: {writes?, tools?: {<tool>: allow \| ask \| off}}}` | **Ask** for a tool that writes, **Allow** for a tool that only reads | **Allow**, **Ask** or **Off** for each tool of a connector. `writes` is one level for each tool that writes and that `tools` does not name. A tool writes unless its annotations say `readOnlyHint: true`, or when they say `destructiveHint: true`. See [Connector tools](#connector-tools). |
 | `noticeLimits` | `{burst?: 1–20, waitMinutes?: 1–1440}` | 3 and 10 | How many notices an agent may send in a burst, and the minutes it waits after one. Yours only. |
-| `helpers` | `{mostNotArchived?: 1–1000}` | 5 | The total of sessions not archived above which agents and automation cannot start a session. A folder's value goes to its project's admission (#8321). |
 
-A value out of range, or a level or trailer value the machine does not know, is refused.
+A value out of range, or a level or trailer value the machine does not know, is refused. An older file can still have `helpers.mostNotArchived`, the old session total: it is read and ignored. Nothing limits how many sessions are not archived (#10769); a start waits only while a workflow or machine capacity holds starts.
 Nothing is kept.
 
 ## Methods

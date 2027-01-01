@@ -28,9 +28,9 @@ func (d *Daemon) admissionSnapshot(folder string) (answer sessionadmission.Answe
 	return answer, answer.Active, nil
 }
 
-// projectPlaces is "1 working, 2 of 5 total" (and ", 1 pending start" while a hold keeps
-// one) for a folder that project admission governs; ok is false when the legacy helper
-// limits decide. Only the total is a limit (#8542).
+// projectPlaces is "1 working, 2 not archived" (and ", 1 pending start" while a hold keeps
+// one) for a folder that project admission governs; ok is false when the folder counts on
+// its own. Neither is a limit (#8542, #10769).
 func (d *Daemon) projectPlaces(folder string) (string, bool) {
 	answer, ok, err := d.admissionSnapshot(folder)
 	if !ok {
@@ -43,7 +43,7 @@ func (d *Daemon) projectPlaces(folder string) (string, bool) {
 }
 
 func admissionPlacesWords(a *sessionadmission.Answer) string {
-	words := fmt.Sprintf("%d working, %d of %d total", a.Working, a.Total, a.Limits.Total)
+	words := fmt.Sprintf("%d working, %d not archived", a.Working, a.Total)
 	switch n := len(a.Starts); n {
 	case 0:
 	case 1:

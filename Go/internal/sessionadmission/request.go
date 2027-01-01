@@ -47,13 +47,6 @@ func (l Ledger) Apply(ctx context.Context, host string, owners []string, request
 	case ReservePlaces:
 		claim, err := l.Reserve(ctx, host, &request.Reservation)
 		switch err {
-		case ErrTotal:
-			// The refusal names the limit and the count (#8542).
-			r, snapErr := l.Snapshot(ctx)
-			if snapErr != nil {
-				return Answer{}, snapErr
-			}
-			return Answer{Wait: err.Error(), Limits: r.Limits, Total: len(r.Sessions)}, nil
 		case ErrWorking, ErrQueue, ErrMachine, ErrWorkflow:
 			return Answer{Wait: err.Error()}, nil
 		}

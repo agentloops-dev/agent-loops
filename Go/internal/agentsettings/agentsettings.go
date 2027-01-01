@@ -1,5 +1,6 @@
-// Package agentsettings reads the four settings for agents that stayed when policy went
-// (#10659): commitTrailers, connectorTools, noticeLimits and helpers.mostNotArchived. They
+// Package agentsettings reads the settings for agents that stayed when policy went (#10659):
+// commitTrailers, connectorTools and noticeLimits. helpers.mostNotArchived, the old session
+// total, is read and ignored since #10769. They
 // are plain settings: yours (agent-settings.json on this machine) and a folder's (its
 // .agents/folder.json). A folder's value comes before yours, and yours before the default.
 // Nothing checks for the tightest value. The package knows nothing of files.
@@ -9,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -142,23 +142,6 @@ func ToolLevel(p Pair, server, tool string, writes bool) (wire.ConnectorToolLeve
 
 // MARK: helpers and notices
 
-// DefaultMostNotArchived is the session total for starts by agents and automation when
-// nothing sets one.
-const DefaultMostNotArchived int64 = 5
-
-// MostNotArchived is the session total in force, and where it comes from.
-func MostNotArchived(p Pair) (int64, From) {
-	total, from := DefaultMostNotArchived, FromDefault
-	p.each(func(s *wire.AgentSettings, f From) bool {
-		if s.Helpers != nil && s.Helpers.MostNotArchived != nil {
-			total, from = *s.Helpers.MostNotArchived, f
-			return true
-		}
-		return false
-	})
-	return total, from
-}
-
 // MARK: validation
 
 // Validate refuses a value out of range or a level or trailer value this machine does not
@@ -190,11 +173,6 @@ func Validate(s *wire.AgentSettings) error {
 			if !known(v) {
 				return fmt.Errorf("agentsettings: unknown connectorTools.%s.tools.%s %q", server, tool, v)
 			}
-		}
-	}
-	if s.Helpers != nil {
-		if err := inRange("helpers.mostNotArchived", s.Helpers.MostNotArchived, 1, sessionadmission.MaxSessions); err != nil {
-			return err
 		}
 	}
 	if s.NoticeLimits != nil {

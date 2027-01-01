@@ -28,7 +28,7 @@ func TestALeadStartsSessionsAndTheyQueue(t *testing.T) {
 		t.Fatal(text)
 	}
 	text, _ := m.tool(4, "start_session", map[string]any{"prompt": "wait for me"})
-	if !strings.HasPrefix(text, "Started “wait for me” (id ") || !strings.HasSuffix(text, "This project now has 1 running, 2 of 5 not archived.") {
+	if !strings.HasPrefix(text, "Started “wait for me” (id ") || !strings.HasSuffix(text, "This project now has 1 running, 2 not archived.") {
 		t.Fatal(text)
 	}
 	first := wire.UUID(strings.Fields(text)[5][:36])
@@ -51,7 +51,7 @@ func TestALeadStartsSessionsAndTheyQueue(t *testing.T) {
 		t.Fatal(text)
 	}
 	// Stopping the first frees its place, and the queue moves.
-	if text, _ := m.tool(7, "stop_session", map[string]any{"id": string(first)}); !strings.HasPrefix(text, "Stopped “wait for me”, freeing its running place") {
+	if text, _ := m.tool(7, "stop_session", map[string]any{"id": string(first)}); !strings.HasPrefix(text, "Stopped “wait for me”.") {
 		t.Fatal(text)
 	}
 	freeMachine(t, d, set)

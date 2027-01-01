@@ -6282,9 +6282,6 @@ type FolderRequest struct {
 }
 
 type FolderSummary struct {
-	// Where effectiveHelperTotal comes from (#10659): the folder's .agents/folder.json, your settings, the project's admission, or the default.
-	HelperTotalFrom *string `json:"helperTotalFrom,omitzero"`
-
 	Name string `json:"name"`
 
 	Exists bool `json:"exists"`
@@ -6310,10 +6307,7 @@ type FolderSummary struct {
 	// The machine the folder is on, as the control plane names it (#3276). Absent on a machine that has joined no control plane: the folder is on this one.
 	Machine *MachineRef `json:"machine,omitzero"`
 
-	// The session total on the folder machine: the folder's, else yours, else the default. A shared project total takes precedence.
-	EffectiveHelperTotal *int64 `json:"effectiveHelperTotal,omitzero"`
-
-	// The project's shared session limits once project admission is on (#8321). The total applies on every machine in the project. Changing helpers.mostNotArchived sets that total.
+	// The project's shared session limits once project admission is on (#8321). Its total is not enforced since #10769.
 	ProjectLimits *ProjectAdmissionLimits `json:"projectLimits,omitzero"`
 
 	Folder Folder `json:"folder"`
@@ -7571,9 +7565,9 @@ type HelperLimits struct {
 	AgentsMayStartOnMachines *bool `json:"agentsMayStartOnMachines,omitzero"`
 }
 
-// The total limit for starts by agents and automation (#8543), yours or a folder's.
+// The old total limit for starts by agents and automation (#8543), yours or a folder's. Read and ignored since #10769: nothing limits how many sessions are not archived.
 type HelperSettings struct {
-	// The total number of sessions that may be open before a start by an agent or automation is refused. It accepts 1 to 1000.
+	// Ignored since #10769. An older file may still have it.
 	MostNotArchived *int64 `json:"mostNotArchived,omitzero"`
 }
 

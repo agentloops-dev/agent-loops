@@ -4,7 +4,6 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 
 - [Team/enterprise roadmap (#733)](733-team-enterprise-roadmap.md) — T1–T10 = #994–#1003 (labels team/enterprise/hosted), self-hosted first…
 - [829-usage-by-label-parked](829-usage-by-label-parked.md) — #829 usage charts by label — Alex parked it twice (2026-10-13, 2026-10-15); do not restart it without Alex s
-- [Waits hold no running place](approval-waits-hold-places.md) — A lane waiting on an event still counts toward the total until it is archived
 - [auto-approve-not-planned](auto-approve-not-planned.md) — Issue #46 Auto-approve (model judges Cursor/Grok permission requests) closed as won't do 2026-09-29; spike res
 - [Bound data, not concurrency](bound-data-not-concurrency.md) — performance fixes bound what is held/returned; every store has a controlle…
 - [Data principles](data-principles.md) — Alex 2026-11-21: stores bounded by size/count, 90-day age-out, config in .agents, roll-ups allowed
@@ -102,7 +101,6 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Second scratch host by a second root](second-scratch-host-by-a-second-root.md) — an online second machine for a walk: agentsd on its own root, real HOME, --control-code + --host-name; set-up records are store files (#7558)
 - [Xcode tests see a mapped #filePath](xcode-tests-see-a-mapped-filepath.md) — build-cache.sh maps it to /^worktree; pass the root by TEST_RUNNER_ env (#8629)
 - [set_session_refs item kinds](set-session-refs-item-kind.md) — `itemKind` is `issue` or `pullRequest`; `pr` and `pull_request` are refused as an unknown kind
-- [Helper limits refuse another machine's start](helper-limits-refuse-another-machine-start.md) — start_session refuses at the project's total (N of M), on every machine; read the refusal's own numbers
 - [show_file opens only inside the agent's folders](show-file-opens-only-inside-the-agent-folders.md) — a draft under /tmp is refused "Outside this agent's folders"; write it in the worktree
 - [wait_for_event names its subject](wait-for-event-names-its-subject.md) — a wait needs `where` for each event (`pr`, `branch`, `fixes`, `agent`, `issue`) or `any: true`; `agent.ended` alone
 - [Docs pages cannot link the repo](docs-pages-cannot-link-the-repo.md) — docs-check refuses github.com/agentloops-dev/agent-loops links (#1064); cite "#N comment <id>" as text

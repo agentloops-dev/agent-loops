@@ -64,7 +64,6 @@ struct AgentSettingsPane<Capacity: View>: View {
                 .paperListRow()
             }
             if let state {
-                helpers(state)
                 if !(capacity is EmptyView) {
                     Section {
                         capacity
@@ -92,21 +91,6 @@ struct AgentSettingsPane<Capacity: View>: View {
     }
 
     // MARK: Sections
-
-    private func helpers(_ state: DaemonAPI.AgentSettingsState) -> some View {
-        Section {
-            numberRow(AgentSettingsWords.helpersRow, range: 1...1000, own: own(state)?.helpers?.mostNotArchived,
-                      inForce: AgentSettingsWords.value(scoped(state), state.yours, { $0.helpers?.mostNotArchived },
-                                                        default: AgentSettingsWords.defaultMostNotArchived)) { value in
-                edit { $0.helpers = value.map { DaemonAPI.HelperSettings(mostNotArchived: $0) } }
-            }
-        } header: {
-            Text(AgentSettingsWords.helpersTitle)
-        } footer: {
-            Text(AgentSettingsWords.helpersFoot).appText(.fine).foregroundStyle(.secondary)
-        }
-        .paperListRow()
-    }
 
     private func notices(_ state: DaemonAPI.AgentSettingsState) -> some View {
         let limits = state.yours.noticeLimits

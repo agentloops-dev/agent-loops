@@ -245,9 +245,6 @@ private struct FolderGeneralSharpenedPane: View {
                             .help(model.controlRequests == nil ? ProjectWords.noControlPlane : FolderSettingsWords.moveHelp)
                     }
                 }
-                PaperSettingsRow(HelperLimitWords.helpers, help: HelperLimitWords.source(summary)) {
-                    Text(HelperLimitWords.helpersNow(summary)).monospacedDigit()
-                }
                 PaperSettingsRow(FolderSettingsWords.cost, help: unmeasured) {
                     Text(Cost.total(of: summary.costToDate) ?? "Nothing priced yet")
                         .monospacedDigit()

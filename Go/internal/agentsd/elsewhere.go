@@ -643,7 +643,7 @@ func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) 
 		if !d.stopHelper(t) {
 			reply.Said = name + " had already stopped; nothing changed."
 		} else {
-			reply.Said = "Stopped " + name + ", freeing its running place; it keeps its other place until it is archived."
+			reply.Said = "Stopped " + name + "."
 		}
 	case "archive":
 		reply.Said = d.archiveForStarter(t, reasonLine(deref(r.Reason)))
@@ -717,7 +717,7 @@ func (d *Daemon) archiveForStarter(t *wire.Agent, why *string) string {
 		if err := d.archiveBy(t.ID, wire.AgentArchivedReasonByAgent); err != nil {
 			return "Could not archive " + name + ": " + err.Error()
 		}
-		return "Archived " + name + ", freeing its place; the person can unarchive it."
+		return "Archived " + name + "; the person can unarchive it."
 	}
 	if r := t.ArchiveRequest; r != nil && (r.Requested != nil || r.WhenTurnEnds != nil) {
 		return name + " already waits for the person to approve archiving it; nothing changed."

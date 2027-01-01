@@ -59,8 +59,9 @@ func CauseOf(err error) error {
 // or the general words when no cause is known.
 func Why(err error) string { return CauseOf(err).Error() }
 
-// LimitReached refuses a start by an agent or automation: the project has Count sessions
-// that are not archived, at or over its Limit (helpers.mostNotArchived, #8542). errors.Is
+// LimitReached is the refusal a control plane from before #10769 sends to a start by an agent
+// or automation (#8542): the project has Count sessions
+// that are not archived, at or over its Limit. This ledger never sends it. errors.Is
 // finds ErrTotal in it.
 type LimitReached struct{ Limit, Count int }
 
