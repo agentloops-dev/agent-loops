@@ -18,6 +18,9 @@ enum MenuKeys {
     /// Show or hide the inspector: ⌥⌘0 (#8740), beside its panes' ⌥⌘1…, as the sidebar's pages
     /// have ⌘1–⌘7.
     static let inspector = KeyboardShortcut("0", modifiers: [.command, .option])
+    /// Open Terminal: ⌃` opens the inspector at its Terminal pane (#10773), as VS Code's
+    /// terminal key. Not ⌘`, which macOS uses to go to the app's next window.
+    static let terminal = KeyboardShortcut("`", modifiers: .control)
     static let resources = KeyboardShortcut("l", modifiers: [.command, .option])
     static let runtimes = KeyboardShortcut("r", modifiers: [.command, .option])
     static let stop = KeyboardShortcut(".")
