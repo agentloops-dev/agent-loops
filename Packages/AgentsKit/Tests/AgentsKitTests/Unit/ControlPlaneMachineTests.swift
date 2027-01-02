@@ -32,6 +32,23 @@ struct ControlPlaneMachineTests {
             == (ControlPlaneMachine.noReadingNow, ControlPlaneMachine.emptyDetail))
     }
 
+    /// #10776: no host dials in from a control-only machine, so the control plane lists it
+    /// offline; a client shows it offline only while it cannot reach the control plane. Any
+    /// other machine keeps its host's state.
+    @Test func controlOnlyMachineIsOfflineOnlyWhenTheControlPlaneIsAway() throws {
+        var control = try row("control", roles: ["control"])
+        control.state = "offline"
+        var box = try row("box", roles: ["agents", "control"])
+        box.state = "offline"
+        #expect(!ControlPlaneMachine.offline(control, hostOffline: true, controlAway: false))
+        #expect(ControlPlaneMachine.offline(control, hostOffline: true, controlAway: true))
+        #expect(ControlPlaneMachine.offline(box, hostOffline: true, controlAway: false))
+        #expect(!ControlPlaneMachine.offline(nil, hostOffline: false, controlAway: true))
+        #expect(ControlPlaneMachine.stateWords(control, controlAway: false) == "Online")
+        #expect(ControlPlaneMachine.stateWords(control, controlAway: true) == "Offline")
+        #expect(ControlPlaneMachine.stateWords(box, controlAway: false) == "Offline")
+    }
+
     /// #10222: the main window's Machines lists no machine that only runs the control plane; a
     /// machine with both roles, and one from before roles, stay in the order they came.
     @Test func machinesListsNoControlOnlyMachine() throws {

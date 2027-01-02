@@ -64,6 +64,20 @@ public enum ControlPlaneMachine {
     /// A control-only machine's line on the Machines page (#10619), where its sessions would be.
     public static let rowLine = "Runs the control plane, no agents"
 
+    /// Whether a client cannot reach the machine (#10776). No host dials in from a control-only
+    /// machine, so the control plane lists it offline at all times; it is offline only while
+    /// the client cannot reach the control plane (#9093). Any other machine: its host's state.
+    public static func offline(_ row: DaemonAPI.ControlMachine?, hostOffline: Bool, controlAway: Bool) -> Bool {
+        controlOnly(row) ? controlAway : hostOffline
+    }
+
+    /// The state word at the right of a Machines row (#10776): "Online" or "Offline" for a
+    /// control-only machine, from the client's link to the control plane; else the host's state.
+    public static func stateWords(_ row: DaemonAPI.ControlMachine, controlAway: Bool) -> String {
+        guard controlOnly(row) else { return MachineListChoice.stateWords(row) }
+        return MachineSetupWords.status(nil, online: !controlAway).text
+    }
+
     /// The machines that the machine pickers list (#10158, #10210, #10222): every machine except
     /// one that only runs the control plane. A machine with both roles stays, as a usual machine.
     /// The Machines page lists every machine (#10619).

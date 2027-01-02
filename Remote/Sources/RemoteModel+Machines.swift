@@ -62,7 +62,9 @@ extension RemoteModel {
     /// Whether the machine answers calls now, as its row last said.
     func machineOffline(_ host: MachineRef) -> Bool {
         guard let row = machineRow(host) else { return host == .mac && isStale }
-        return !machineRowsLive || !row.answers || (host == .mac && isStale)
+        // A control-only machine has no host to answer: only the control plane's list counts (#10776).
+        return ControlPlaneMachine.offline(row, hostOffline: !machineRowsLive || !row.answers || (host == .mac && isStale),
+                                           controlAway: !machineRowsLive)
     }
 
     func receivedDisk(_ state: DiskState?, from host: MachineRef) {
