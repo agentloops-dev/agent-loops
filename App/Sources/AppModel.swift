@@ -1395,8 +1395,10 @@ final class AppModel {
     func isOnThisMac(_ host: MachineRef) -> Bool { thisMacHostID == host }
 
     /// The window cannot ask this host right now: the control plane is away, or the host is.
+    /// A machine that only runs the control plane has no host: only the control plane counts (#10776).
     func hostUnreachable(_ host: MachineRef) -> Bool {
-        (controlPlaneAway && directHost != host) || hosts.isOffline(host)
+        ControlPlaneMachine.offline(hosts.controlRows[host], hostOffline: (controlPlaneAway && directHost != host) || hosts.isOffline(host),
+                                    controlAway: controlPlaneAway)
     }
 
     /// When what the window holds of `host` was last live (#5143), while it cannot be asked:

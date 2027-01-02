@@ -227,7 +227,7 @@ private struct MainWindowMachineList: View {
             let preview = controlOnly ? ControlPlaneMachine.rowLine : problem ?? usual
             guard query.isEmpty || [name, place].contains(where: { $0.localizedStandardContains(query) }) else { return nil }
             return MailListRow(id: host, dot: needsYou ? .warning : nil, name: name,
-                               trailing: MachineListChoice.stateWords(machine), line2: place, preview: preview)
+                               trailing: ControlPlaneMachine.stateWords(machine, controlAway: model.controlPlaneAway), line2: place, preview: preview)
         }
     }
 }
