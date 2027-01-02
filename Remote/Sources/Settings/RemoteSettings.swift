@@ -75,11 +75,6 @@ struct RemoteSettings: View {
 
     private var thisApp: some View {
         PaperSettingsSection(SettingsScope.thisApp.title) {
-            // Kept on the Mac's host, the same on every client (#1033, #2079). The archive
-            // switch is a rule of Agents ▸ Policy now (FR-023).
-            PaperSettingsLink("Sidebar", icon: "sidebar.left") {
-                SettingsPage("Sidebar") { SidebarSettingsSection() }
-            }
             #if DEBUG
             // Each standard component in each state, light and dark (#8629). Debug builds only.
             PaperSettingsLink(ComponentGallery.title, icon: "square.grid.2x2") {

@@ -239,7 +239,6 @@ struct SettingsWindow: View {
         case .accounts: UserSetupSettingsView(kind: .accounts)
         case .environment: UserSetupSettingsView(kind: .environment)
         case .appearance: PaperPaneColumn { AppearancePaperSettings() }
-        case .sidebar: FormColumn { Form { SidebarSettingsSection() }.paperForm() }
         case .agentSettings:
             FormColumn { AgentSettingsPane(host: model.agentSettingsHost, revision: model.agentSettingsRevision) }
         case .voice: FormColumn { Form { VoiceSettingsSection() }.paperForm() }
@@ -302,10 +301,8 @@ extension SettingsScope {
         // Account, Sign-ins, Connectors and Secrets, which were in Control plane and Status ▸
         // App-wide (#8585, #8584).
         case .you: [.account, .signIns, .connectors, .secrets, .accounts, .environment]
-        // How this app draws: Sidebar is kept on the Mac's host so every client draws the
-        // same (#1033, #2079), but its subject is the app (#2157).
         // Notifications' limits are in Agents ▸ Agent Settings (#10659).
-        case .thisApp: [.appearance, .sidebar, .voice]
+        case .thisApp: [.appearance, .voice]
         // What agents may do, what they spend and what they take (#2957, FR-018).
         case .agents: [.agentSettings, .spending, .resources]
         // This Mac, Machines (yours, and Add Machine…), Providers (from Control plane), Warm
@@ -320,7 +317,7 @@ extension SettingsScope {
 enum SettingsPane: String, Hashable, CaseIterable {
     /// Was General (#846), split in four: its raw value is what a window left open on it kept.
     case appearance = "general"
-    case sidebar, account
+    case account
     /// Agents ▸ Agent Settings (#10659): the person's own settings for agents. Was Agents ▸
     /// Policy: its raw value is what a window left open on it kept.
     case agentSettings = "agentsPolicy"
@@ -374,7 +371,6 @@ enum SettingsPane: String, Hashable, CaseIterable {
     var title: String {
         switch self {
         case .appearance: "Appearance"
-        case .sidebar: "Sidebar"
         case .agentSettings: AgentSettingsWords.title
         case .voice: "Voice"
         case .account: "Account"
@@ -404,7 +400,6 @@ enum SettingsPane: String, Hashable, CaseIterable {
     var symbol: String {
         switch self {
         case .appearance: "paintbrush"
-        case .sidebar: "sidebar.left"
         case .agentSettings: AgentSettingsWords.symbol
         case .voice: "waveform"
         case .account: "person.crop.circle"

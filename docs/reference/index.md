@@ -16,7 +16,7 @@ something up, not for reading through.
   whether you are asked before it runs.
 - [Approval words](approval-words.md): the words on every approval: Approve, Approve for
   This Session, Always Approve, Approve for 1 Hour and Deny.
-- [The sidebar](sidebar.md): what the sidebar holds, in what order, which smart groups
+- [The sidebar](sidebar.md): what the sidebar holds, in what order, which session groups
   start on or off, sessions under their starter, and read and unread.
 - [Settings, and the Runtimes and Resources pages](settings.md): every control in Settings
   on the Mac, the Runtimes and Resources pages, and what iPhone and iPad need.
