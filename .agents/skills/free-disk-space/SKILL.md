@@ -1,6 +1,6 @@
 ---
 name: free-disk-space
-description: Free disk space on this Mac (#199, #1796) until 20% of the disk is free. Bound the shared build cache (Swift, Go and the Go temp folders that killed runs leave) and Go's default build cache, delete the build output in worktrees nobody builds in, remove the worktrees nobody has changed for hours, end leaked headless Chromes and their clones, remove old Xcode device support, unavailable simulators, CoreDevice's install deltas and the Xcode DerivedData of removed worktrees, erase the walk simulators, and, when the disk is critical, remove Colima data disks no instance has, prune Docker images no container uses and uv's and npm's caches. Worktrees that runtimes make outside .agents/worktrees count too. Nothing else. It needs no app tools. Use when the Free disk space workflow runs on machine.disk_low, or when Alex asks to free disk space.
+description: Free disk space on this Mac (#199, #1796) until free space reaches the ok line (30 GB on a 494 GB disk at the default lines). Bound the shared build cache (Swift, Go and the Go temp folders that killed runs leave) and Go's default build cache, delete the build output in worktrees nobody builds in, remove the worktrees nobody has changed for hours, end leaked headless Chromes and their clones, remove old Xcode device support, unavailable simulators, CoreDevice's install deltas and the Xcode DerivedData of removed worktrees, erase the walk simulators, and, when the disk is critical, remove Colima data disks no instance has, prune Docker images no container uses and uv's and npm's caches. Worktrees that runtimes make outside .agents/worktrees count too. Nothing else. It needs no app tools. Use when the Free disk space workflow runs on machine.disk_low, or when Alex asks to free disk space.
 ---
 
 # Free disk space
@@ -16,10 +16,11 @@ session with no Agent Loops tools (no `list_sessions`, `list_resources` or
 `archive_session`) follows it from start to end.
 
 **Work to the target, not to the threshold (#1796, #4699, #6953).** The target is the ok
-line, where `machine.disk_ok` fires: the low line plus 10 points of the disk, so 20% free
-(about 99 GB on a 494 GB disk) at the default 10% line `machine.disk_low` fires at. A run
-ends well past the line and not on it. When the folder moved the low line (Folder Settings ▸
-Disk Space), set `AGENTS_FREE_TARGET_PCT` to that percent plus 10. After each of steps 2 to 6, run:
+line, where `machine.disk_ok` fires: the low line plus 10 points of the disk or 10 GB, the
+smaller (#10779). The default low line is 10% of the disk, at most 20 GB, so the target is
+30 GB free on a 494 GB disk. A run ends past the line and not on it. When the folder set
+its own low line (Folder Settings ▸ Disk Space), set `AGENTS_FREE_LOW_PCT` to that percent.
+After each of steps 2 to 6, run:
 
 ```sh
 scripts/free-disk.sh status   # exits 0 at the target, 1 under it

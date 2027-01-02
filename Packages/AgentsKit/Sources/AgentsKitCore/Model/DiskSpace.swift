@@ -4,7 +4,8 @@ import Foundation
 /// `machine.disk_ok`, and the machine's row and page (#3628).
 ///
 /// Each line is a percent of the volume, not a size, so one setting fits a 256 GB laptop
-/// and a 4 TB server alike (Alex, 2026-11-11). Set in a folder's `.agents/folder.json`
+/// and a 4 TB server alike (Alex, 2026-11-11). A line left at its default is also capped
+/// in bytes (#10779): low at most 20 GB, critical at most 5 GB. Set in a folder's `.agents/folder.json`
 /// beside `helperLimits`, or in Folder Settings. A nil field is its default. A volume
 /// holding several folders goes by the most careful of the settings those that set one
 /// chose: the highest line of each. When none sets one, the defaults.
@@ -57,19 +58,35 @@ public struct DiskThresholds: Codable, Hashable, Sendable {
                               criticalPercent: all.map(\.effectiveCriticalPercent).max())
     }
 
+    /// The caps on the default lines (#10779): builds, worktrees and caches use a number of
+    /// GB, not a part of the disk. 10% of a 500 GB disk is 50 GB, a lot of room for agents.
+    public static let lowCap: Int64 = 20 * DiskSpace.gigabyte
+    public static let criticalCap: Int64 = 5 * DiskSpace.gigabyte
+
+    private static func percent(_ percent: Int, of total: Int64) -> Int64 { total / 100 * Int64(percent) }
+
     /// Bytes free below which a volume of `total` bytes is low.
-    public func lowLine(total: Int64) -> Int64 { total / 100 * Int64(effectiveLowPercent) }
+    public func lowLine(total: Int64) -> Int64 {
+        let line = Self.percent(effectiveLowPercent, of: total)
+        return effectiveLowPercent == Self.defaultLowPercent ? min(line, Self.lowCap) : line
+    }
 
     /// Bytes free below which a volume of `total` bytes is critical.
-    public func criticalLine(total: Int64) -> Int64 { total / 100 * Int64(effectiveCriticalPercent) }
+    public func criticalLine(total: Int64) -> Int64 {
+        let line = Self.percent(effectiveCriticalPercent, of: total)
+        return effectiveCriticalPercent == Self.defaultCriticalPercent ? min(line, Self.criticalCap) : line
+    }
 
     /// How far above the low line, in percentage points, free space must climb before a low
-    /// volume is ok again (Alex, 2026-11-23, #6953): 10% low is ok at 20%, 50% at 60%.
+    /// volume is ok again (Alex, 2026-11-23, #6953), at most `okGap` (#10779).
     public static let okPoints = 10
+    public static let okGap: Int64 = 10 * DiskSpace.gigabyte
 
     /// Bytes free at which a low volume of `total` bytes is ok again: the low line plus
-    /// `okPoints`, at most the whole volume.
-    public func okLine(total: Int64) -> Int64 { total / 100 * Int64(min(effectiveLowPercent + Self.okPoints, 100)) }
+    /// `okPoints` of the volume or `okGap`, the smaller, at most the whole volume.
+    public func okLine(total: Int64) -> Int64 {
+        min(lowLine(total: total) + min(Self.percent(Self.okPoints, of: total), Self.okGap), total)
+    }
 }
 
 /// How a volume stands. Worse is greater.

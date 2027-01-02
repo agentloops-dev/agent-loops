@@ -63,19 +63,22 @@ struct FolderDiskSpacePane: View {
     var body: some View {
         PaperSettingsSection(FolderSettingsPane.diskSpace.railTitle, note: DiskSpaceWords.note) {
             PaperSettingsRow("Low disk space") {
-                diskLine("Low disk space", \.lowPercent, default: DiskThresholds.defaultLowPercent, choices: DiskThresholds.lowChoices)
+                diskLine("Low disk space", \.lowPercent, default: DiskThresholds.defaultLowPercent,
+                         cap: DiskThresholds.lowCap, choices: DiskThresholds.lowChoices)
             }
             PaperSettingsRow("Critical disk space") {
                 diskLine("Critical disk space", \.criticalPercent,
-                         default: DiskThresholds.defaultCriticalPercent, choices: DiskThresholds.criticalChoices)
+                         default: DiskThresholds.defaultCriticalPercent, cap: DiskThresholds.criticalCap,
+                         choices: DiskThresholds.criticalChoices)
             }
         }
     }
 
     /// One disk space line (#195) as a menu of percents, its default marked and choosing it
-    /// putting the folder back to the default. A percent set by hand is offered too.
+    /// putting the folder back to the default, which says its GB cap (#10779). A percent set
+    /// by hand is offered too.
     private func diskLine(_ title: String, _ key: WritableKeyPath<DiskThresholds, Int?>, default standard: Int,
-                          choices: [Int]) -> some View {
+                          cap: Int64, choices: [Int]) -> some View {
         let kept = summary.folder.diskSpace ?? DiskThresholds()
         let current = kept[keyPath: key] ?? standard
         let offered = Set(choices + [current]).sorted()
@@ -86,7 +89,8 @@ struct FolderDiskSpacePane: View {
             Task { model.settingsWrite(await model.setDiskSpace(lines, for: summary.key), into: writes) }
         })) {
             ForEach(offered, id: \.self) { percent in
-                Text(percent == standard ? "\(percent)% (default)" : "\(percent)%").tag(percent)
+                Text(percent == standard ? "\(percent)% (default, at most \(cap / DiskSpace.gigabyte) GB)" : "\(percent)%")
+                    .tag(percent)
             }
         }
         .labelsHidden()
@@ -178,7 +182,7 @@ struct FolderNotCommittedRead {
 /// Words Folder Settings says.
 enum DiskSpaceWords {
     static let note = "When free space on the disk holding this folder or its worktrees falls below "
-        + "these, as a percent of the disk, the machine's row and page say so and "
+        + "these, as a percent of the disk (the defaults at most 20 GB and 5 GB), the machine's row and page say so and "
         + "machine.disk_low is raised for agents and workflows. Saved in .agents/folder.json."
     static let notCommittedNote = "What in this folder's .agents Git ignores. It stays on this machine: "
         + "the project's other folders do not get it."

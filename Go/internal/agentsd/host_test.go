@@ -65,14 +65,35 @@ func TestDiskLevelsTakeAWideGapToGetBetter(t *testing.T) {
 			t.Fatalf("%d: %s at %d GB, want %s", i, level, s.free/g, s.want)
 		}
 	}
-	if defaultDiskThresholds.lowLine(1000*g) != 100*g || defaultDiskThresholds.criticalLine(1000*g) != 10*g ||
-		defaultDiskThresholds.okLine(1000*g) != 200*g {
-		t.Fatal("the lines are a percent of the disk: 10% low, 1% critical, ok at 20%")
+	// The default lines are a percent of the disk, capped in GB (#10779).
+	d := defaultDiskThresholds
+	for _, tc := range []struct{ total, low, critical, ok int64 }{
+		{100 * g, 10 * g, 1 * g, 20 * g},           // a small disk: the percents
+		{494 * g, 20 * g, 4940 * g / 1000, 30 * g}, // this Mac: low capped, critical 1%, ok 10 GB above low
+		{2000 * g, 20 * g, 5 * g, 30 * g},          // a large disk: every cap
+	} {
+		if low, critical, ok := d.lowLine(tc.total), d.criticalLine(tc.total), d.okLine(tc.total); low != tc.low || critical != tc.critical || ok != tc.ok {
+			t.Errorf("%d GB: low %d, critical %d, ok %d; want %d, %d, %d", tc.total/g, low, critical, ok, tc.low, tc.critical, tc.ok)
+		}
 	}
-	for _, tc := range []struct{ low, ok float64 }{{5, 15}, {10, 20}, {50, 60}, {95, 100}} {
+	// A folder's own percent has no cap; the ok gap is still at most 10 GB.
+	for _, tc := range []struct{ low, ok float64 }{{5, 15}, {20, 30}, {50, 60}, {95, 100}} {
 		if got := (diskThresholds{lowPercent: tc.low}).okLine(100 * g); got != int64(tc.ok*g) {
 			t.Errorf("low %v%%: ok at %d GB, want %v", tc.low, got/g, tc.ok)
 		}
+	}
+	if got := (diskThresholds{lowPercent: 30}).lowLine(1000 * g); got != 300*g {
+		t.Errorf("a folder's 30%% of 1 TB: low at %d GB, want 300", got/g)
+	}
+	if got := (diskThresholds{lowPercent: 30}).okLine(1000 * g); got != 310*g {
+		t.Errorf("a folder's 30%% of 1 TB: ok at %d GB, want 310", got/g)
+	}
+	// The mount takes the strictest line in bytes: a folder's 5% of 1 TB (50 GB) beats the
+	// capped default (20 GB) another folder leaves.
+	m := diskMount{reading: wire.DiskReading{TotalBytes: 1000 * g},
+		all: []diskThresholds{{lowPercent: 5, criticalPercent: 1}, {lowPercent: 10, criticalPercent: 2}}}
+	if low, critical, ok := m.lines(); low != 50*g || critical != 20*g || ok != 60*g {
+		t.Errorf("strictest: %d, %d, %d GB", low/g, critical/g, ok/g)
 	}
 }
 
