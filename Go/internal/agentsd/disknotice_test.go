@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -126,38 +127,48 @@ func TestADaemonATestMakesWithNewReadsARoomyDisk(t *testing.T) {
 }
 
 // The notice of a critical disk stays while free space is between the low line and the ok
-// line, and goes with machine.disk_ok at the ok line (#6953): 20% at the default 10% line.
+// line, and goes with machine.disk_ok at the ok line (#6953): the low line plus 10 points or
+// 10 GB, the smaller (#10779).
 func TestADiskNoticeClearsAtTheOKLine(t *testing.T) {
 	t.Parallel()
 
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
-	percent := func(p int64) {
+	var total int64
+	freeAt := func(free func(total int64) int64) {
 		testHooksOf(t).change(func(h *testHooks) {
-			h.opts.diskFree = func(r wire.DiskReading) int64 { return r.TotalBytes/100*p + 1_000_000 }
+			h.opts.diskFree = func(r wire.DiskReading) int64 { total = r.TotalBytes; return free(r.TotalBytes) }
 		})
 		d.checkDisk()
 	}
-	percent(0)
+	freeAt(func(int64) int64 { return 1_000_000 })
 	if got := diskNotices(t, c, 1); len(got) != 1 {
-		t.Fatalf("no notice at 0%% free: %+v", got)
+		t.Fatalf("no notice at 1 MB free: %+v", got)
 	}
-	for i, p := range []int64{15, 9, 19, 12} {
-		percent(p)
+	lines := defaultDiskThresholds
+	between := []func(int64) int64{
+		func(n int64) int64 { return (lines.lowLine(n) + lines.okLine(n)) / 2 },
+		func(n int64) int64 { return lines.lowLine(n) - 1 },
+		func(n int64) int64 { return lines.okLine(n) - 1 },
+		func(n int64) int64 { return lines.lowLine(n) + 1 },
+	}
+	for i, free := range between {
+		freeAt(free)
 		if got := diskNotices(t, c, 2+i); len(got) != 1 {
-			t.Fatalf("notice gone at %d%% free: %+v", p, got)
+			t.Fatalf("step %d: notice gone at %d of %d bytes free: %+v", i, free(total), total, got)
 		}
 	}
 	if n := len(raised(d, "machine.disk_ok")); n != 0 {
 		t.Fatalf("%d machine.disk_ok under the ok line", n)
 	}
-	percent(20)
+	freeAt(lines.okLine)
 	if got := diskNotices(t, c, 10); len(got) != 0 {
-		t.Fatalf("still posted at 20%% free: %+v", got)
+		t.Fatalf("still posted at the ok line, %d bytes free: %+v", lines.okLine(total), got)
 	}
 	ok := raised(d, "machine.disk_ok")
-	if len(ok) != 1 || ok[0].Details["free_percent"] != "20" {
-		t.Fatalf("%+v", ok)
+	want := strconv.FormatInt(freePercent(wire.DiskReading{FreeBytes: lines.okLine(total), TotalBytes: total}), 10)
+	if len(ok) != 1 || ok[0].Details["free_percent"] != want {
+		t.Fatalf("want free_percent %s: %+v", want, ok)
 	}
 	if low := raised(d, "machine.disk_low"); len(low) != 1 {
 		t.Fatalf("%d machine.disk_low, want 1 (critical, then no new crossing)", len(low))

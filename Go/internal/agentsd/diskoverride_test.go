@@ -92,7 +92,9 @@ func TestDiskStatusUsesCurrentFreeSpace(t *testing.T) {
 			}
 			d.checkDisk()
 			total := d.diskVolumes[0].Reading.TotalBytes
-			low, critical := int64(float64(total)/100*tc.low), int64(float64(total)/100*tc.critical)
+			// The default lines are capped in GB; a folder's own percent is not (#10779).
+			lines := diskThresholds{tc.low, tc.critical}
+			low, critical := lines.lowLine(total), lines.criticalLine(total)
 			previous := wire.DiskLevelOk
 			for i, step := range []struct {
 				free int64

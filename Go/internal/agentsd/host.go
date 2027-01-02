@@ -324,26 +324,53 @@ func folderBytes(folder string) int64 {
 const gigabyte = 1_000_000_000
 
 // diskThresholds are DiskThresholds: each line a percent of the volume, so one setting
-// fits a 256 GB laptop and a 4 TB server alike.
+// fits a 256 GB laptop and a 4 TB server alike. A line left at its default is also capped
+// in bytes (#10779): 10% of a 500 GB disk is 50 GB, which is a lot of room for agents.
 type diskThresholds struct{ lowPercent, criticalPercent float64 }
 
 // defaultDiskThresholds is DiskThresholds' defaults: low below 10%, critical below 1% (#4699).
 var defaultDiskThresholds = diskThresholds{10, 1}
 
-func (t diskThresholds) lowLine(total int64) int64 { return int64(float64(total) / 100 * t.lowPercent) }
+// The caps on the default lines and the largest gap to the ok line (#10779): builds,
+// worktrees and caches use a number of GB, not a part of the disk.
+const (
+	diskLowCap      = 20 * gigabyte
+	diskCriticalCap = 5 * gigabyte
+	diskOKGap       = 10 * gigabyte
+)
+
+func percentOf(total int64, percent float64) int64 { return int64(float64(total) / 100 * percent) }
+
+// lowLine is the bytes free below which a volume of total bytes is low.
+func (t diskThresholds) lowLine(total int64) int64 {
+	line := percentOf(total, t.lowPercent)
+	if t.lowPercent == defaultDiskThresholds.lowPercent {
+		line = min(line, diskLowCap)
+	}
+	return line
+}
+
+// criticalLine is the bytes free below which a volume of total bytes is critical.
 func (t diskThresholds) criticalLine(total int64) int64 {
-	return int64(float64(total) / 100 * t.criticalPercent)
+	line := percentOf(total, t.criticalPercent)
+	if t.criticalPercent == defaultDiskThresholds.criticalPercent {
+		line = min(line, diskCriticalCap)
+	}
+	return line
 }
 
 // diskOKPoints is how far above the low line, in percentage points of the volume, free space
-// must climb before the volume is ok again (Alex, 2026-11-23, #6953): 10% low is ok at 20%,
-// 50% at 60%. A wide gap, so a volume that hovers at the low line does not flap.
+// must climb before the volume is ok again (Alex, 2026-11-23, #6953), at most diskOKGap
+// (#10779). A wide gap, so a volume that hovers at the low line does not flap.
 const diskOKPoints = 10
 
-// okLine is the line a low volume must climb to before it is ok: the low line plus
-// diskOKPoints, at most the whole volume.
-func (t diskThresholds) okLine(total int64) int64 {
-	return int64(float64(total) / 100 * min(t.lowPercent+diskOKPoints, 100))
+// okLine is the line a low volume must climb to before it is ok.
+func (t diskThresholds) okLine(total int64) int64 { return okLineAbove(t.lowLine(total), total) }
+
+// okLineAbove is the ok line above a low line: the low line plus diskOKPoints of the
+// volume or diskOKGap, the smaller, at most the whole volume.
+func okLineAbove(low, total int64) int64 {
+	return min(low+min(percentOf(total, diskOKPoints), diskOKGap), total)
 }
 
 // folderThresholds is a folder's .agents/folder.json "diskSpace", where it says one.
@@ -434,8 +461,7 @@ func (d *Daemon) checkDisk() {
 	sort.Strings(keys)
 	for _, key := range keys {
 		m := mounts[key]
-		low, critical := m.t.lowLine(m.reading.TotalBytes), m.t.criticalLine(m.reading.TotalBytes)
-		ok := m.t.okLine(m.reading.TotalBytes)
+		low, critical, ok := m.lines()
 		was := d.diskLevels[key]
 		level := nextDiskLevel(was, m.reading.FreeBytes, low, critical, ok)
 		d.diskLevels[key] = level
@@ -502,8 +528,8 @@ func (d *Daemon) checkDisk() {
 // thresholds of the folders on it when set.
 type diskMount struct {
 	reading wire.DiskReading
-	t       diskThresholds
-	set     bool
+	// all is the thresholds of each folder on the mount that sets its own; none: the defaults.
+	all []diskThresholds
 }
 
 // readDiskMounts reads the disk of the root and of every folder, one reading for each
@@ -522,7 +548,7 @@ func (d *Daemon) readDiskMounts() map[string]*diskMount {
 		m := mounts[key]
 		if m == nil {
 			m = &diskMount{reading: wire.DiskReading{Volume: volume, Mount: key,
-				FreeBytes: int64(st.Bavail) * int64(st.Bsize), TotalBytes: int64(st.Blocks) * int64(st.Bsize)}, t: defaultDiskThresholds}
+				FreeBytes: int64(st.Bavail) * int64(st.Bsize), TotalBytes: int64(st.Blocks) * int64(st.Bsize)}}
 			if free := diskFree; free != nil {
 				m.reading.FreeBytes = min(free(m.reading), m.reading.TotalBytes)
 			}
@@ -532,7 +558,7 @@ func (d *Daemon) readDiskMounts() map[string]*diskMount {
 			mounts[key] = m
 		}
 		if has {
-			m.addThresholds(t)
+			m.all = append(m.all, t)
 		}
 	}
 	look(d.Store.Loc.Root, diskThresholds{}, false)
@@ -546,13 +572,18 @@ func (d *Daemon) readDiskMounts() map[string]*diskMount {
 	return mounts
 }
 
-// addThresholds keeps the strictest of the folders' thresholds on the mount.
-func (m *diskMount) addThresholds(t diskThresholds) {
-	if !m.set {
-		m.t, m.set = t, true
-	} else {
-		m.t = diskThresholds{max(m.t.lowPercent, t.lowPercent), max(m.t.criticalPercent, t.criticalPercent)}
+// lines are the mount's low, critical and ok lines: the strictest of its folders' lines in
+// bytes, so a capped default line never loosens a folder's own percent.
+func (m *diskMount) lines() (low, critical, ok int64) {
+	total := m.reading.TotalBytes
+	all := m.all
+	if len(all) == 0 {
+		all = []diskThresholds{defaultDiskThresholds}
 	}
+	for _, t := range all {
+		low, critical = max(low, t.lowLine(total)), max(critical, t.criticalLine(total))
+	}
+	return low, critical, okLineAbove(low, total)
 }
 
 // loadDiskLevelsLocked loads how each mount stood at the last look, the first time. Call

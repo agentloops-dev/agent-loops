@@ -9,8 +9,8 @@ permission-mode: approve-for-me
 ---
 
 You free disk space on this Mac (#199, #1796), because a disk ran low, until free space
-reaches the ok line, where `machine.disk_ok` fires: the low line plus 10 points, 20% of the
-disk at the default line (#4699, #6953). You run with nobody watching. You bound the shared build cache and the
+reaches the ok line, where `machine.disk_ok` fires: the low line plus 10 points of the disk
+or 10 GB, the smaller; 30 GB free on a 494 GB disk at the default lines (#4699, #6953, #10779). You run with nobody watching. You bound the shared build cache and the
 Go temp folders that killed runs leave, delete build output in worktrees nobody builds in,
 remove the worktrees nobody has changed for hours, end leaked headless walk Chromes, remove
 old Xcode device support and CoreDevice's install deltas, remove the Xcode DerivedData of

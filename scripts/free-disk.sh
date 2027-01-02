@@ -32,9 +32,10 @@
 # None of them needs the app or its session list (#5722): each decides by what is on disk
 # and what runs, so a person or any agent can run it.
 #
-# status: the target is 20% of the disk (AGENTS_FREE_TARGET_PCT moves it; #4699), the ok
-# line machine.disk_ok fires at: the 10% line machine.disk_low fires at, plus 10 points
-# (#6953), so a run ends well past the line and not on it.
+# status: the target is the ok line machine.disk_ok fires at (#4699, #6953, #10779): the low
+# line (10% of the disk, at most 20 GB; AGENTS_FREE_LOW_PCT sets a folder's own percent, with
+# no cap) plus 10 points of the disk or 10 GB, the smaller. So a run ends past the line and
+# not on it: 30 GB free on a 494 GB disk.
 # It exits 0 when free space is at the target or over it, and 1 when it is under.
 #
 # Runtime worktrees (#9185): a runtime can make git worktrees of its own, outside
@@ -140,15 +141,21 @@ die() { echo "free-disk.sh: $*" >&2; exit 1; }
 gb() { awk -v k="$1" 'BEGIN { printf "%.1f", k / 1048576 }'; }
 
 status() {
-	local pct=${AGENTS_FREE_TARGET_PCT:-20} line size avail target
+	# In KiB, as df -k says: 20 GB, 10 GB.
+	local pct=${AGENTS_FREE_LOW_PCT:-10} cap=19531250 most_gap=9765625 line size avail low gap target
 	line=$(df -k "$HOME" | tail -1)
 	size=$(echo "$line" | awk '{print $2}')
 	avail=$(echo "$line" | awk '{print $4}')
-	target=$((size * pct / 100))
+	low=$((size * pct / 100))
+	if [ -z "${AGENTS_FREE_LOW_PCT:-}" ] && [ "$low" -gt "$cap" ]; then low=$cap; fi
+	gap=$((size / 10))
+	if [ "$gap" -gt "$most_gap" ]; then gap=$most_gap; fi
+	target=$((low + gap))
+	if [ "$target" -gt "$size" ]; then target=$size; fi
 	if [ "$avail" -ge "$target" ]; then
-		echo "free $(gb "$avail") GB, target $(gb "$target") GB ($pct%): reached"
+		echo "free $(gb "$avail") GB, target $(gb "$target") GB: reached"
 	else
-		echo "free $(gb "$avail") GB, target $(gb "$target") GB ($pct%): $(gb $((target - avail))) GB short"
+		echo "free $(gb "$avail") GB, target $(gb "$target") GB: $(gb $((target - avail))) GB short"
 		return 1
 	fi
 }
