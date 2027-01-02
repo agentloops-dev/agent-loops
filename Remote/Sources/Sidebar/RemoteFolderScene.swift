@@ -46,10 +46,8 @@ extension RemoteModel {
     /// The sessions in other folders that need the person (#1089): what "elsewhere" counts.
     func needingYou(besides key: FolderKey) -> (count: Int, first: Agent?) {
         let others = folders.map(\.key).filter { $0 != key }
-        let on = SidebarSmartRow.on(off: UserDefaults.standard.string(forKey: SidebarSmartRow.offDefaultsKey)
-            ?? SidebarSmartRow.offAtFirst)
-        let first = SidebarSmartRow.needsYou.agents(in: work, folders: others, query: "", on: on).first
-        return (SidebarSmartRow.needsYou.count(in: work, folders: others, on: on), first)
+        let first = SidebarSmartRow.needsYou.agents(in: work, folders: others).first
+        return (SidebarSmartRow.needsYou.count(in: work, folders: others), first)
     }
 }
 

@@ -62,7 +62,7 @@ Recent** and no **Welcome to Dragon Rider** window.
 | **Status** | On the iPhone and the iPad: what is going on, and no settings: **Runtimes** (each runtime once, with your accounts and a line per machine), **Events**, **Secrets** and **Accounts** (what happened to them last). The Mac has no Status (#10025): **Runtimes** is in **Settings ▸ Runtimes ▸ Overview**, and **Secrets**, **Accounts** and **Environment** are in **Settings ▸ You**. |
 | **Machines** | A page for each machine: its disks, CPU and memory, **Runtimes** installed, **Resources** and **Worktrees**. |
 | **Reports** | Pages about past work: **Cost** (with the tabs **Spend**, **Tokens** and **Time**), **Velocity**, **Cycle time** and **Follow-on commits** (Mac only: the commits added to a PR after it opened, a mean per bar with P50, P85 and P95, #10090, #10448). On the iPhone and the iPad, Reports has **Cost**, **Velocity** and **Cycle time**. |
-| Smart groups | **Pinned**, **Needs You**, **For Review**, **Working** and **Unread**, each across every folder and host. See [Smart groups](#smart-groups). |
+| Sessions | **Pinned** and **Recent**. See [Session groups](#session-groups). |
 | One group per project | Each project's sessions on every machine, and its folder's workflows. A project with one folder is that folder's group. See [A folder's group](#a-folders-group) and [A project with folders on several machines](#a-project-with-folders-on-several-machines). |
 | **Archived folders** | Folders you put away. The heading stays folded until you open it. Each has **Unarchive**. |
 | The foot | Lines about this Mac's host and the servers, when there is something to say. On iPhone and iPad, **Settings…**. |
@@ -84,50 +84,11 @@ can start. When one of your connectors does not answer or one of your connection
 sign in the Settings rail, and its tooltip says which. A project's **Connectors** row keeps
 its own red mark. A machine's row is red when one of its disks is low.
 
-## Smart groups
+## Session groups
 
-The smart groups gather sessions from every folder and host, so you can see what wants
-you without opening each folder.
-
-| Group | What it lists | At first |
-| --- | --- | --- |
-| **Pinned** | The sessions and workflows you pinned, in the order you pinned them. | On, open |
-| **Needs You** | Sessions that asked you something, are blocked, or ask to be archived. Also each approval that waits for you: a connector, a workflow, a plugin, a guarded file, and a workflow that failed. | On, open |
-| **For Review** | Finished sessions that showed you a file you have not opened yet, such as a report. After them, each folder's open pull requests on GitHub with a review requested from you, until you review one, or it is closed. These do not block an agent. | On, open |
-| **Working** | Sessions with a turn in progress. | Off |
-| **Unread** | Finished sessions you have not opened since they finished. | Off |
-
-**Working** and **Unread** start off, so the sidebar first shows only what needs you.
-
-- **Each session is in one smart group at most.** It goes in the first group it fits, in the
-  order of the table. Its folder's **Sessions** lists it as well, so one session can have two
-  rows. An archived session is in no smart group.
-- **A group with nothing in it is not shown.** While you search, a group shows only when
-  something in it matches.
-- **A row in a smart group shows its folder's name** after its title, in grey.
-- **A session you open from Unread or For Review stays there,** read, until you open
-  another one. This keeps the row from moving away under the pointer.
-- **To dismiss a row in For Review,** use **Mark as Read**: right-click on the Mac, swipe left on iPhone and iPad. Opening the session dismisses it too.
-- **A pull request in For Review opens its page** on GitHub, with its screenshots. To take
-  it out, use **Dismiss**: point at the row on the Mac, or swipe left on
-  iPhone and iPad. A dismissed pull request does not come back. The host reads the list
-  each two minutes from the GitHub connection, so a new label can take that long to show.
-
-
-### Turn a smart group on or off
-
-Turn **Pinned**, **Working** and **Unread** on or off under **Smart groups** in **Settings ▸ This app ▸ Sidebar** on the Mac,
-in **Settings…** at the foot of the sidebar on iPhone and iPad (under **This app**). The choice is kept on your Mac, so every
-client shows the same groups. A group that is off is not shown. Its sessions go to the next
-group they fit, if there is one.
-
-**Needs You** and **For Review** are always on (#6835). They are your to-do list, so they
-have no switch: with **Needs You** off, an approval would not be in the sidebar at all, and
-an agent could wait for ever. A choice kept from before that turned one of them off is
-passed over, and the next change drops it.
-
-The choice is kept on your Mac, with your other display choices, so every client shows
-the same groups.
+**Pinned** is always on. It shows the sessions you pinned, in the order you pinned
+them. **Recent** shows the other sessions, newest first. Each session appears once.
+On iPhone and iPad, requests that need your attention are available in **Needs You**.
 
 ## The + button
 
@@ -193,7 +154,7 @@ The folders of one project, on every machine, are **one group**:
   *Agents — devbox, online*. The state is online, offline or stopped. On the Mac, each
   folder has **Open Folder** and **Folder Settings…**. On the iPhone and the iPad, a folder
   only opens.
-- **The smart groups** show the project's name after a session's title, where they show
+- **Pinned and Recent** show the project's name after a session's title, where they show
   a folder's name for a folder alone.
 
 ## Sessions under the session that started them
