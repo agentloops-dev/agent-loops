@@ -258,6 +258,10 @@ struct AgentsCommands: Commands {
                     // A question card's options are ⌥1…n (#8740), so these stay on while one is up.
                     .disabled(sessionAgent == nil || !inspectorFits)
             }
+            // A second key for the Terminal pane (#10773): a menu item has one key, and ⌥⌘3 stays.
+            Button("Open Terminal") { show(.terminal) }
+                .keyboardShortcut(MenuKeys.terminal)
+                .disabled(sessionAgent == nil || !inspectorFits)
             Divider()
             // Settings ▸ Resources (#10025).
             Button("Resources") { model.showResources(); openSettings() }
