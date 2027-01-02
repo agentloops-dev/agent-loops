@@ -31,13 +31,13 @@ struct ProjectPickTests {
     }
 
     @Test func aProjectScopedCallGetsTheProjectAndOthersKeepTheirs() {
-        #expect(ProjectPick.withProject("agents/list", .object(["lean": .bool(true)]), project: "p-a")
-                == .object(["lean": .bool(true), "project": .string("p-a")]))
-        #expect(ProjectPick.withProject("agents/list", nil, project: "p-a") == .object(["project": .string("p-a")]))
+        #expect(ProjectPick.withProject("workflows/list", .object(["folder": .string("/a")]), project: "p-a")
+                == .object(["folder": .string("/a"), "project": .string("p-a")]))
+        #expect(ProjectPick.withProject("workflows/list", nil, project: "p-a") == .object(["project": .string("p-a")]))
         #expect(ProjectPick.withProject("agents/prompt", .object(["project": .string("p-b")]), project: "p-a")
                 == .object(["project": .string("p-b")]))
         #expect(ProjectPick.withProject("machines/list", .object([:]), project: "p-a") == .object([:]))
-        #expect(ProjectPick.withProject("agents/list", .object([:]), project: nil) == .object([:]))
+        #expect(ProjectPick.withProject("workflows/list", .object([:]), project: nil) == .object([:]))
     }
 
     @Test(arguments: [DaemonAPI.Method.forgeNext, DaemonAPI.Method.forgeHold])
@@ -53,21 +53,18 @@ struct ProjectPickTests {
         }
     }
 
-    @Test func thePickerListsEveryMacProjectNotOnlyTheScopedOnes() {
-        var server = summary("/srv", project: "p-s")
-        server.host = MachineRef(rawValue: "devbox")
-        // The scoped catch-up: the shown project's folder, one added since the whole read, a server's.
-        let listed = [summary("/a", project: "p-a"), summary("/new", project: "p-a"), server]
-        let whole = [summary("/a", project: "p-a"), summary("/b", project: "p-b"), summary("/c", project: "p-c")]
-        let paths = ProjectPick.pickerFolders(listed, mac: whole).map(\.folder.folder.path)
-        #expect(Set(paths) == ["/srv", "/a", "/b", "/c", "/new"])
-        #expect(paths.count == 5)
-        let groups = SidebarProjects.groups(ProjectPick.pickerFolders(listed, mac: whole))
-        #expect(Set(groups.compactMap(\.main.project)) == ["p-a", "p-b", "p-c", "p-s"])
-    }
-
-    @Test func withNoWholeReadThePickerListsWhatWasListed() {
-        let listed = [summary("/a", project: "p-a")]
-        #expect(ProjectPick.pickerFolders(listed, mac: nil) == listed)
+    /// The one sidebar's reads are every project's (#10770): the shown project never fills them,
+    /// and one that names its own project keeps it (a search, a workflow's runs).
+    @Test func theSidebarsReadsAreEveryProjects() {
+        for method in ProjectPick.everyProject {
+            #expect(Capability.projectScoped.contains(method), "\(method) is not project-scoped: nothing to leave out")
+            #expect(ProjectPick.withProject(method, .object(["lean": .bool(true)]), project: "p-a") == .object(["lean": .bool(true)]))
+            #expect(ProjectPick.withProject(method, nil, project: "p-a") == nil)
+            #expect(ProjectPick.withProject(method, .object(["project": .string("p-b")]), project: "p-a")
+                    == .object(["project": .string("p-b")]))
+        }
+        #expect(ProjectPick.everyProject.isSuperset(of: [DaemonAPI.Method.clientCatchUp, DaemonAPI.Method.agentsList]))
+        // A project page's list keeps the shown project.
+        #expect(!ProjectPick.everyProject.contains(DaemonAPI.Method.workflowsList))
     }
 }
